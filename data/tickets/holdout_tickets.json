@@ -448,7 +448,7 @@
     }
   },
   {
-    "id": "T36",
+    "id": "H36",
     "language": "he",
     "text": "קיבלנו הודעה שהרשיון של התוכנה נגמר בעוד 14 יום. מי אחראי לחדש את זה, אנחנו או אתם? לא ברור לי למי לפנות",
     "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
@@ -479,7 +479,7 @@
     }
   },
   {
-    "id": "T37",
+    "id": "H37",
     "language": "he",
     "text": "היי, טכנאית חדשה מתחילה אצלנו ביום ראשון. איך פותחים לה משתמש? היא צריכה לעשות מדידות אבל בלי לאשר דוחות",
     "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
@@ -505,7 +505,7 @@
     }
   },
   {
-    "id": "T38",
+    "id": "H38",
     "language": "en",
     "text": "Windows keeps popping up asking to install updates and restart on the cath lab PC. Is it safe to let it run, or could it break ArteriQ? Also, is there a newer version than 4.2?",
     "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
@@ -540,7 +540,7 @@
     }
   },
   {
-    "id": "T39",
+    "id": "H39",
     "language": "he",
     "text": "חיברנו מכשיר אנגיו חדש בחדר 2 והגדרנו AE title ו-IP כמו שכתוב, אבל הבדיקה נכשלת ולא מראה כלום. מה עוד צריך להגדיר בצד שלכם?",
     "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
@@ -567,7 +567,7 @@
     }
   },
   {
-    "id": "T40",
+    "id": "H40",
     "language": "he",
     "text": "מופיעה הודעה שהדיסק כמעט מלא. אפשר למחוק את התיקייה עם התמונות הישנות? לא רוצה למחוק משהו שצריך",
     "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
@@ -595,7 +595,7 @@
     }
   },
   {
-    "id": "T41",
+    "id": "H41",
     "language": "he",
     "text": "בדוח יוצא השם של מי שמחובר למחשב ולא של הרופא שעשה את הצנתור. איפה משנים את זה? וגם אפשר להוסיף לוגו של המחלקה לדוח?",
     "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
