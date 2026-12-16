@@ -23,3 +23,24 @@ Confirmed by Idan on 2026-12-16.
    Tickets are kept in memory (no database, PRD section 5) and reset when the server restarts.
    scripts/build_kb.py copies what the services need from data/ into backend/app/kb and frontend/manuals,
    because each Railway service builds only from its own folder.
+
+6. RAG flow (2026-12-16).
+   Flow per ticket: classify (1 model call: category, urgency, English search query) -> hybrid retrieval
+   -> answer (1 model call that sees only the top 6 chunks) -> sources. Clinical questions skip the answer call.
+   Retrieval is hybrid: Gemini embeddings (cosine) + the existing BM25, merged with reciprocal rank fusion.
+   Why hybrid: error codes (AQ-203) and screen messages are exact strings, which keywords find best;
+   paraphrases ("the software is stuck" vs "freezes") are what embeddings find best.
+   Vector store: a numpy array in memory, not ChromaDB. The corpus is 113 chunks, so exact search takes
+   microseconds and a vector database adds a dependency and nothing else. Swapping in ChromaDB is a small
+   change in rag.py (VectorIndex) if the course expects it.
+   Models (checked 2026-12-16 on ai.google.dev): generation gemini-3.5-flash-lite (stable), embeddings
+   gemini-embedding-001 at 768 dimensions with RETRIEVAL_DOCUMENT / RETRIEVAL_QUERY task types.
+   gemini-embedding-2 exists; not used yet because it has no task types. Both models are env vars.
+   Gemini is called over REST with httpx, not the SDK: two endpoints, no extra package.
+   Citations: the model marks [c1], [c2] in the text; the server turns them into "(User and Service Guide, p. 14)"
+   from chunk metadata. Page numbers never come from the model's own text.
+   Routing: answer_status answered | partial | not_in_docs | needs_more_info | clinical.
+   not_in_docs and clinical suggest escalation (reason prefilled); the agent decides.
+   Analysis runs on POST /tickets, and on first open for the sample tickets. A model error is stored on the
+   ticket (analysis_error, retry button), the request never fails. An answer the agent wrote is never overwritten.
+   Without GEMINI_API_KEY the app runs as before: keyword search, manual classification.
