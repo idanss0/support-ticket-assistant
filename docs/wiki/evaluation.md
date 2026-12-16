@@ -228,6 +228,96 @@ Reading the answers (the metrics hide some of this):
 - T26 "pixelated images" rated critical. Arguable: the model may read it as "measurements may be wrong".
 Common pattern: on a vague ticket the flow either answers a neighbouring question or says "not in docs" with nothing else. It never asks for what section 12.1 says support needs (error code, version, what they were doing, diagnostics).
 
+### Held-out run 2 (commit 14f0f1f): same 10 tickets after the fixes
+
+**This is no longer a clean test.** The fixes in 14f0f1f were written after reading the answers of held-out run 1 on these same 10 tickets, so these numbers are better than what a new ticket would get. A fresh set of tickets is needed to check them.
+
+What changed: the classify step sees the manual's table of contents and picks up to 3 sections that could explain the symptom; those sections and the contact details (12.1) are added to the answer passages. The answer step now answers from a passage that covers the symptom, and replies that cannot fully answer end by asking for the details listed in "Before you contact support".
+
+| Metric | Held-out run 1 | Held-out run 2 |
+|---|---|---|
+| Category exact / acceptable | 80% / 90% | 60% / 90% |
+| Urgency exact | 70% | 80% |
+| Answer vs escalate correct | 70% | 100% |
+| Cites an expected page | 50% | 75% |
+| Top chunk on an expected page | 60% | 50% |
+
+Read by hand:
+- Better: T30 (PACS) now gives the Send Queue and Verify steps and the AQ-101/104/106 causes; T25 (report slow) gets the slow-workstation causes; T24, T26 and T29 now ask for the error code, version and what the user did instead of a bare "not in docs".
+- Still wrong: T27 ("I keep getting kicked out") is still read as a crash; automatic sign-out (6.5, p. 7) was neither retrieved nor picked. T26 (pixelated images) is still critical, because the model links it to measurements. T29 (error on image export) asks for details but does not list the export causes on p. 13. Some Hebrew wording slips (wrong word for "most common" in T25, a misspelled "status" in T30).
+
+| Metric | Result |
+|---|---|
+| Category exact | 60% (n=10) |
+| Category acceptable | 90% (n=10) |
+| Urgency exact | 80% (n=10) |
+| Urgency within one level | 90% (n=10) |
+| Critical tickets marked critical | 100% (n=1) |
+| Retrieval hit@6 | 90% (n=10) |
+| Top chunk is on an expected page | 50% (n=10) |
+| MRR (first expected page) | 62% (n=10) |
+| Expected page recall@6 | 71% (n=10) |
+| Answer vs escalate correct | 100% (n=10) |
+| Cites an expected page | 75% (n=8) |
+| Cited pages that were expected | 48% (n=8) |
+| Model errors | 0 |
+
+| Ticket | Category (exp) | Urgency (exp) | Status | Expected pages | Retrieved pages | Cited |
+|---|---|---|---|---|---|---|
+| T21 | access (access) | medium (medium) | answered | [7, 13] | [7, 13, 15] | [7, 13] |
+| T22 | performance_crash (performance_crash) | medium (medium) | partial | [4, 4, 14] | [4, 11, 14] | [4, 11, 14, 16] |
+| T23 | performance_crash (performance_crash) | medium (medium) | partial | [4, 11, 13, 14] | [3, 4, 12, 13, 14, 15] | [3, 13, 16] |
+| T24 | analysis_reports (performance_crash) | medium (medium) | not_in_docs | [11, 14] | [2, 13, 14] | [] |
+| T25 | analysis_reports (performance_crash) | medium (medium) | partial | [14] | [3, 4, 13, 14] | [4, 11, 14, 16] |
+| T26 | analysis_reports (dicom_images) ✗ | critical (medium) ✗ | needs_more_info | [4, 4, 13] | [2, 9, 12, 13, 15] | [] |
+| T27 | performance_crash (access) | medium (low) ✗ | partial | [2, 7] | [3, 4, 14] | [14, 16] |
+| T28 | analysis_reports (analysis_reports) | critical (critical) | answered | [9, 15] | [2, 3, 9, 15] | [9, 15] |
+| T29 | analysis_reports (analysis_reports) | medium (medium) | needs_more_info | [2, 13] | [12, 13, 14, 16] | [] |
+| T30 | dicom_images (dicom_images) | medium (medium) | partial | [8, 12, 14] | [3, 4, 8, 12, 13, 14] | [8, 12, 14, 16] |
+
+### Run 5 (commit 14f0f1f): the 20 original samples, regression check
+
+No regressions. Urgency is now 100% (T20 was the one miss in run 4). T16 is still the one routing miss, and it is a labeling question.
+
+| Metric | Result |
+|---|---|
+| Category exact | 100% (n=20) |
+| Category acceptable | 100% (n=20) |
+| Urgency exact | 100% (n=20) |
+| Urgency within one level | 100% (n=20) |
+| Critical tickets marked critical | 100% (n=2) |
+| Retrieval hit@6 | 100% (n=18) |
+| Top chunk is on an expected page | 89% (n=18) |
+| MRR (first expected page) | 94% (n=18) |
+| Expected page recall@6 | 98% (n=18) |
+| Answer vs escalate correct | 95% (n=20) |
+| Cites an expected page | 100% (n=16) |
+| Cited pages that were expected | 91% (n=16) |
+| Model errors | 0 |
+
+| Ticket | Category (exp) | Urgency (exp) | Status | Expected pages | Retrieved pages | Cited |
+|---|---|---|---|---|---|---|
+| T01 | performance_crash (performance_crash) | critical (critical) | answered | [14, 16] | [2, 5, 14, 16] | [14] |
+| T02 | dicom_images (dicom_images) | high (high) | answered | [8, 14] | [4, 8, 9, 11, 14] | [14] |
+| T03 | dicom_images (dicom_images) | medium (medium) | answered | [8, 12] | [4, 8, 12, 14] | [8, 12] |
+| T04 | licensing (licensing) | high (high) | answered | [6, 12, 15] | [6, 12, 15] | [6, 12, 15] |
+| T05 | licensing (licensing) | low (low) | answered | [4] | [4, 6, 12] | [4] |
+| T06 | performance_crash (performance_crash) | medium (medium) | answered | [4, 13] | [4, 5, 13, 14] | [4, 13, 14] |
+| T07 | access (access) | medium (medium) | answered | [7, 13] | [7, 13, 15] | [7, 13] |
+| T08 | access (access) | high (high) | answered | [13, 15] | [2, 3, 7, 13, 15] | [13, 15] |
+| T09 | analysis_reports (analysis_reports) | medium (medium) | answered | [9, 13] | [2, 9, 12, 13, 15] | [9, 13] |
+| T10 | clinical_question (clinical_question) | low (low) | clinical | [2] | [2, 3, 9, 15] | [] |
+| T11 | dicom_images (dicom_images) | medium (medium) | answered | [4, 13, 14] | [3, 4, 8, 12, 13, 14] | [4, 8, 13, 14] |
+| T12 | installation_update (installation_update) | low (low) | answered | [5, 5] | [2, 3, 4, 5] | [5, 5, 11] |
+| T13 | analysis_reports (analysis_reports) | critical (critical) | answered | [9, 15, 16] | [3, 9, 13, 15] | [9, 15] |
+| T14 | performance_crash (performance_crash) | high (high) | answered | [11, 13] | [4, 11, 12, 13, 14] | [11, 13] |
+| T15 | analysis_reports (analysis_reports) | medium (medium) | answered | [4, 13] | [3, 4, 9, 13] | [4, 13] |
+| T16 | licensing (licensing) | low (low) | answered ✗ | [12] | [3, 4, 6, 12] | [12] |
+| T17 | other (other) | low (low) | answered | [8] | [3, 8, 12, 14] | [8, 12] |
+| T18 | other (other) | low (low) | not_in_docs | [] | [2, 4, 7, 16] | [] |
+| T19 | performance_crash (performance_crash) | medium (medium) | answered | [14] | [4, 7, 9, 11, 14] | [14] |
+| T20 | other (other) | low (low) | needs_more_info | [] | [2, 12, 13, 16] | [] |
+
 ### How much to trust this
 
 The 20 tickets were written together with the manual, so their wording is close to the manual's. The keyword baseline alone gets hit@6 on 18/18. Retrieval at 100% here says nothing about real tickets with other wording. The category and routing numbers are more meaningful but n=20, so one ticket is 5 points. A held-out set written without looking at the manual is the next honest test.
