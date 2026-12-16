@@ -624,5 +624,175 @@
       "answer_should": "Templates are chosen in Settings > Reports; a Physician approves and signs the report (Analysts save drafts), so the physician should approve under their own account; changing the name field or adding a logo is not described, except Reset logo in Settings > Reports after an upgrade from 3.x (KI-4206).",
       "labels": "draft by Claude, urgency to confirm by Idan"
     }
+  },
+  {
+    "id": "H42",
+    "language": "he",
+    "text": "שלום,\nאישרתי אתמול דוח QCA של מטופל (ניתוח של ה-LAD) ורק אחרי זה ראיתי שבדוח כתוב 45% היצרות, ובפועל אחרי שמדדתי שוב יצא לי בערך 70%. הדוח כבר נשלח. איך מתקנים דוח אחרי שהוא אושר? אפשר לבטל את האישור, או שצריך ליצור דוח חדש? ומה קורה לדוח הישן שכבר נשלח?\nועוד שאלה, לא קשורה: יש לנו שני מתמחים חדשים במכון. אפשר לתת להם הרשאה לאשר דוחות לבד, או שרק רופא בכיר יכול לאשר? אם אפשר, אשמח לדעת איפה זה מוגדר.\nתודה,\nד\"ר אורן שגיא, קרדיולוגיה פולשנית",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports",
+        "access"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 7
+        }
+      ],
+      "answer_should": "Approved reports are locked; correct with an Amendment, the original stays in the history (8.6); what happens to the copy already on the PACS is not described; approving needs the Physician role, which an Administrator assigns in user management (6.1). Not a clinical question.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H43",
+    "language": "en",
+    "text": "Hi,\nOur privacy office received a complaint from a patient who believes someone without a clinical reason opened their cath study from September. I've been asked to find out which users opened or viewed that study on the ArteriQ workstation, and when.\nA few questions:\n- Does ArteriQ keep an access/audit log per patient or per study, or only general application logs?\n- If it does, where is it stored and can it be exported (CSV or similar) without a support engineer connecting?\n- How far back do the logs go? Is the retention configurable?\nWe're running 4.2, one workstation in the control room of Cath Lab 2. We need an answer for the privacy office by end of next week.\nThanks,\nMichal R.\nIT Clinical Systems",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "other",
+      "acceptable_categories": [
+        "other",
+        "access"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "partial",
+        "not_in_docs",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        }
+      ],
+      "answer_should": "A per-study access or audit log is not described; the general logs are in C:\\ProgramData\\ArteriQ\\Logs, kept 30 days, and Help > Collect diagnostics makes a zip without images; retention settings and export to CSV are not described.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H44",
+    "language": "he",
+    "text": "היי בדוחות שיוצאים מהמערכת התאריך הפוך, רשום 03/12 במקום 12/03. הרופאים מתלוננים. דחוף בבקשה",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports",
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "not_in_docs",
+        "needs_more_info",
+        "partial"
+      ],
+      "sources": [],
+      "answer_should": "The date format on reports is not described in the docs; ask for version and an example report.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H45",
+    "language": "he",
+    "text": "שלום רב,\nבלילה הגיע מטופל דחוף (STEMI) בלי תעודה, אז רשמנו אותו כ\"לא ידוע\" עם מספר זמני כמו שעושים בדרך כלל. בבוקר עודכן במערכת של בית החולים לתעודת זהות אמיתית, ועכשיו בארטריק יש לו שתי רשומות. בראשונה כל התמונות מהצנתור של הלילה, ובשנייה רק כמה סדרות שנשלחו שוב בבוקר.\nהרופא רוצה לעשות QCA ודוח אחד מסודר על שם המטופל האמיתי. יש דרך לאחד את שתי הרשומות? או לשנות את הפרטים ברשומה הראשונה? אני מפחדת לעשות משהו ולמחוק את התמונות.\nתודה,\nנטע, אחות מכון צנתורים",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images",
+        "other"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "not_in_docs",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 12
+        }
+      ],
+      "answer_should": "Merging two records or editing patient details is not described; AQ-306 says to check patient details and not to merge studies of different patients; do not delete anything; escalate.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H46",
+    "language": "en",
+    "text": "hello, one of our cardiologists asked me to pull up a patient's study from april this year to compare with today's case. I searched in ArteriQ and it's not there at all, only studies from the last few months show up. Is the workstation deleting old studies automaticaly?? How long does it keep them and can we change it so it keeps them longer? We didn't delete anything ourselves.\nAlso, is there a way to get the april one back to the workstation or is it gone for good\nThanks\nSandra, cath lab nurse",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images",
+        "performance_crash",
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        }
+      ],
+      "answer_should": "Below 15% free space ArteriQ deletes the oldest studies whose reports were already sent to the PACS (9.1); unsent or draft studies are kept; query and retrieve the study from the PACS to get it back (11.1); changing the threshold or retention is not described.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H47",
+    "language": "he",
+    "text": "שלום,\nאנחנו רוצים שהרופא יראה את מסך ה-QCA על המסך הגדול שתלוי בחדר הצנתורים בזמן הפרוצדורה, ולא רק בחדר הבקרה. היום הוא יוצא באמצע כדי לראות את המדידות וזה לא נוח.\nאפשר לחבר את תחנת ArteriQ למסך הזה (יש לנו מטריצת וידאו בחדר)? צריך כרטיס מסך נוסף או הגדרה מיוחדת בתוכנה? וזה בכלל נתמך מבחינתכם או שזה ישפיע על משהו?\nיוסי, טכנאי מכון צנתורים",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "installation_update",
+      "acceptable_categories": [
+        "installation_update",
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "not_in_docs",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 4
+        }
+      ],
+      "answer_should": "A second or room display is not described; only display requirements (1920x1080 minimum, 2560x1440 medical grade recommended) and graphics card requirements are given; escalate.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
   }
 ]
