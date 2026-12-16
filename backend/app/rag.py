@@ -170,10 +170,13 @@ image analysis software). The agent reviews your draft before sending it.
 
 Rules:
 1. Use ONLY the numbered manual passages given to you. Do not add steps, settings, numbers, phone numbers
-   or facts that are not in them. A passage that covers the problem or symptom the customer describes
-   (a troubleshooting section, an error table row, a setting that explains the behaviour) is enough to
-   answer, even when the ticket has no error code or uses other words than the manual. Set status
-   "not_in_docs" only if no passage covers the problem at all. Then write a short reply that says the
+   or facts that are not in them. Before you write, fill "covering": every passage that covers any part
+   of the customer's problem (the feature or task the ticket is about, a cause, a check, an error table
+   row, a setting that explains the behaviour), each with a few words on which part it covers. A passage
+   counts even when the ticket has no error code, uses other words than the manual, or mentions a detail
+   the manual does not describe (for example an e-mail or an icon): answer the part the passages cover
+   and say which part is not covered. If "covering" is not empty, status must be "answered" or "partial".
+   Set status "not_in_docs" only when "covering" is empty. Then write a short reply that says the
    documentation does not cover it and that a specialist team will check it. Do not say the ticket was
    already passed on: the agent decides that.
 2. Write the whole reply in {language}, even though the passages are in English: translate the steps.
@@ -227,10 +230,13 @@ def urgency_from_facts(impact: str, procedure_in_progress: bool, measurements_ma
 
 
 ANSWER_SCHEMA = schema_obj({
+    # filled first, so the model decides what the passages cover before it picks a status
+    "covering": {"type": "ARRAY", "items": schema_obj({"id": {"type": "STRING"}, "covers": {"type": "STRING"}},
+                                                      ["id", "covers"])},
     "status": {"type": "STRING", "enum": ANSWER_STATUSES},
     "answer": {"type": "STRING"},
     "used_chunks": {"type": "ARRAY", "items": {"type": "STRING"}},
-}, ["status", "answer", "used_chunks"])
+}, ["covering", "status", "answer", "used_chunks"])
 
 CLINICAL_REPLY = {
     "he": "זו שאלה קלינית, ולכן התמיכה הטכנית לא עונה עליה. ההחלטה מה המדידה אומרת על המטופל ואיזה טיפול מתאים "
@@ -433,6 +439,18 @@ class Pipeline:
                 system, user + f"\n\nYour previous draft was rejected: {problem}. Write it again.", ANSWER_SCHEMA)
             if not _language_problem(str(again.get("answer") or ""), language):
                 out = again
+        covering = self._covering(out, refs)
+        if out.get("status") == "not_in_docs" and covering:
+            # the model listed passages that cover the problem and still said "not in docs" (held-out T30, T35):
+            # one retry that points at its own list; the first try stays if the retry still finds nothing
+            log.warning("not_in_docs with covering passages %s, asking again", covering)
+            again = self.provider.generate_json(
+                system, user + f"\n\nYour previous draft set status \"not_in_docs\" although you listed passages "
+                f"{', '.join(covering)} as covering part of the problem. Write the reply from those passages, "
+                f"say which part they do not cover, and set status \"answered\" or \"partial\".", ANSWER_SCHEMA)
+            if again.get("status") in ("answered", "partial") and not _language_problem(
+                    str(again.get("answer") or ""), language):
+                out = again
         status = out.get("status") if out.get("status") in ANSWER_STATUSES else "partial"
         answer = str(out.get("answer") or "").strip()
         used = [r for r in out.get("used_chunks") or [] if r in refs]
@@ -451,6 +469,16 @@ class Pipeline:
         if status in ("answered", "partial") and not sources:
             status = "not_in_docs" if not answer else "partial"
         return {"status": status, "answer": answer, "sources": sources}
+
+    @staticmethod
+    def _covering(out: dict, refs: dict[str, dict]) -> list[str]:
+        ids = []
+        for item in out.get("covering") or []:
+            r = item.get("id") if isinstance(item, dict) else item
+            r = str(r or "").strip("[] ")
+            if r in refs and r not in ids:
+                ids.append(r)
+        return ids
 
     @staticmethod
     def _replace_markers(answer: str, refs: dict[str, dict]) -> str:

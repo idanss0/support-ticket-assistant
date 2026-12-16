@@ -267,3 +267,54 @@ def test_answer_step_gets_the_picked_section():
     p.draft_answer("why do I keep getting thrown out", "en", [by_id["guide-87"]], picked=["6.5"])
     assert "section 6.5 Automatic sign-out" in SeesPassages.seen
     assert "section 12.1 Before you contact support" in SeesPassages.seen
+
+
+class RefusesWithCovering(FakeProvider):
+    """Answer step that lists a covering passage but says "not in docs"; the retry answers if allowed."""
+
+    def __init__(self, retry_answers: bool):
+        super().__init__()
+        self.retry_answers = retry_answers
+        self.answer_calls = 0
+
+    def generate_json(self, system, user, schema):
+        out = super().generate_json(system, user, schema)
+        if "covering" in schema.get("properties", {}):
+            self.answer_calls += 1
+            if self.answer_calls == 1 or not self.retry_answers:
+                return {"covering": [{"id": "c1", "covers": "backup"}, {"id": "c99", "covers": "made up"}],
+                        "status": "not_in_docs", "answer": "Not in the documentation.", "used_chunks": []}
+            assert "c1" in user.split("<ticket>")[-1] and "c99" not in user.split("<ticket>")[-1]
+            return {"covering": [{"id": "c1", "covers": "backup"}], "status": "partial",
+                    "answer": "Run a backup by hand [c1].", "used_chunks": ["c1"]}
+        return out
+
+
+def test_not_in_docs_with_covering_passages_is_asked_again():
+    prov = RefusesWithCovering(retry_answers=True)
+    p = Pipeline(prov)
+    chunk = next(c for c in p.kb.chunks if c["section"].startswith("9.4"))
+    out = p.draft_answer("our database backup failed last night", "en", [chunk])
+    assert prov.answer_calls == 2
+    assert out["status"] == "partial" and out["sources"][0]["page"] == chunk["page"]
+
+
+def test_retry_that_still_finds_nothing_keeps_not_in_docs():
+    prov = RefusesWithCovering(retry_answers=False)
+    out = Pipeline(prov).draft_answer("our database backup failed last night", "en",
+                                      [next(c for c in Pipeline(FakeProvider()).kb.chunks)])
+    assert prov.answer_calls == 2 and out["status"] == "not_in_docs"
+
+
+def test_no_retry_when_nothing_covers_the_problem():
+    class Nothing(FakeProvider):
+        calls = 0
+
+        def generate_json(self, system, user, schema):
+            if "covering" in schema.get("properties", {}):
+                Nothing.calls += 1
+                return {"covering": [], "status": "not_in_docs", "answer": "Not covered.", "used_chunks": []}
+            return super().generate_json(system, user, schema)
+    p = Pipeline(Nothing())
+    out = p.draft_answer("can the menus be in Hebrew", "en", [p.kb.chunks[0]])
+    assert Nothing.calls == 1 and out["status"] == "not_in_docs"

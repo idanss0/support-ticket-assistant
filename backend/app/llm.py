@@ -213,8 +213,9 @@ class FakeProvider:
                     "search_query": re.sub(r"\s+", " ", ticket)[:200]}
         ids = re.findall(r"\[(c\d+)\]", user)
         if not ids:
-            return {"status": "not_in_docs", "answer": "No relevant passage.", "used_chunks": []}
-        return {"status": "answered", "answer": f"Fake answer based on [{ids[0]}].", "used_chunks": ids[:2]}
+            return {"covering": [], "status": "not_in_docs", "answer": "No relevant passage.", "used_chunks": []}
+        return {"covering": [{"id": ids[0], "covers": "fake"}], "status": "answered",
+                "answer": f"Fake answer based on [{ids[0]}].", "used_chunks": ids[:2]}
 
 
 def get_provider() -> Provider | None:
