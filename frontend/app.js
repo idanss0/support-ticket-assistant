@@ -27,7 +27,7 @@ const agentName = (id) => (state.agents.find((a) => a.id === id) || {}).name || 
 const agentOptions = () => Object.fromEntries(state.agents.map((a) => [a.id, `${a.name} (דרג ${a.tier})`]));
 // Same basic checks as the server (backend/app/tickets.py)
 const PHONE_RE = /^[0-9+()\-. ]*$/;
-const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s.]{2,}$/;
+const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
 function contactError(phone, email) {
   const digits = (phone.match(/\d/g) || []).length;
   if (phone && (!PHONE_RE.test(phone) || digits < 7 || digits > 15)) return "מספר הטלפון לא תקין (7 עד 15 ספרות)";

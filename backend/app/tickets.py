@@ -39,7 +39,8 @@ AGENTS = [
 AGENT_IDS = {a["id"] for a in AGENTS}
 AGENT_NAMES = {a["id"]: a["name"] for a in AGENTS}
 PHONE_CHARS = re.compile(r"^[0-9+()\- .]*$")
-EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s.]{2,}$")
+# plain characters only, so the address is safe inside a mailto: link (no ? & , ; quotes or spaces)
+EMAIL = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$")
 
 
 def clean_phone(v: str) -> str:

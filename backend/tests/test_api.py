@@ -107,7 +107,7 @@ def test_create_without_people_still_works():
 
 def test_requester_validation():
     for bad in ({"requester_phone": "abc123"}, {"requester_phone": "12345"}, {"requester_phone": "1" * 16},
-                {"requester_email": "not-an-email"}, {"requester_email": "a@b"}, {"requester_email": "a b@c.com"},
+                {"requester_email": "not-an-email"}, {"requester_email": "a@b"}, {"requester_email": "a b@c.com"}, {"requester_email": "a@b.com?bcc=x@y.com"}, {"requester_email": "a@b..com"},
                 {"opened_by": "mallory"}, {"assigned_to": "root"}, {"requester": "x" * 121}):
         assert client.post("/tickets", json={**NEW, **bad}).status_code == 422, bad
     ok = client.post("/tickets", json={**NEW, "requester_phone": "050-000-1234", "requester_email": ""})
