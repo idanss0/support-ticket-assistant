@@ -21,7 +21,12 @@ const URGENCY_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
 const state = {
   modelConnected: false,
   agents: [],
-  inboxFilters: { q: "", status: "", urgency: "", category: "", assigned_to: "", opened_by: "", sort: "newest" },
+  sites: [],
+  answerStatuses: {},
+  showDemo: localStorage.getItem("showDemo") !== "0",  // the "show demo tickets" switch, on by default
+  inboxLimit: 100,
+  inboxFilters: null,  // set below, after INBOX_DEFAULTS
+  dashFilters: { range: "30" },
 };
 const agentName = (id) => (state.agents.find((a) => a.id === id) || {}).name || id;
 const agentOptions = () => Object.fromEntries(state.agents.map((a) => [a.id, `${a.name} (דרג ${a.tier})`]));
@@ -209,12 +214,50 @@ function kbResultsList(data, onInsert) {
     data.results.map((r) => kbResult(r, data.terms, onInsert)));
 }
 
+// ---------- shared filters (inbox and dashboard) ----------
+
+const INBOX_DEFAULTS = { q: "", status: "", urgency: "", category: "", assigned_to: "", opened_by: "", site: "", channel: "",
+  language: "", from: "", to: "", resolved_from: "", resolved_to: "", sla: "", escalated: "", answer_status: "", sort: "newest" };
+// Filters that only the dashboard sets; the inbox shows them as chips that can be removed.
+const CHIP_KEYS = ["from", "to", "resolved_from", "resolved_to", "sla", "escalated", "answer_status"];
+
+function demoParam() { return state.showDemo ? "1" : "0"; }
+
+function qs(obj) {
+  return new URLSearchParams(Object.entries({ ...obj, demo: demoParam() }).filter(([, v]) => v !== "" && v != null));
+}
+
+function fmtDay(iso) {
+  const [y, m, d] = iso.split("-");
+  return `${Number(d)}.${Number(m)}${y !== String(new Date().getFullYear()) ? `.${y.slice(2)}` : ""}`;
+}
+
+function chipLabel(key, f) {
+  if (key === "from" || key === "to") return null;  // shown together below
+  if (key === "resolved_from" || key === "resolved_to") return null;
+  if (key === "sla") return f.sla === "breached" ? "חרגו מה-SLA" : "עמדו ב-SLA";
+  if (key === "escalated") return f.escalated === "1" ? "הועברו לדרג 2" : "לא הועברו לדרג 2";
+  if (key === "answer_status") return `מצב תשובה: ${state.answerStatuses[f.answer_status] || f.answer_status}`;
+  return null;
+}
+
+function demoSwitch(onChange) {
+  return h("label", { class: "switch" },
+    h("input", { type: "checkbox", checked: state.showDemo, onchange: (e) => {
+      state.showDemo = e.target.checked;
+      localStorage.setItem("showDemo", state.showDemo ? "1" : "0");
+      onChange();
+    } }),
+    h("span", {}, "להציג פניות דמו"));
+}
+
 // ---------- views ----------
 
 async function viewInbox(root) {
   await metaReady;
   const f = state.inboxFilters;
   const statsEl = h("div", { class: "stats" });
+  const chipsEl = h("div", { class: "chips filter-chips" });
   const listEl = h("div", { class: "ticket-list" }, loading());
   const select = (key, labels, allLabel) =>
     h("select", { "aria-label": allLabel, onchange: (e) => { f[key] = e.target.value; load(); } },
@@ -224,23 +267,48 @@ async function viewInbox(root) {
   mount(root,
     h("header", { class: "page-head" },
       h("div", {}, h("h1", {}, "תיבת פניות"), h("p", { class: "muted" }, "כל הפניות שנכנסו, לפי הסינון שבחרת.")),
-      h("a", { class: "btn primary", href: "#/new" }, "＋ פנייה חדשה")),
+      h("div", { class: "head-actions" }, demoSwitch(() => viewInbox(root)),
+        h("a", { class: "btn primary", href: "#/new" }, "＋ פנייה חדשה"))),
     modelNotice(),
     statsEl,
     h("div", { class: "filters" },
       h("input", { type: "search", placeholder: "חיפוש בפניות (טקסט, מספר פנייה, פונה, טלפון או מייל)", value: f.q,
         oninput: debounce((e) => { f.q = e.target.value.trim(); load(); }) }),
-      select("status", { active: "פתוחות (חדשה, בטיפול, ממתינה)", ...L.status }, "כל הסטטוסים"),
+      select("status", { active: "פתוחות (חדשה, בטיפול, ממתינה)", open_now: "פתוחות כולל דרג 2", ...L.status }, "כל הסטטוסים"),
       select("urgency", L.urgency, "כל רמות הדחיפות"),
       select("category", { ...L.category, unclassified: "ממתינות לסיווג" }, "כל הקטגוריות"),
       select("assigned_to", { none: "לא משויכות", ...agentOptions() }, "כל המטפלים"),
       select("opened_by", agentOptions(), "נפתחה על ידי: כולם"),
+      select("site", Object.fromEntries(state.sites.map((s) => [s, s])), "כל בתי החולים"),
+      select("channel", L.channel, "כל הערוצים"),
+      select("language", { he: "עברית", en: "English" }, "כל השפות"),
       h("select", { "aria-label": "מיון", onchange: (e) => { f.sort = e.target.value; load(); } },
         h("option", { value: "newest", selected: f.sort === "newest" }, "החדשות קודם"),
         h("option", { value: "urgency", selected: f.sort === "urgency" }, "הדחופות קודם"))),
+    chipsEl,
     listEl);
 
-  api("/stats").then((s) => {
+  function renderChips() {
+    const chips = [];
+    const remove = (...keys) => () => { keys.forEach((k) => { f[k] = ""; }); renderChips(); load(); };
+    if (f.from || f.to) {
+      chips.push(h("button", { class: "chip on", onclick: remove("from", "to"), "aria-label": "הסרת טווח התאריכים" },
+        `נפתחו ${f.from ? fmtDay(f.from) : ""}${f.from && f.to ? " עד " : ""}${f.to ? fmtDay(f.to) : ""} ✕`));
+    }
+    if (f.resolved_from || f.resolved_to) {
+      chips.push(h("button", { class: "chip on", onclick: remove("resolved_from", "resolved_to") },
+        `נפתרו ${fmtDay(f.resolved_from || f.resolved_to)}${f.resolved_to && f.resolved_to !== f.resolved_from ? ` עד ${fmtDay(f.resolved_to)}` : ""} ✕`));
+    }
+    for (const k of CHIP_KEYS) {
+      const label = f[k] && chipLabel(k, f);
+      if (label) chips.push(h("button", { class: "chip on", onclick: remove(k) }, `${label} ✕`));
+    }
+    chipsEl.hidden = !chips.length;
+    mount(chipsEl, chips);
+  }
+  renderChips();
+
+  api(`/stats?demo=${demoParam()}`).then((s) => {
     const by = s.by_status;
     const open = (by.new || 0) + (by.open || 0) + (by.pending || 0);
     const unclassified = s.by_category.unclassified || 0;
@@ -261,34 +329,262 @@ async function viewInbox(root) {
   }).catch(() => statsEl.replaceChildren());
 
   async function load() {
-    const qs = new URLSearchParams(Object.entries({ q: f.q, status: f.status, urgency: f.urgency, category: f.category,
-      assigned_to: f.assigned_to, opened_by: f.opened_by }).filter(([, v]) => v));
+    const { sort, ...params } = f;
     try {
-      let items = await api(`/tickets?${qs}`);
-      if (f.sort === "urgency") {
+      let items = await api(`/tickets?${qs(params)}`);
+      if (sort === "urgency") {
         items = items.slice().sort((a, b) => (URGENCY_RANK[a.urgency] ?? 9) - (URGENCY_RANK[b.urgency] ?? 9));
       }
       if (!items.length) {
         listEl.replaceChildren(h("div", { class: "empty" }, "אין פניות שמתאימות לסינון."));
         return;
       }
-      listEl.replaceChildren(...items.map((t) =>
-        h("a", { class: `ticket-row urg-${t.urgency || "none"}`, href: `#/ticket/${t.id}` },
-          h("div", { class: "row-main" },
-            h("div", { class: "row-top" }, h("span", { class: "tid" }, t.id), h("span", { class: "subject", dir: "auto" }, t.subject)),
-            h("div", { class: "row-meta" },
-              badge("status", t.status), badge("category", t.category), t.urgency && badge("urgency", t.urgency),
-              h("span", { class: "muted small" }, `${L.channel[t.channel]} · ${t.language === "he" ? "עברית" : "English"}`),
-              t.requester && h("span", { class: "muted small", dir: "auto" }, `· ${t.requester}${t.requester_site ? `, ${t.requester_site}` : ""}`),
-              t.sample && h("span", { class: "muted small" }, "· פנייה לדוגמה")),
-            h("div", { class: "row-meta" },
-              h("span", { class: `agent ${t.assigned_to ? "" : "unassigned"}` }, t.assigned_to ? `מטפל/ת: ${agentName(t.assigned_to)}` : "לא משויכת"),
-              t.opened_by && h("span", { class: "muted small" }, `נפתחה על ידי ${agentName(t.opened_by)}`))),
-          h("span", { class: "row-time muted small" }, timeAgo(t.created_at)))));
+      const shown = items.slice(0, state.inboxLimit);
+      listEl.replaceChildren(
+        h("p", { class: "muted small list-count" }, `${items.length} פניות`),
+        ...shown.map(ticketRow),
+        items.length > shown.length && h("button", { class: "btn more", onclick: () => { state.inboxLimit += 100; load(); } },
+          `להציג עוד (${items.length - shown.length} נוספות)`));
     } catch (e) {
       listEl.replaceChildren(errorBox(e, load));
     }
   }
+  state.inboxLimit = 100;
+  load();
+}
+
+function ticketRow(t) {
+  return h("a", { class: `ticket-row urg-${t.urgency || "none"}`, href: `#/ticket/${t.id}` },
+    h("div", { class: "row-main" },
+      h("div", { class: "row-top" }, h("span", { class: "tid" }, t.id), h("span", { class: "subject", dir: "auto" }, t.subject),
+        t.demo && h("span", { class: "badge demo" }, "דמו")),
+      h("div", { class: "row-meta" },
+        badge("status", t.status), badge("category", t.category), t.urgency && badge("urgency", t.urgency),
+        h("span", { class: "muted small" }, `${L.channel[t.channel]} · ${t.language === "he" ? "עברית" : "English"}`),
+        t.requester && h("span", { class: "muted small", dir: "auto" }, `· ${t.requester}${t.requester_site ? `, ${t.requester_site}` : ""}`),
+        t.sample && h("span", { class: "muted small" }, "· פנייה לדוגמה")),
+      h("div", { class: "row-meta" },
+        h("span", { class: `agent ${t.assigned_to ? "" : "unassigned"}` }, t.assigned_to ? `מטפל/ת: ${agentName(t.assigned_to)}` : "לא משויכת"),
+        t.opened_by && h("span", { class: "muted small" }, `נפתחה על ידי ${agentName(t.opened_by)}`))),
+    h("span", { class: "row-time muted small" }, timeAgo(t.created_at)));
+}
+
+// ---------- dashboard (docs/DASHBOARD_SPEC.md) ----------
+
+const RANGES = { 7: "7 ימים", 30: "30 ימים", 90: "90 ימים", 180: "חצי שנה", custom: "טווח אחר" };
+const DASH_KEYS = ["assigned_to", "site", "urgency", "category", "status", "channel", "language"];
+
+function ilToday() {
+  // YYYY-MM-DD in Israel time (en-CA formats dates that way)
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date());
+}
+
+function addDays(iso, n) {
+  const d = new Date(`${iso}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+function dashRange(f) {
+  if (f.range === "custom") return { from: f.from || addDays(ilToday(), -29), to: f.to || ilToday() };
+  return { from: addDays(ilToday(), 1 - Number(f.range)), to: ilToday() };
+}
+
+function fmtMinutes(m) {
+  if (m == null) return "–";
+  if (m < 60) return `${Math.round(m)} דק'`;
+  if (m < 48 * 60) return `${(m / 60).toFixed(1)} שע'`;
+  return `${(m / 1440).toFixed(1)} ימים`;
+}
+
+const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
+
+// Open the inbox with the dashboard's filters plus the clicked value.
+function drill(extra, withDates = true) {
+  const f = state.dashFilters;
+  const base = { ...INBOX_DEFAULTS };
+  for (const k of DASH_KEYS) base[k] = f[k] || "";
+  if (withDates) Object.assign(base, dashRange(f));
+  state.inboxFilters = { ...base, ...extra };
+  location.hash = "#/inbox";
+}
+
+function barList(items, { labels = {}, cls = () => "", onPick, empty = "אין נתונים" }) {
+  if (!items.length || !items.some((i) => i.count)) return h("p", { class: "muted small" }, empty);
+  const max = Math.max(...items.map((i) => i.count), 1);
+  return h("div", { class: "bars" }, items.map((i) =>
+    h("button", { class: "bar-row", onclick: () => onPick(i.key), title: `${labels[i.key] || i.key}: ${i.count}` },
+      h("span", { class: "bar-label", dir: "auto" }, labels[i.key] || i.key),
+      h("span", { class: "bar-track" }, h("span", { class: `bar-fill ${cls(i.key)}`, style: `width:${(100 * i.count / max).toFixed(1)}%` })),
+      h("span", { class: "bar-value" }, i.count))));
+}
+
+const SVG = "http://www.w3.org/2000/svg";
+function s(tag, attrs = {}, ...children) {
+  const el = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v != null) el.setAttribute(k, v);
+  for (const c of children.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return el;
+}
+
+// Opened vs resolved over time. Time runs left to right; hover shows the values, a click opens the inbox.
+function lineChart(series) {
+  const pts = series.points;
+  const W = 640, H = 230, L = 34, R = 12, T = 12, B = 30;
+  const max = Math.max(4, ...pts.map((p) => Math.max(p.opened, p.resolved)));
+  const step = Math.ceil(max / 4);
+  const top = step * 4;
+  const x = (i) => L + (pts.length === 1 ? (W - L - R) / 2 : i * (W - L - R) / (pts.length - 1));
+  const y = (v) => T + (H - T - B) * (1 - v / top);
+  const label = (p) => (p.start === p.end ? fmtDay(p.start) : `${fmtDay(p.start)}-${fmtDay(p.end)}`);
+  const grid = [0, 1, 2, 3, 4].map((g) => s("g", {},
+    s("line", { x1: L, x2: W - R, y1: y(g * step), y2: y(g * step), class: g ? "grid" : "axis" }),
+    s("text", { x: L - 6, y: y(g * step) + 4, class: "tick", "text-anchor": "end" }, g * step)));
+  const every = Math.ceil(pts.length / 6);
+  const xt = pts.map((p, i) => (i % every === 0 || i === pts.length - 1) &&
+    s("text", { x: x(i), y: H - 8, class: "tick", "text-anchor": "middle" }, fmtDay(p.start)));
+  const path = (key) => pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
+  const cross = s("line", { class: "cross", y1: T, y2: H - B, x1: -10, x2: -10 });
+  const dots = ["opened", "resolved"].map((k) => s("circle", { r: 4.5, class: `dot ${k}`, cx: -10, cy: -10 }));
+  const tip = h("div", { class: "chart-tip", hidden: true });
+  const slot = (W - L - R) / Math.max(pts.length - 1, 1);
+  const hits = pts.map((p, i) => s("rect", {
+    x: x(i) - slot / 2, y: T, width: slot, height: H - T - B, class: "hit",
+    tabindex: 0, role: "button", "aria-label": `${label(p)}: נפתחו ${p.opened}, נפתרו ${p.resolved}`,
+  }));
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "line-chart", role: "img",
+    "aria-label": "פניות שנפתחו מול פניות שנפתרו לאורך זמן" },
+    grid, xt, s("path", { d: path("opened"), class: "series opened" }), s("path", { d: path("resolved"), class: "series resolved" }),
+    cross, dots, hits);
+  const wrap = h("div", { class: "chart-wrap", dir: "ltr" }, svg, tip);
+  const show = (i) => {
+    const p = pts[i];
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i));
+    dots[0].setAttribute("cx", x(i)); dots[0].setAttribute("cy", y(p.opened));
+    dots[1].setAttribute("cx", x(i)); dots[1].setAttribute("cy", y(p.resolved));
+    tip.replaceChildren(h("strong", {}, label(p)), h("span", { class: "k opened" }, `נפתחו ${p.opened}`),
+      h("span", { class: "k resolved" }, `נפתרו ${p.resolved}`), h("small", {}, "לחיצה פותחת את הפניות"));
+    tip.hidden = false;
+    const left = (x(i) / W) * 100;
+    tip.style.left = `${Math.min(Math.max(left, 14), 86)}%`;
+  };
+  const hide = () => { tip.hidden = true; cross.setAttribute("x1", -10); cross.setAttribute("x2", -10);
+    dots.forEach((d) => d.setAttribute("cx", -10)); };
+  hits.forEach((r, i) => {
+    r.addEventListener("pointerenter", () => show(i));
+    r.addEventListener("focus", () => show(i));
+    r.addEventListener("click", () => drill({ from: pts[i].start, to: pts[i].end }, false));
+    r.addEventListener("keydown", (e) => { if (e.key === "Enter") drill({ from: pts[i].start, to: pts[i].end }, false); });
+  });
+  svg.addEventListener("pointerleave", hide);
+  return h("div", {},
+    h("div", { class: "legend" }, h("span", { class: "k opened" }, "נפתחו"), h("span", { class: "k resolved" }, "נפתרו"),
+      h("span", { class: "muted small" }, series.unit === "day" ? "לפי יום" : "לפי שבוע")),
+    wrap);
+}
+
+async function viewDashboard(root) {
+  await metaReady;
+  const f = state.dashFilters;
+  const body = h("div", { class: "dash-body" }, loading());
+  const rangeNote = h("p", { class: "muted" });
+  const select = (key, labels, allLabel) =>
+    h("label", { class: "dash-field" }, h("span", {}, allLabel),
+      h("select", { onchange: (e) => { f[key] = e.target.value; load(); } },
+        h("option", { value: "" }, "הכול"),
+        Object.entries(labels).map(([v, t]) => h("option", { value: v, selected: f[key] === v }, t))));
+  const custom = h("div", { class: "custom-range", hidden: f.range !== "custom" },
+    h("label", { class: "dash-field" }, h("span", {}, "מתאריך"),
+      h("input", { type: "date", value: dashRange(f).from, onchange: (e) => { f.from = e.target.value; load(); } })),
+    h("label", { class: "dash-field" }, h("span", {}, "עד תאריך"),
+      h("input", { type: "date", value: dashRange(f).to, onchange: (e) => { f.to = e.target.value; load(); } })));
+  const wide = window.matchMedia("(min-width: 721px)").matches;
+
+  mount(root,
+    h("header", { class: "page-head" },
+      h("div", {}, h("h1", {}, "דשבורד"), rangeNote),
+      h("div", { class: "head-actions" }, demoSwitch(load))),
+    h("details", { class: "card dash-filters", open: wide || null },
+      h("summary", {}, "סינון"),
+      h("div", { class: "dash-grid" },
+        h("label", { class: "dash-field" }, h("span", {}, "טווח תאריכים"),
+          h("select", { onchange: (e) => { f.range = e.target.value; custom.hidden = f.range !== "custom"; load(); } },
+            Object.entries(RANGES).map(([v, t]) => h("option", { value: v, selected: String(f.range) === v }, t)))),
+        select("assigned_to", Object.fromEntries(state.agents.map((a) => [a.id, a.name])), "נציג/ה"),
+        select("site", Object.fromEntries(state.sites.map((x) => [x, x])), "בית חולים"),
+        select("urgency", L.urgency, "דחיפות"),
+        select("category", L.category, "קטגוריה"),
+        select("status", L.status, "סטטוס"),
+        select("channel", L.channel, "ערוץ"),
+        select("language", { he: "עברית", en: "English" }, "שפה"),
+        h("div", { class: "dash-field reset" },
+          h("button", { class: "btn small", onclick: () => { state.dashFilters = { range: "30" }; viewDashboard(root); } }, "ניקוי הסינון"))),
+      custom),
+    body);
+
+  async function load() {
+    const range = dashRange(f);
+    const params = { ...Object.fromEntries(DASH_KEYS.map((k) => [k, f[k] || ""])), ...range };
+    rangeNote.textContent = `${fmtDay(range.from)} עד ${fmtDay(range.to)} · לפי שעון ישראל`;
+    try {
+      const d = await api(`/dashboard?${qs(params)}`);
+      render(d);
+    } catch (e) {
+      body.replaceChildren(errorBox(e, load));
+    }
+  }
+
+  function render(d) {
+    const k = d.kpis;
+    const kpi = (value, label, sub, onclick, cls = "") =>
+      h("button", { class: `kpi ${cls}`, onclick }, h("span", { class: "kpi-label" }, label), h("strong", {}, value),
+        h("span", { class: "kpi-sub" }, sub));
+    const card = (title, sub, ...content) => h("section", { class: "card dash-card" },
+      h("div", { class: "dash-card-head" }, h("h2", {}, title), sub && h("span", { class: "muted small" }, sub)), ...content);
+    const ai = d.ai;
+    const r = ai.routing;
+    const agentRows = d.agents.filter((a) => a.total || a.open_now);
+
+    mount(body,
+      h("div", { class: "kpis" },
+        kpi(k.open_now, "פתוחות עכשיו", "כולל דרג 2, לא תלוי בתאריכים", () => drill({ status: "open_now" }, false)),
+        kpi(pct(k.sla_pct), "עמידה ב-SLA", `${k.sla_breached} חריגות מתוך ${k.sla_met + k.sla_breached}`,
+          () => drill({ sla: "breached" }), k.sla_pct != null && k.sla_pct < 80 ? "bad" : "good"),
+        kpi(fmtMinutes(k.avg_first_response_min), "זמן תגובה ראשונה", "ממוצע, בלי המתנה ללקוח", () => drill({})),
+        kpi(pct(k.escalation_pct), "הועברו לדרג 2", `${k.escalated} מתוך ${d.total} פניות`, () => drill({ escalated: "1" }))),
+      card("נפתחו מול נפתרו", `${d.total} פניות נפתחו בטווח`, lineChart(d.series)),
+      h("div", { class: "dash-cols" },
+        card("לפי דחיפות", null, barList(d.by_urgency, { labels: { ...L.urgency, unclassified: "טרם סווג" },
+          cls: (key) => `u-${key}`, onPick: (key) => drill({ urgency: key === "unclassified" ? "" : key }) })),
+        card("לפי קטגוריה", null, barList(d.by_category, { labels: { ...L.category, unclassified: "טרם סווג" },
+          onPick: (key) => drill({ category: key }) })),
+        card("בתי החולים עם הכי הרבה פניות", "8 המובילים", barList(d.top_sites, { onPick: (key) => drill({ site: key }) }))),
+      card("נציגים", "לחיצה על שורה פותחת את הפניות של הנציג/ה",
+        agentRows.length ? h("div", { class: "table-wrap" }, h("table", { class: "agents" },
+          h("thead", {}, h("tr", {}, ["נציג/ה", "פתוחות", "נפתרו", "עמידה ב-SLA", "תגובה ראשונה"].map((c) => h("th", {}, c)))),
+          h("tbody", {}, agentRows.map((a) => h("tr", { tabindex: 0, onclick: () => drill({ assigned_to: a.id }),
+            onkeydown: (e) => { if (e.key === "Enter") drill({ assigned_to: a.id }); } },
+            h("td", {}, h("span", { class: "agent-name" }, a.name), h("span", { class: "muted small" }, ` דרג ${a.tier}`)),
+            h("td", {}, a.open_now), h("td", {}, a.resolved),
+            h("td", { class: a.sla_pct != null && a.sla_pct < 80 ? "bad" : "" }, pct(a.sla_pct)),
+            h("td", {}, fmtMinutes(a.avg_first_response_min)))))))
+          : h("p", { class: "muted small" }, "אין פניות בטווח")),
+      card("ה-AI בעבודה", `${ai.analyzed} פניות נותחו`,
+        h("div", { class: "ai-tiles" },
+          h("div", { class: "ai-tile" }, h("strong", {}, pct(ai.grounded_pct)), h("span", {}, "קיבלו תשובה מהמדריך (מלאה או חלקית)")),
+          h("button", { class: "ai-tile", onclick: () => drill({ answer_status: "not_in_docs" }) },
+            h("strong", {}, pct(ai.not_in_docs_pct)), h("span", {}, "בלי תשובה במסמכים")),
+          h("div", { class: "ai-tile" }, h("strong", {}, pct(ai.helpful_pct)), h("span", {}, `סומנו "עזרה" מתוך ${ai.rated} משובים`)),
+          h("div", { class: "ai-tile" }, h("strong", {}, pct(r.agreement_pct)),
+            h("span", {}, `ניתוב נכון לדרג 2, מתוך ${r.closed} שנסגרו או הועברו`))),
+        h("p", { class: "muted small routing-note" },
+          `המלצה להעביר והועברה: ${r.suggested_and_escalated} · המלצה להעביר ולא הועברה: ${r.suggested_not_escalated} · `
+          + `הועברה בלי המלצה: ${r.escalated_not_suggested}`),
+        h("h3", { class: "sub-title" }, "קטגוריות עם הכי הרבה \"אין תשובה במסמכים\""),
+        barList(ai.not_in_docs_by_category, { labels: { ...L.category, unclassified: "טרם סווג" }, cls: () => "warn",
+          onPick: (key) => drill({ answer_status: "not_in_docs", category: key }), empty: "אין פניות כאלה בטווח" })));
+  }
+
   load();
 }
 
@@ -350,7 +646,8 @@ async function viewTicket(root, id) {
     h("a", { class: "back", href: "#/inbox" }, "→ חזרה לתיבת הפניות"),
     h("header", { class: "page-head ticket-head" },
       h("div", {},
-        h("div", { class: "row-top" }, h("span", { class: "tid" }, t.id), badge("status", t.status), t.urgency && badge("urgency", t.urgency)),
+        h("div", { class: "row-top" }, h("span", { class: "tid" }, t.id), badge("status", t.status), t.urgency && badge("urgency", t.urgency),
+          t.demo && h("span", { class: "badge demo", title: "פנייה מהיסטוריית הדמו של הדשבורד. התשובה נכתבה מראש, בלי מודל." }, "דמו")),
         h("h1", { dir: "auto" }, t.subject),
         h("p", { class: "muted small" }, `התקבלה ${fmtTime(t.created_at)} · ${L.channel[t.channel]} · ${t.language === "he" ? "עברית" : "English"}`,
           t.requester && ` · ${t.requester}`, t.opened_by && ` · נפתחה על ידי ${agentName(t.opened_by)}`)),
@@ -381,7 +678,7 @@ async function viewTicket(root, id) {
             h("button", { class: "btn small", onclick: reanalyze }, "ניסיון נוסף")),
           t.classification_reason && h("p", { class: "muted small", dir: "ltr" }, `Model: ${t.classification_reason}`),
           t.search_query && h("p", { class: "muted small", dir: "ltr" }, `Search query: ${t.search_query}`),
-          state.modelConnected && t.analyzed_at && h("div", { class: "editor-actions" },
+          state.modelConnected && t.analyzed_at && !t.demo && h("div", { class: "editor-actions" },
             h("button", { class: "btn small", onclick: reanalyze }, "ניתוח מחדש"))),
         h("section", { class: "card" },
           h("h2", {}, "תשובה ללקוח"),
@@ -603,6 +900,7 @@ function route() {
   document.getElementById("modal-root").replaceChildren();
   if (name === "ticket" && parts[1]) viewTicket(root, decodeURIComponent(parts[1]));
   else if (name === "new") viewNew(root);
+  else if (name === "dashboard") viewDashboard(root);
   else if (name === "kb") viewKb(root, new URLSearchParams(query || "").get("q") || "");
   else viewInbox(root);
   window.scrollTo(0, 0);
@@ -611,9 +909,14 @@ function route() {
 // The support agents come from /meta (a fixed list, the app has no login). Views wait for it.
 // Views wait for both, so the "model not connected" notice never shows just because /health had not answered yet.
 const metaReady = Promise.all([
-  api("/meta").then((m) => { state.agents = m.agents || []; }).catch(() => {}),
+  api("/meta").then((m) => {
+    state.agents = m.agents || [];
+    state.sites = m.sites || [];
+    state.answerStatuses = m.answer_statuses || {};
+  }).catch(() => {}),
   api("/health").then((hl) => { state.modelConnected = !!hl.model_connected; }).catch(() => {}),
 ]);
 
+state.inboxFilters = { ...INBOX_DEFAULTS };
 window.addEventListener("hashchange", route);
 route();

@@ -151,10 +151,11 @@ def _answer_status(rng: random.Random, category: str) -> str:
                        "needs_more_info": (1 - nid) * .07})
 
 
-def _minutes(rng: random.Random, target: int, on_time: float) -> float:
-    """A duration that meets the target with probability on_time, otherwise overruns it."""
+def _minutes(rng: random.Random, target: int, on_time: float, skew: float = 1.0) -> float:
+    """A duration that meets the target with probability on_time, otherwise overruns it.
+    skew > 1 puts most of the on-time durations well inside the target."""
     if rng.random() < on_time:
-        return target * rng.uniform(.04, .92)
+        return target * (.03 + .89 * rng.random() ** skew)
     return target * rng.uniform(1.08, 2.6)
 
 
@@ -195,7 +196,7 @@ def generate(now: datetime, count: int = COUNT, seed: int = SEED) -> list[Ticket
 
         # ---- timeline (minutes of active time; a wait on the customer pauses the clock) ----
         resp_t, res_t = TARGETS[urgency]
-        first = _minutes(rng, resp_t, .86)
+        first = _minutes(rng, resp_t, .86, skew=2.2)
         total = max(first + 5, _minutes(rng, res_t, .87))
         steps: list[tuple[str, datetime]] = [("new", created), ("open", created + timedelta(minutes=first))]
         stuck = day > 3 and rng.random() < .025  # a few old tickets stay open (the backlog)
@@ -247,7 +248,7 @@ def generate(now: datetime, count: int = COUNT, seed: int = SEED) -> list[Ticket
             opened_by=opener, assigned_to=handler, demo=True, status=status, category=category, urgency=urgency,
             answer=ANSWER[lang][status_ans], answer_by="model", answer_status=status_ans,
             escalation_suggested=suggested, analyzed_at=analyzed, model="demo",
-            classification_reason="סיווג דמו, בלי מודל", feedback=feedback, escalation=escalation,
+            classification_reason="demo history, no model call", feedback=feedback, escalation=escalation,
             events=sorted(events, key=lambda e: e.at),
             status_history=[StatusChange(status=s, at=at) for s, at in steps],
             first_response_at=first_response_at, resolved_at=resolved_at,
