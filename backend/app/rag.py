@@ -203,6 +203,11 @@ class Analysis:
     model: str = ""
 
 
+def _model_label(provider: Provider) -> str:
+    label = getattr(provider, "model_label", None)
+    return label() if callable(label) else provider.name
+
+
 class Pipeline:
     def __init__(self, provider: Provider, kb: KnowledgeBase | None = None):
         self.provider = provider
@@ -288,7 +293,7 @@ class Pipeline:
         retrieved = [{k: c[k] for k in ("chunk_id", "doc_id", "doc", "section", "title", "page", "rrf", "cosine")}
                      for c in chunks]
         base = dict(category=cls["category"], urgency=cls["urgency"], search_query=cls["search_query"],
-                    reason=str(cls.get("reason", ""))[:300], retrieved=retrieved, model=self.provider.name)
+                    reason=str(cls.get("reason", ""))[:300], retrieved=retrieved, model=_model_label(self.provider))
         if cls["category"] == "clinical_question":
             return Analysis(**base, answer_status="clinical", answer=CLINICAL_REPLY[language],
                             escalation_suggested="clinical")

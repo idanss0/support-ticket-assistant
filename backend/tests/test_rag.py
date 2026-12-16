@@ -117,3 +117,25 @@ def test_index_keeps_finished_batches_and_falls_back_to_keywords():
     p.index._failed_at = -1e9  # pretend the wait has passed
     m = p.index.ensure()
     assert m.shape[0] == len(p.kb.chunks)
+
+
+def test_gemini_falls_back_when_main_model_is_overloaded(monkeypatch):
+    import httpx
+    from app import llm
+
+    monkeypatch.setattr(llm.time, "sleep", lambda s: None)
+    seen = []
+
+    def handler(request):
+        seen.append(request.url.path)
+        if "gemini-3.5-flash-lite" in request.url.path:
+            return httpx.Response(503, json={"error": {"message": "overloaded"}})
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": '{"a": 1}'}]}}]})
+
+    g = llm.GeminiProvider("test-key")
+    g.min_gap = 0
+    g._client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert g.generate_json("s", "u", {"type": "object"}) == {"a": 1}
+    assert sum("3.5-flash-lite" in p for p in seen) == 3  # one try + two retries
+    assert seen[-1].endswith("gemini-3.1-flash-lite:generateContent")
+    assert g.model_label().startswith("gemini-3.1-flash-lite")

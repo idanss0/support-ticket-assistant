@@ -7,6 +7,8 @@ Env vars:
   GEMINI_API_KEY         required for the real model. Never in code or commits.
   GEMINI_MODEL           generation model, default gemini-3.5-flash-lite
   GEMINI_EMBED_MODEL     embedding model, default gemini-embedding-001
+  GEMINI_FALLBACK_MODEL  used when the main model answers 503 (overloaded), default gemini-3.1-flash-lite.
+                         Set it to "none" to turn the fallback off.
   EMBED_ITEMS_PER_MINUTE   texts embedded per minute, default 90. On the free tier every text in a batch
                            counts as one request toward the embedding model's per-minute limit.
   MAX_MODEL_CALLS_PER_DAY  safety cap on API calls per server per UTC day, default 400. The demo has no
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
 import os
 import re
@@ -24,6 +27,8 @@ import time
 from typing import Any, Protocol
 
 import httpx
+
+log = logging.getLogger("llm")
 
 API = "https://generativelanguage.googleapis.com/v1beta"
 EMBED_DIM = 768
@@ -53,6 +58,8 @@ class GeminiProvider:
         self.model = model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
         self.embed_model = embed_model or os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")
         self.name = f"{self.model} + {self.embed_model}"
+        fb = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite").strip()
+        self.fallback_model = "" if fb.lower() in ("", "none") or fb == self.model else fb
         self._client = httpx.Client(timeout=timeout, headers={"x-goog-api-key": api_key})
         # free tier: keep calls one at a time and spaced a little
         self._lock = threading.Lock()
@@ -63,6 +70,7 @@ class GeminiProvider:
         self.embed_per_minute = int(os.getenv("EMBED_ITEMS_PER_MINUTE", "90"))
         self._embed_log: list[tuple[float, int]] = []  # (time, items) of recent embedding calls
         self._embed_lock = threading.Lock()
+        self._local = threading.local()  # which generation model answered last, per thread
 
     def _count_call(self) -> None:
         day = time.strftime("%Y-%m-%d", time.gmtime())
@@ -72,8 +80,7 @@ class GeminiProvider:
             raise ModelError("daily model call cap reached (MAX_MODEL_CALLS_PER_DAY)")
         self._calls += 1
 
-    def _post(self, path: str, body: dict) -> dict:
-        delays = [2, 5, 12, 25]
+    def _post(self, path: str, body: dict, delays: tuple[int, ...] = (2, 5, 12, 25)) -> dict:
         for attempt in range(len(delays) + 1):
             with self._lock:
                 self._count_call()
@@ -94,6 +101,9 @@ class GeminiProvider:
             if attempt < len(delays):
                 time.sleep(delays[attempt])
         raise ModelError(err)
+
+    def model_label(self) -> str:
+        return f"{getattr(self._local, 'model', self.model)} + {self.embed_model}"
 
     def _embed_budget(self, n: int) -> None:
         """Wait until n more texts fit in the last 60 seconds' embedding budget."""
@@ -134,7 +144,18 @@ class GeminiProvider:
         # Google advises keeping Gemini 3 models at their default temperature, so it is only set when asked
         if os.getenv("GEMINI_TEMPERATURE"):
             body["generationConfig"]["temperature"] = float(os.environ["GEMINI_TEMPERATURE"])
-        data = self._post(f"models/{self.model}:generateContent", body)
+        data, used = None, self.model
+        try:
+            # 503 means the model is overloaded on Google's side: two quick tries, then the fallback model
+            retries = (3, 6) if self.fallback_model else (2, 5, 12, 25)
+            data = self._post(f"models/{self.model}:generateContent", body, retries)
+        except ModelError as e:
+            if not self.fallback_model or not str(e).startswith(("HTTP 503", "HTTP 500", "HTTP 504")):
+                raise
+            log.warning("%s unavailable (%s), using %s", self.model, str(e)[:60], self.fallback_model)
+            used = self.fallback_model
+            data = self._post(f"models/{used}:generateContent", body)
+        self._local.model = used
         try:
             parts = data["candidates"][0]["content"]["parts"]
             text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
