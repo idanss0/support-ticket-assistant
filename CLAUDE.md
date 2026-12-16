@@ -1,0 +1,24 @@
+# CLAUDE.md - Support Ticket Assistant
+
+Final project, AI developers course (HUJI). Solo. Due 2027-01-10.
+Spec: docs/PRD.md. Decisions log: docs/wiki/decisions.md.
+
+## Rules
+1. Plan before you change code. Show the plan, then execute.
+2. After each change: run `pytest` in backend/, then an end-to-end check (frontend -> /tickets), plus edge cases (empty text, very long text, Hebrew, English, a question the manuals don't cover).
+3. Run the /security-review skill at the end of each stage. API keys only in env vars, never in code or commits.
+4. Small commits after each finished piece of code. Work on `dev`, merge to `main` only when dev works in the cloud.
+5. Project memory lives in docs/wiki/ (LLM-wiki style): update docs/wiki/log.md after every task, and the relevant page (architecture, decisions, evaluation).
+6. For a separate kind of work (UI, infrastructure, evaluation) use a sub-agent.
+
+## Layout
+- backend/  FastAPI app (app/main.py), tests/, Dockerfile. Railway service root: /backend
+- frontend/ static page (index.html, app.js, style.css), Dockerfile. Railway service root: /frontend
+- data/manuals/ the knowledge base: two PDFs about the FICTIONAL ArteriQ cath lab analysis software (see data/manuals/SOURCES.md)
+- data/tickets/sample_tickets.json 20 sample tickets with expected category, urgency, source pages (the evaluation set)
+
+## Hard rules for the answers
+- Answer only from retrieved manual chunks. If nothing relevant is retrieved, say so and suggest escalation. Never invent steps.
+- Every answer cites doc + page.
+- No data from Idan's workplace, ever.
+- Clinical questions (what a measurement means for a patient, treatment) are never answered: category clinical_question, reply that it goes to the treating physician.

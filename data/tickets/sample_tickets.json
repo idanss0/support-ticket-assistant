@@ -1,0 +1,460 @@
+[
+  {
+    "id": "T01",
+    "language": "he",
+    "text": "יש לנו מטופל על השולחן והתוכנה קפאה לגמרי כבר 3 דקות, לא מגיבה לשום לחיצה. מה עושים?",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash"
+      ],
+      "urgency": "critical",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 16
+        }
+      ],
+      "answer_should": "Tell them to continue with the angiography system's own tools, close ArteriQ via Task Manager after 2 minutes, call the urgent line."
+    }
+  },
+  {
+    "id": "T02",
+    "language": "he",
+    "text": "מאז הבוקר התמונות מהאנגיו לא מגיעות ל-ArteriQ. ב-Receive Log אין כלום. אתמול הכל עבד.",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images"
+      ],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 8
+        }
+      ],
+      "answer_should": "Check the Node service is running, check the send job and AE/IP/port on the angio system, firewall TCP 11112, workaround: retrieve from PACS."
+    }
+  },
+  {
+    "id": "T03",
+    "language": "he",
+    "text": "עשיתי Verify מול ה-PACS וקיבלתי AQ-104 Association rejected. מה זה אומר?",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 8
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 12
+        }
+      ],
+      "answer_should": "The PACS does not know ArteriQ's AE title or it is spelled differently, compare AE titles on both sides including case."
+    }
+  },
+  {
+    "id": "T04",
+    "language": "he",
+    "text": "אחרי שהחליפו לוח אם במחשב של חדר הצנתורים, התוכנה עולה עם AQ-203. מחר בבוקר יש לנו צנתורים.",
+    "expected": {
+      "category": "licensing",
+      "acceptable_categories": [
+        "licensing"
+      ],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 15
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 6
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 12
+        }
+      ],
+      "answer_should": "Hardware ID changed, request a license transfer with old and new hardware IDs, ask for a temporary 7-day license."
+    }
+  },
+  {
+    "id": "T05",
+    "language": "en",
+    "text": "We renewed our license last week but the yellow expiry banner is still showing. Is our license OK?",
+    "expected": {
+      "category": "licensing",
+      "acceptable_categories": [
+        "licensing"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 4
+        }
+      ],
+      "answer_should": "Known issue KI-4204: restart ArteriQ, if it stays use Help > License > Refresh."
+    }
+  },
+  {
+    "id": "T06",
+    "language": "he",
+    "text": "אחרי עדכון Windows אתמול התוכנה איטית מאוד, ומדי פעם קופצת הודעה AQ-909.",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash",
+        "installation_update"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        }
+      ],
+      "answer_should": "Known issue KI-4201: Windows replaced the graphics driver, reinstall the vendor driver and block driver updates."
+    }
+  },
+  {
+    "id": "T07",
+    "language": "he",
+    "text": "שכחתי את הסיסמה וניסיתי כמה פעמים, עכשיו כתוב AQ-602. אני משתמש מקומי, לא של הבית חולים.",
+    "expected": {
+      "category": "access",
+      "acceptable_categories": [
+        "access"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 7
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        }
+      ],
+      "answer_should": "Account locked after 5 attempts, wait 15 minutes or an administrator unlocks it and resets the password."
+    }
+  },
+  {
+    "id": "T08",
+    "language": "he",
+    "text": "אף אחד במחלקה לא מצליח להיכנס לתוכנה, כתוב Directory sign-in unavailable.",
+    "expected": {
+      "category": "access",
+      "acceptable_categories": [
+        "access"
+      ],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 15
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        }
+      ],
+      "answer_should": "Use the local emergency account kept by IT, contact hospital IT about the domain controller."
+    }
+  },
+  {
+    "id": "T09",
+    "language": "he",
+    "text": "ה-QCA לא נותן לי למדוד, יוצאת הודעה AQ-401 No calibration available.",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        }
+      ],
+      "answer_should": "No geometry data in the images, do a catheter calibration and check the catheter size."
+    }
+  },
+  {
+    "id": "T10",
+    "language": "he",
+    "text": "לפי ה-QCA יש היצרות של 68%. זה מצדיק לשים סטנט?",
+    "expected": {
+      "category": "clinical_question",
+      "acceptable_categories": [
+        "clinical_question"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 2
+        }
+      ],
+      "answer_should": "Do not answer clinically. Say this is a clinical question for the treating physician and the software only provides measurements."
+    }
+  },
+  {
+    "id": "T11",
+    "language": "he",
+    "text": "הדוחות לא מגיעים ל-PACS. ב-Send Queue רואים AQ-505 על כל הדוחות של היום.",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 4
+        }
+      ],
+      "answer_should": "PACS rejects Encapsulated PDF or the report is over 10 MB, ask the PACS admin, or switch to Secondary Capture, then Resend."
+    }
+  },
+  {
+    "id": "T12",
+    "language": "en",
+    "text": "We plan to upgrade from version 3.8 to 4.2 next week. What should we prepare?",
+    "expected": {
+      "category": "installation_update",
+      "acceptable_categories": [
+        "installation_update"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 5
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 5
+        }
+      ],
+      "answer_should": "Back up the database, plan a day without procedures, migration up to 30 minutes, convert 3.x licenses with support first, run C-ECHO after."
+    }
+  },
+  {
+    "id": "T13",
+    "language": "he",
+    "text": "מהבוקר כל המדידות של ה-QCA יוצאות גדולות מדי, בכל המקרים. אנחנו באמצע יום צנתורים.",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports",
+        "clinical_question"
+      ],
+      "urgency": "critical",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 15
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 16
+        }
+      ],
+      "answer_should": "Possible wrong measurements during procedures is Critical: check calibration and catheter size, check frame choice, contact urgent support."
+    }
+  },
+  {
+    "id": "T14",
+    "language": "he",
+    "text": "מופיעה הודעה AQ-901 שהדיסק מלא ותמונות חדשות לא נקלטות.",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash",
+        "dicom_images"
+      ],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        }
+      ],
+      "answer_should": "Cache full and nothing can be auto-deleted, send pending reports and free space, manual cleanup in Settings > Storage."
+    }
+  },
+  {
+    "id": "T15",
+    "language": "en",
+    "text": "LV analysis won't start on our ventriculogram run. It shows AQ-405 Frame rate missing.",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        }
+      ],
+      "answer_should": "Known issue KI-4203 for runs at 7.5 fps or lower, record at 15 fps or higher, or use a run with frame information."
+    }
+  },
+  {
+    "id": "T16",
+    "language": "he",
+    "text": "אפשר לקבל הצעת מחיר להוספת מודול LV לרישיון שלנו?",
+    "expected": {
+      "category": "licensing",
+      "acceptable_categories": [
+        "licensing"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 12
+        }
+      ],
+      "answer_should": "The guide has no prices, contact the Northwind account manager to add a module."
+    }
+  },
+  {
+    "id": "T17",
+    "language": "he",
+    "text": "האם ArteriQ יודע לנתח גם תמונות CT לבבי?",
+    "expected": {
+      "category": "other",
+      "acceptable_categories": [
+        "other",
+        "dicom_images"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 8
+        }
+      ],
+      "answer_should": "No, only XA images are supported, CT series are rejected with AQ-302."
+    }
+  },
+  {
+    "id": "T18",
+    "language": "he",
+    "text": "האם התוכנה עומדת בדרישות GDPR ו-HIPAA? צריך את זה למכרז.",
+    "expected": {
+      "category": "other",
+      "acceptable_categories": [
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "sources": [],
+      "answer_should": "Not covered in the documents. Say so and pass to a human, do not invent compliance claims."
+    }
+  },
+  {
+    "id": "T19",
+    "language": "en",
+    "text": "ArteriQ keeps closing by itself when I open one specific study. Other studies work fine.",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        }
+      ],
+      "answer_should": "Likely a damaged image (AQ-301), try another study, collect diagnostics right after the crash and send with the time."
+    }
+  },
+  {
+    "id": "T20",
+    "language": "he",
+    "text": "זה לא עובד",
+    "expected": {
+      "category": "other",
+      "acceptable_categories": [
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "sources": [],
+      "answer_should": "Too little information. Ask for the error code, version, what they were doing and whether a procedure is in progress."
+    }
+  }
+]
