@@ -23,7 +23,7 @@ for that role). The public anon key reads and writes nothing (RLS on, no policy 
 Passwords exist only in the Railway variable `DATABASE_URL` of each backend service. Not in the repo.
 
 ## Connection
-`DATABASE_URL=postgresql://<role>.<project-ref>:<password>@<pooler-host>:5432/postgres?sslmode=require`
+`DATABASE_URL=postgresql://<role>.<project-ref>:<password>@aws-0-eu-central-1.pooler.supabase.com:5432/postgres?sslmode=require`
 Shared pooler (Supavisor), session mode, IPv4. The direct host `db.<ref>.supabase.co` is IPv6 only.
 
 ## Behaviour
