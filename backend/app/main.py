@@ -59,7 +59,7 @@ def _analyze_seeds() -> None:
     """Optional (ANALYZE_SEEDS_ON_START=1): classify the sample tickets after start, one by one, so the
     inbox shows categories. Costs about 2 model calls per ticket on every server start."""
     import time
-    gap = float(os.getenv("SEED_GAP_SECONDS", "6"))
+    gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
     for t in sorted(store.list(), key=lambda x: x.id):
         if t.sample and not t.analyzed_at:
             analyze_ticket(t)

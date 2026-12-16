@@ -20,6 +20,7 @@ import json
 import logging
 import re
 import threading
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,6 +36,7 @@ CATEGORIES = ["dicom_images", "licensing", "installation_update", "performance_c
 URGENCIES = ["low", "medium", "high", "critical"]
 ANSWER_STATUSES = ["answered", "partial", "not_in_docs", "needs_more_info"]
 TOP_K = 6
+RETRY_INDEX_AFTER = 90  # seconds to wait after an embedding quota error before trying again
 CACHE_DIR = Path("/tmp/arteriq-kb-cache")
 
 DOC_SHORT = {"guide": "User and Service Guide", "release_notes": "Release Notes 4.2"}
@@ -50,6 +52,8 @@ class VectorIndex:
         self.provider = provider
         self.matrix: np.ndarray | None = None
         self._lock = threading.Lock()
+        self._done: list[list[float]] = []  # vectors already embedded, kept if a later batch fails
+        self._failed_at: float | None = None
 
     @staticmethod
     def chunk_text(c: dict) -> str:
@@ -68,16 +72,26 @@ class VectorIndex:
                 path = self._cache_path()
                 if path.exists():
                     self.matrix = np.load(path)
-                else:
-                    vecs = self.provider.embed([self.chunk_text(c) for c in self.kb.chunks], "document")
-                    m = np.asarray(vecs, dtype=np.float32)
-                    try:
-                        CACHE_DIR.mkdir(parents=True, exist_ok=True)
-                        np.save(path, m)
-                    except OSError:
-                        pass
-                    self.matrix = m
-                    log.info("embedded %d chunks with %s", len(m), self.provider.name)
+                    return self.matrix
+                if self._failed_at is not None and time.monotonic() - self._failed_at < RETRY_INDEX_AFTER:
+                    raise ModelError("embedding index not ready (recent quota error)")
+                texts = [self.chunk_text(c) for c in self.kb.chunks]
+                try:
+                    # 25 at a time, so a quota error loses at most one small batch, not the whole index
+                    while len(self._done) < len(texts):
+                        n = len(self._done)
+                        self._done.extend(self.provider.embed(texts[n:n + 25], "document"))
+                except ModelError:
+                    self._failed_at = time.monotonic()
+                    raise
+                m = np.asarray(self._done, dtype=np.float32)
+                try:
+                    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+                    np.save(path, m)
+                except OSError:
+                    pass
+                self.matrix = m
+                log.info("embedded %d chunks with %s", len(m), self.provider.name)
         return self.matrix
 
     def search(self, query: str, limit: int) -> list[tuple[int, float]]:
@@ -199,10 +213,14 @@ class Pipeline:
     def retrieve(self, query: str, extra_keyword_query: str = "", k: int = TOP_K) -> list[dict]:
         """Hybrid search. query goes to embeddings and BM25; extra_keyword_query (e.g. the original
         Hebrew ticket) only to BM25, where the glossary and exact error codes still help."""
-        sem = self.index.search(query, 20)
+        try:
+            sem = self.index.search(query, 20)
+        except ModelError as e:  # embeddings unavailable (quota): keyword search still works
+            log.warning("semantic search unavailable, keyword only: %s", e)
+            sem = []
         sem_rank = [i for i, _ in sem]
         sem_score = dict(sem)
-        rankings = [sem_rank, bm25_ranking(self.kb, query, 20)]
+        rankings = [r for r in (sem_rank, bm25_ranking(self.kb, query, 20)) if r]
         if extra_keyword_query:
             rankings.append(bm25_ranking(self.kb, extra_keyword_query, 20))
         out = []

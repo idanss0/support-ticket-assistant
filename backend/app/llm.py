@@ -7,6 +7,8 @@ Env vars:
   GEMINI_API_KEY         required for the real model. Never in code or commits.
   GEMINI_MODEL           generation model, default gemini-3.5-flash-lite
   GEMINI_EMBED_MODEL     embedding model, default gemini-embedding-001
+  EMBED_ITEMS_PER_MINUTE   texts embedded per minute, default 90. On the free tier every text in a batch
+                           counts as one request toward the embedding model's per-minute limit.
   MAX_MODEL_CALLS_PER_DAY  safety cap on API calls per server per UTC day, default 400. The demo has no
                            sign-in, so without a cap anyone with the link could use up the key's quota.
 """
@@ -58,6 +60,9 @@ class GeminiProvider:
         self.min_gap = float(os.getenv("GEMINI_MIN_GAP_SECONDS", "0.5"))
         self.max_per_day = int(os.getenv("MAX_MODEL_CALLS_PER_DAY", "400"))
         self._day, self._calls = "", 0
+        self.embed_per_minute = int(os.getenv("EMBED_ITEMS_PER_MINUTE", "90"))
+        self._embed_log: list[tuple[float, int]] = []  # (time, items) of recent embedding calls
+        self._embed_lock = threading.Lock()
 
     def _count_call(self) -> None:
         day = time.strftime("%Y-%m-%d", time.gmtime())
@@ -90,11 +95,26 @@ class GeminiProvider:
                 time.sleep(delays[attempt])
         raise ModelError(err)
 
+    def _embed_budget(self, n: int) -> None:
+        """Wait until n more texts fit in the last 60 seconds' embedding budget."""
+        n = min(n, self.embed_per_minute)
+        with self._embed_lock:
+            while True:
+                now = time.monotonic()
+                self._embed_log = [(t, k) for t, k in self._embed_log if now - t < 60]
+                used = sum(k for _, k in self._embed_log)
+                if used + n <= self.embed_per_minute:
+                    self._embed_log.append((now, n))
+                    return
+                time.sleep(max(0.5, 60 - (now - self._embed_log[0][0]) + 0.5))
+
     def embed(self, texts: list[str], kind: str) -> list[list[float]]:
         task = "RETRIEVAL_DOCUMENT" if kind == "document" else "RETRIEVAL_QUERY"
         out: list[list[float]] = []
-        for i in range(0, len(texts), 50):
-            batch = texts[i:i + 50]
+        step = max(1, min(50, self.embed_per_minute))
+        for i in range(0, len(texts), step):
+            batch = texts[i:i + step]
+            self._embed_budget(len(batch))
             body = {"requests": [{"model": f"models/{self.embed_model}", "content": {"parts": [{"text": t}]},
                                   "taskType": task, "outputDimensionality": EMBED_DIM} for t in batch]}
             data = self._post(f"models/{self.embed_model}:batchEmbedContents", body)

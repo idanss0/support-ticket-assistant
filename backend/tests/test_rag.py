@@ -89,3 +89,31 @@ def test_daily_cap(monkeypatch):
     g._count_call()
     with pytest.raises(ModelError):
         g._count_call()
+
+
+def test_index_keeps_finished_batches_and_falls_back_to_keywords():
+    from app import rag
+    from app.llm import FakeProvider, ModelError
+
+    class Flaky(FakeProvider):
+        name = "flaky-test"
+        calls = 0
+
+        def embed(self, texts, kind):
+            Flaky.calls += 1
+            if kind == "document" and Flaky.calls == 2:
+                raise ModelError("HTTP 429: quota")
+            return super().embed(texts, kind)
+
+    rag.CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    p = rag.Pipeline(Flaky())
+    for f in rag.CACHE_DIR.glob("*.npy"):
+        if p.index._cache_path() == f:
+            f.unlink()
+    out = p.retrieve("AQ-104 export failed")  # index fails on batch 2: keyword-only results
+    assert out and all(r["cosine"] == 0.0 for r in out)
+    done = len(p.index._done)
+    assert done == 25
+    p.index._failed_at = -1e9  # pretend the wait has passed
+    m = p.index.ensure()
+    assert m.shape[0] == len(p.kb.chunks)
