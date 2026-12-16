@@ -166,3 +166,8 @@ def test_english_draft_for_hebrew_ticket_is_asked_again(monkeypatch):
 
     a = rag.Pipeline(EnglishFirst()).analyze("התוכנה איטית ויש AQ-909", "he")
     assert EnglishFirst.calls == 2 and a.answer.startswith("התקן")
+
+
+def test_language_check_catches_greek():
+    from app.rag import _language_problem
+    assert _language_problem("פתחו את הגραפי ולחצו שמירה", "Hebrew")
