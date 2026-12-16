@@ -34,7 +34,7 @@ Chunks come from `scripts/build_kb.py` (one per manual section, one per table ro
 | GEMINI_FALLBACK_MODEL | gemini-3.1-flash-lite | used when the main model answers 503 (overloaded); "none" turns it off |
 | EMBED_ITEMS_PER_MINUTE | 90 | texts embedded per minute; each text counts as one request on the free tier |
 | ANALYZE_SEEDS_ON_START | 0 | 1 = classify the 20 sample tickets after start (about 40 model calls) |
-| SEED_GAP_SECONDS | 6 | pause between sample tickets |
+| SEED_GAP_SECONDS | 8 | pause between sample tickets |
 | MAX_MODEL_CALLS_PER_DAY | 400 | cap on Gemini calls per server per day (public demo, no sign-in) |
 | ALLOWED_ORIGINS | * | frontend origins for CORS |
 

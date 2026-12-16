@@ -68,7 +68,7 @@ class GeminiProvider:
         self.max_per_day = int(os.getenv("MAX_MODEL_CALLS_PER_DAY", "400"))
         self._day, self._calls = "", 0
         self.embed_per_minute = int(os.getenv("EMBED_ITEMS_PER_MINUTE", "90"))
-        self._embed_log: list[tuple[float, int]] = []  # (time, items) of recent embedding calls
+        self._embed_log: list[list] = []  # (time, items) of recent embedding calls
         self._embed_lock = threading.Lock()
         self._local = threading.local()  # which generation model answered last, per thread
 
@@ -102,21 +102,26 @@ class GeminiProvider:
                 time.sleep(delays[attempt])
         raise ModelError(err)
 
-    def model_label(self) -> str:
-        return f"{getattr(self._local, 'model', self.model)} + {self.embed_model}"
+    def reset_models_used(self) -> None:
+        self._local.used = []
 
-    def _embed_budget(self, n: int) -> None:
+    def model_label(self) -> str:
+        used = getattr(self._local, "used", None) or [self.model]
+        return f"{' / '.join(dict.fromkeys(used))} + {self.embed_model}"
+
+    def _embed_budget(self, n: int) -> list:
         """Wait until n more texts fit in the last 60 seconds' embedding budget."""
         n = min(n, self.embed_per_minute)
         with self._embed_lock:
             while True:
                 now = time.monotonic()
-                self._embed_log = [(t, k) for t, k in self._embed_log if now - t < 60]
-                used = sum(k for _, k in self._embed_log)
+                self._embed_log = [e for e in self._embed_log if now - e[0] < 60]
+                used = sum(e[1] for e in self._embed_log)
                 if used + n <= self.embed_per_minute:
-                    self._embed_log.append((now, n))
-                    return
-                time.sleep(max(0.5, 60 - (now - self._embed_log[0][0]) + 0.5))
+                    entry = [now, n]
+                    self._embed_log.append(entry)
+                    return entry
+                time.sleep(max(0.5, 60 - (now - min(e[0] for e in self._embed_log)) + 0.5))
 
     def embed(self, texts: list[str], kind: str) -> list[list[float]]:
         task = "RETRIEVAL_DOCUMENT" if kind == "document" else "RETRIEVAL_QUERY"
@@ -124,10 +129,11 @@ class GeminiProvider:
         step = max(1, min(50, self.embed_per_minute))
         for i in range(0, len(texts), step):
             batch = texts[i:i + step]
-            self._embed_budget(len(batch))
+            entry = self._embed_budget(len(batch))
             body = {"requests": [{"model": f"models/{self.embed_model}", "content": {"parts": [{"text": t}]},
                                   "taskType": task, "outputDimensionality": EMBED_DIM} for t in batch]}
             data = self._post(f"models/{self.embed_model}:batchEmbedContents", body)
+            entry[0] = time.monotonic()  # Google counts the batch when it arrives; measure from the answer
             embs = data.get("embeddings") or []
             if len(embs) != len(batch):
                 raise ModelError("embedding count mismatch")
@@ -155,7 +161,7 @@ class GeminiProvider:
             log.warning("%s unavailable (%s), using %s", self.model, str(e)[:60], self.fallback_model)
             used = self.fallback_model
             data = self._post(f"models/{used}:generateContent", body)
-        self._local.model = used
+        self._local.used = (getattr(self._local, "used", None) or []) + [used]
         try:
             parts = data["candidates"][0]["content"]["parts"]
             text = "".join(p.get("text", "") for p in parts if not p.get("thought"))

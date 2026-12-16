@@ -288,16 +288,19 @@ class Pipeline:
 
     # -- the whole flow
     def analyze(self, text: str, language: str) -> Analysis:
+        reset = getattr(self.provider, "reset_models_used", None)
+        if callable(reset):
+            reset()
         cls = self.classify(text)
         chunks = self.retrieve(cls["search_query"], extra_keyword_query=text)
         retrieved = [{k: c[k] for k in ("chunk_id", "doc_id", "doc", "section", "title", "page", "rrf", "cosine")}
                      for c in chunks]
         base = dict(category=cls["category"], urgency=cls["urgency"], search_query=cls["search_query"],
-                    reason=str(cls.get("reason", ""))[:300], retrieved=retrieved, model=_model_label(self.provider))
+                    reason=str(cls.get("reason", ""))[:300], retrieved=retrieved)
         if cls["category"] == "clinical_question":
             return Analysis(**base, answer_status="clinical", answer=CLINICAL_REPLY[language],
-                            escalation_suggested="clinical")
+                            escalation_suggested="clinical", model=_model_label(self.provider))
         ans = self.draft_answer(text, language, chunks)
         escalate = "not_in_docs" if ans["status"] == "not_in_docs" else None
         return Analysis(**base, answer_status=ans["status"], answer=ans["answer"], sources=ans["sources"],
-                        escalation_suggested=escalate)
+                        escalation_suggested=escalate, model=_model_label(self.provider))
