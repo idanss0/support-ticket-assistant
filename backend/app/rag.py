@@ -129,6 +129,8 @@ Return:
   access: sign-in, passwords, lockout, roles, permissions, directory sign-in
   analysis_reports: calibration, QCA or LV measurements failing or looking wrong, report creation, templates, export
   clinical_question: what a measurement means for a patient, diagnosis or treatment decisions. Never technical.
+    Questions about what the software supports or can do (image types, modalities such as CT, features,
+    modules) are NOT clinical, even when they mention anatomy or a modality.
   other: anything else (compliance, other products, unclear tickets)
 - urgency, by the guide's severity table (section 12.2):
   critical: the system is down or unsafe during a live procedure, or measurements may be wrong
@@ -150,14 +152,18 @@ image analysis software). The agent reviews your draft before sending it.
 Rules:
 1. Use ONLY the numbered manual passages given to you. Do not add steps, settings, numbers, phone numbers
    or facts that are not in them. If the passages do not answer the ticket, set status "not_in_docs" and
-   write a short reply that says the documentation does not cover it and the ticket is passed to Tier 2.
-2. Write the reply in {language}. Keep product terms, menu names and error codes in English as in the manual.
+   write a short reply that says the documentation does not cover it and that a specialist team will check
+   it. Do not say the ticket was already passed on: the agent decides that.
+2. Write the whole reply in {language}, even though the passages are in English: translate the steps.
+   Keep only product terms, menu names and error codes in English as in the manual.
 3. After each statement taken from a passage, put its id in square brackets, e.g. [c3]. Use only ids you got.
 4. If the ticket is too vague to act on (no error, no symptom), set status "needs_more_info" and ask for the
    details listed in the passages about contacting support, if given.
 5. If a procedure is in progress, start with what to do right now for the patient's procedure to continue.
 6. Never give clinical advice (diagnosis, treatment, what a measurement means for a patient).
-7. Short and practical: numbered steps where there are steps. No greeting line, no signature.
+7. Short and practical: numbered steps where there are steps. When a passage lists steps, write the steps
+   themselves, not "see section X". Plain sentences: do not copy field labels such as "Code:" or
+   "Likely cause:". No greeting line, no signature.
 8. status: "answered" if the passages fully answer it, "partial" if they answer only part (say what is missing).
 9. used_chunks: the ids of the passages you actually used.
 
@@ -201,6 +207,23 @@ class Analysis:
     retrieved: list[dict] = field(default_factory=list)
     escalation_suggested: str | None = None
     model: str = ""
+
+
+_FOREIGN = re.compile(r"[\u0400-\u04FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]")
+
+
+def _language_problem(answer: str, language: str) -> str:
+    """Checks a draft for two failures seen on Gemini flash-lite: English replies to Hebrew tickets, and
+    stray characters from other scripts (Thai, Korean...) in the middle of a word."""
+    if _FOREIGN.search(answer):
+        return "it contains characters from another script (for example Thai or Korean)"
+    if language == "he":
+        text = re.sub(r"\([^)]*\)", "", answer)  # citations are in English on purpose
+        heb = len(re.findall(r"[\u0590-\u05FF]", text))
+        lat = len(re.findall(r"[A-Za-z]", text))
+        if heb + lat and heb / (heb + lat) < 0.25:
+            return "it is not in Hebrew"
+    return ""
 
 
 def _model_label(provider: Provider) -> str:
@@ -251,7 +274,15 @@ class Pipeline:
             f"{c['title']}\n{c['text']}" for ref, c in refs.items())
         user = f"<passages>\n{passages}\n</passages>\n\n<ticket>\n{text}\n</ticket>"
         lang = "Hebrew" if language == "he" else "English"
-        out = self.provider.generate_json(ANSWER_SYSTEM.format(language=lang), user, ANSWER_SCHEMA)
+        system = ANSWER_SYSTEM.format(language=lang)
+        out = self.provider.generate_json(system, user, ANSWER_SCHEMA)
+        problem = _language_problem(str(out.get("answer") or ""), language)
+        if problem:  # one retry with the problem spelled out; the first try is kept if the retry is no better
+            log.warning("draft rejected (%s), asking again", problem)
+            again = self.provider.generate_json(
+                system, user + f"\n\nYour previous draft was rejected: {problem}. Write it again.", ANSWER_SCHEMA)
+            if not _language_problem(str(again.get("answer") or ""), language):
+                out = again
         status = out.get("status") if out.get("status") in ANSWER_STATUSES else "partial"
         answer = str(out.get("answer") or "").strip()
         used = [r for r in out.get("used_chunks") or [] if r in refs]

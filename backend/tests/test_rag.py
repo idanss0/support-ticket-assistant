@@ -139,3 +139,30 @@ def test_gemini_falls_back_when_main_model_is_overloaded(monkeypatch):
     assert sum("3.5-flash-lite" in p for p in seen) == 3  # one try + two retries
     assert seen[-1].endswith("gemini-3.1-flash-lite:generateContent")
     assert g.model_label().startswith("gemini-3.1-flash-lite")
+
+
+def test_language_check_catches_english_reply_and_stray_scripts():
+    from app.rag import _language_problem
+    assert _language_problem("1. Install the driver (User and Service Guide, p. 13).", "he")
+    assert _language_problem("מספר הסיย리 של ה-workstation", "he")
+    assert not _language_problem("1. התקן מחדש את ה-driver של ספק הכרטיס (User and Service Guide, p. 13).", "he")
+    assert not _language_problem("1. Install the driver (User and Service Guide, p. 13).", "en")
+
+
+def test_english_draft_for_hebrew_ticket_is_asked_again(monkeypatch):
+    from app import rag
+    from app.llm import FakeProvider
+
+    class EnglishFirst(FakeProvider):
+        calls = 0
+
+        def generate_json(self, system, user, schema):
+            if "category" in schema.get("properties", {}):
+                return {"category": "performance_crash", "urgency": "medium", "search_query": "AQ-909", "reason": "x"}
+            EnglishFirst.calls += 1
+            if EnglishFirst.calls == 1:
+                return {"status": "answered", "answer": "Reinstall the graphics driver [c1].", "used_chunks": ["c1"]}
+            return {"status": "answered", "answer": "התקן מחדש את ה-driver של הגרפיקה [c1].", "used_chunks": ["c1"]}
+
+    a = rag.Pipeline(EnglishFirst()).analyze("התוכנה איטית ויש AQ-909", "he")
+    assert EnglishFirst.calls == 2 and a.answer.startswith("התקן")

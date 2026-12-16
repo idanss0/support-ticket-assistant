@@ -110,6 +110,7 @@ def _log_analysis(t: Ticket) -> None:
            "answer_status": t.answer_status, "search_query": t.search_query,
            "sources": [s.model_dump() for s in t.sources],
            "retrieved": [{"doc": r.doc, "page": r.page, "title": r.title[:60]} for r in t.retrieved],
+           "semantic": any(r.cosine for r in t.retrieved),
            "answer": t.answer if t.answer_by == "model" else "", "model": t.model}
     log.info("ANALYSIS_JSON %s", json.dumps(rec, ensure_ascii=False))
 
