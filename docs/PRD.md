@@ -16,7 +16,7 @@
 ## 3. רכיבים
 ### Backend (תיקייה backend/)
 - FastAPI בפייתון.
-- `POST /tickets` מקבל `{ "text": "..." }` ומחזיר:
+- `POST /tickets` מקבל `{ "text": "...", "opened_by": "<נציג>" }` (המטפל `assigned_to` אופציונלי, ברירת המחדל היא מי שפתח) ומחזיר:
   `{ "category": "...", "urgency": "low|medium|high|critical", "answer": "...", "sources": [{ "doc": "...", "page": 0 }] }`
 - `GET /health` לבדיקה שהשרת חי.
 - סיווג: קריאה אחת ל-LLM עם רשימת קטגוריות קבועה ותשובה בפורמט JSON.

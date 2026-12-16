@@ -163,7 +163,7 @@ def run_api(tickets, base: str, gap: float):
     with httpx.Client(timeout=120) as c:
         health = c.get(f"{base}/health").json()
         for t in tickets:
-            r = c.post(f"{base}/tickets", json={"text": t["text"], "channel": "portal", "requester": "eval"})
+            r = c.post(f"{base}/tickets", json={"text": t["text"], "channel": "portal", "requester": "eval", "opened_by": "dana"})
             got = r.json() if r.status_code == 200 else {"error": f"HTTP {r.status_code}"}
             rows.append(score(t, got))
             print(f"{t['id']}: {rows[-1].get('category')} {rows[-1].get('urgency')} {rows[-1].get('answer_status')} "
