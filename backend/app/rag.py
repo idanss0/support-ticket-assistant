@@ -453,7 +453,9 @@ class Pipeline:
             if not _language_problem(str(again.get("answer") or ""), language):
                 out = again
         result = self._finish(out, refs)
-        if result["status"] == "not_in_docs":
+        # "needs more info" with nothing from the manual is the same miss (run 8: T30 "no connection to PACS"
+        # got only a request for details although 7.4 Verification was retrieved)
+        if result["status"] == "not_in_docs" or (result["status"] == "needs_more_info" and not result["sources"]):
             helping = self._second_look(text, refs, picked or [])
             if helping:
                 log.warning("not_in_docs but a second look found %s, asking again", list(helping))

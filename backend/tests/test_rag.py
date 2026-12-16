@@ -371,3 +371,29 @@ def test_partial_with_no_sources_and_nothing_found_is_not_in_docs():
     p = Pipeline(prov)
     out = p.draft_answer("can the menus be in Hebrew", "en", [p.kb.chunks[0]])
     assert out["status"] == "not_in_docs" and not out["sources"]
+
+
+class BareRequest(RefusesFirst):
+    """First draft only asks for details and cites nothing."""
+
+    def generate_json(self, system, user, schema):
+        props = schema.get("properties", {})
+        if "status" in props and "passages" not in props and self.answer_calls == 0:
+            self.answer_calls += 1
+            return {"status": "needs_more_info", "answer": "Please send the exact error and the version.",
+                    "used_chunks": []}
+        return super().generate_json(system, user, schema)
+
+
+def test_bare_request_for_details_gets_a_second_look():
+    prov = BareRequest(helps=True)
+    p = Pipeline(prov)
+    out = p.draft_answer("our database backup failed last night", "en", [_backup_chunk(p)])
+    assert prov.check_calls == 1 and out["status"] == "partial" and out["sources"]
+
+
+def test_bare_request_stays_when_nothing_helps():
+    prov = BareRequest(helps=False)
+    p = Pipeline(prov)
+    out = p.draft_answer("it does not work", "en", [p.kb.chunks[0]])
+    assert prov.check_calls == 1 and out["status"] == "needs_more_info"
