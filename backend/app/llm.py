@@ -203,12 +203,14 @@ class FakeProvider:
     def generate_json(self, system: str, user: str, schema: dict) -> dict:
         props = schema.get("properties", {})
         if "category" in props:
-            text = user.lower()
+            m = re.search(r"<ticket>\n(.*)\n</ticket>", user, re.S)
+            ticket = m.group(1) if m else user
+            text = ticket.lower()
             clinical = any(w in text for w in ("סטנט", "stent", "treat", "לטפל"))
             return {"reason": "fake", "needs_medical_judgement": clinical,
                     "category": "clinical_question" if clinical else "other", "impact": "none",
-                    "procedure_in_progress": False, "measurements_may_be_wrong": False,
-                    "search_query": re.sub(r"\s+", " ", user)[:200]}
+                    "procedure_in_progress": False, "measurements_may_be_wrong": False, "likely_sections": [],
+                    "search_query": re.sub(r"\s+", " ", ticket)[:200]}
         ids = re.findall(r"\[(c\d+)\]", user)
         if not ids:
             return {"status": "not_in_docs", "answer": "No relevant passage.", "used_chunks": []}

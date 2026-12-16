@@ -217,3 +217,53 @@ def test_reference_to_a_given_section_is_linked():
     refs = {"c1": by_id["guide-88"], "c2": by_id["guide-27"]}
     assert "section 5.5, given in passage [c2]" in p._link_references(by_id["guide-88"], refs)
     assert p._link_references(by_id["guide-27"], refs) == by_id["guide-27"]["text"]
+
+
+def test_section_index_lists_guide_and_release_note_sections():
+    p = Pipeline(FakeProvider())
+    assert p.sections["6.5"]["title"] == "Automatic sign-out"
+    assert p.sections["RN 3"]["title"].startswith("Release notes: ")
+    assert p.sections["12.1"]["chunk"]["id"] == "guide-90"
+
+
+class PicksSections(FakeProvider):
+    """Triage that picks sections, one of them not in the list."""
+
+    def generate_json(self, system, user, schema):
+        out = super().generate_json(system, user, schema)
+        if "likely_sections" in schema.get("properties", {}):
+            assert "<manual_sections>" in user and "6.5: Automatic sign-out" in user
+            out["likely_sections"] = ["6.5", "99.9", "6.5", "11.3"]
+        return out
+
+
+def test_classify_keeps_only_listed_sections():
+    out = Pipeline(PicksSections()).classify("why do I keep getting thrown out")
+    assert out["likely_sections"] == ["6.5", "11.3"]
+
+
+def test_picked_sections_and_contact_details_are_added_once():
+    p = Pipeline(FakeProvider())
+    by_id = {c["id"]: c for c in p.kb.chunks}
+    retrieved = [by_id["guide-87"]]  # 11.6, not the sections triage picked
+    added = [p._key(c) for c in p.picked_sections(retrieved, ["6.5", "11.3"])]
+    assert added == ["6.5", "11.3", "12.1"]
+    # a section retrieval already brought is not added again
+    assert [p._key(c) for c in p.picked_sections([by_id["guide-90"]], ["6.5"])] == ["6.5"]
+
+
+class SeesPassages(FakeProvider):
+    seen = ""
+
+    def generate_json(self, system, user, schema):
+        if "status" in schema.get("properties", {}):
+            SeesPassages.seen = user
+        return super().generate_json(system, user, schema)
+
+
+def test_answer_step_gets_the_picked_section():
+    p = Pipeline(SeesPassages())
+    by_id = {c["id"]: c for c in p.kb.chunks}
+    p.draft_answer("why do I keep getting thrown out", "en", [by_id["guide-87"]], picked=["6.5"])
+    assert "section 6.5 Automatic sign-out" in SeesPassages.seen
+    assert "section 12.1 Before you contact support" in SeesPassages.seen

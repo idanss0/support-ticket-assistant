@@ -182,7 +182,8 @@
    "labels": "draft by Claude, urgency to confirm by Idan",
    "acceptable_answer_status": [
     "needs_more_info",
-    "not_in_docs"
+    "not_in_docs",
+    "partial"
    ]
   }
  },
