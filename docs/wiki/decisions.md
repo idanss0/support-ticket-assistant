@@ -44,3 +44,22 @@ Confirmed by Idan on 2026-12-16.
    Analysis runs on POST /tickets, and on first open for the sample tickets. A model error is stored on the
    ticket (analysis_error, retry button), the request never fails. An answer the agent wrote is never overwritten.
    Without GEMINI_API_KEY the app runs as before: keyword search, manual classification.
+
+7. Database for tickets (2026-12-16).
+   Tickets, analyses, feedback and Tier 2 escalations are saved in Supabase Postgres (free plan, Frankfurt).
+   Why: on Railway's free plan the server sleeps, and everything in memory was lost, so a ticket opened in the
+   morning was gone by the presentation. The manual index (embeddings) is not stored: it is rebuilt from the
+   manuals on start.
+   Why Supabase and not Railway Postgres: the table editor shows the saved tickets in the presentation, and
+   Railway's free credit stays for the two servers.
+   Design: memory stays the read path (fast, the same code as before); every change is written through to the
+   database, and the store loads from it on start. Feedback and escalations are history tables (one row per
+   click / handoff); the ticket shows the latest. Ticket history (events), sources and retrieved chunks are jsonb.
+   dev and main share one Supabase project but not data: schema "dev" for the dev environment, "public" for main
+   (the demo), each written by its own role that can only touch its own three tables. A test on dev can't change
+   the demo data. One project, because the free plan allows two active projects per organization.
+   Connection: the shared pooler (Supavisor, IPv4, session mode). The direct database host is IPv6 only.
+   Driver: psycopg 3, no Supabase SDK (plain SQL, and the Data API is not used at all).
+   If the database can't be reached on start (for example the project is paused), the app still starts,
+   in memory, and /health shows storage "memory" with the error. A failed write is logged and shown on /health;
+   the request still succeeds.

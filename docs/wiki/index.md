@@ -6,3 +6,4 @@ Memory of the project, kept up to date by Claude Code after every task (see CLAU
 - [decisions.md](decisions.md) - decisions and why
 - [architecture.md](architecture.md) - components and the RAG flow
 - [evaluation.md](evaluation.md) - results on the 20 sample tickets
+- [database.md](database.md) - Supabase: tables, roles, dev vs main, waking a paused project
