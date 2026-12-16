@@ -1,0 +1,164 @@
+"""Model providers: Gemini (real) and Fake (tests, and the app when no key is set).
+
+Gemini is called over its REST API with httpx (already a dependency), not the SDK:
+two endpoints, no extra package, and easy to read in the presentation.
+
+Env vars:
+  GEMINI_API_KEY         required for the real model. Never in code or commits.
+  GEMINI_MODEL           generation model, default gemini-3.5-flash-lite
+  GEMINI_EMBED_MODEL     embedding model, default gemini-embedding-001
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+import re
+import threading
+import time
+from typing import Any, Protocol
+
+import httpx
+
+API = "https://generativelanguage.googleapis.com/v1beta"
+EMBED_DIM = 768
+
+
+class ModelError(RuntimeError):
+    """The model could not answer (network, quota, bad output). The ticket stays unanalyzed."""
+
+
+class Provider(Protocol):
+    name: str
+    real: bool
+
+    def embed(self, texts: list[str], kind: str) -> list[list[float]]: ...
+    def generate_json(self, system: str, user: str, schema: dict) -> dict: ...
+
+
+def _normalize(v: list[float]) -> list[float]:
+    n = math.sqrt(sum(x * x for x in v)) or 1.0
+    return [x / n for x in v]
+
+
+class GeminiProvider:
+    real = True
+
+    def __init__(self, api_key: str, model: str | None = None, embed_model: str | None = None, timeout: float = 40.0):
+        self.model = model or os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+        self.embed_model = embed_model or os.getenv("GEMINI_EMBED_MODEL", "gemini-embedding-001")
+        self.name = f"{self.model} + {self.embed_model}"
+        self._client = httpx.Client(timeout=timeout, headers={"x-goog-api-key": api_key})
+        # free tier: keep calls one at a time and spaced a little
+        self._lock = threading.Lock()
+        self._last = 0.0
+        self.min_gap = float(os.getenv("GEMINI_MIN_GAP_SECONDS", "0.5"))
+
+    def _post(self, path: str, body: dict) -> dict:
+        delays = [2, 5, 12, 25]
+        for attempt in range(len(delays) + 1):
+            with self._lock:
+                wait = self.min_gap - (time.monotonic() - self._last)
+                if wait > 0:
+                    time.sleep(wait)
+                try:
+                    r = self._client.post(f"{API}/{path}", json=body)
+                except httpx.HTTPError as e:
+                    r, err = None, f"network error: {type(e).__name__}"
+                self._last = time.monotonic()
+            if r is not None and r.status_code == 200:
+                return r.json()
+            if r is not None:
+                err = f"HTTP {r.status_code}: {_error_message(r)}"
+                if r.status_code not in (429, 500, 502, 503, 504):
+                    raise ModelError(err)
+            if attempt < len(delays):
+                time.sleep(delays[attempt])
+        raise ModelError(err)
+
+    def embed(self, texts: list[str], kind: str) -> list[list[float]]:
+        task = "RETRIEVAL_DOCUMENT" if kind == "document" else "RETRIEVAL_QUERY"
+        out: list[list[float]] = []
+        for i in range(0, len(texts), 50):
+            batch = texts[i:i + 50]
+            body = {"requests": [{"model": f"models/{self.embed_model}", "content": {"parts": [{"text": t}]},
+                                  "taskType": task, "outputDimensionality": EMBED_DIM} for t in batch]}
+            data = self._post(f"models/{self.embed_model}:batchEmbedContents", body)
+            embs = data.get("embeddings") or []
+            if len(embs) != len(batch):
+                raise ModelError("embedding count mismatch")
+            # under 3072 dimensions gemini-embedding-001 vectors must be normalized by the caller
+            out.extend(_normalize(e["values"]) for e in embs)
+        return out
+
+    def generate_json(self, system: str, user: str, schema: dict) -> dict:
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": user}]}],
+            "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json", "responseSchema": schema},
+        }
+        data = self._post(f"models/{self.model}:generateContent", body)
+        try:
+            parts = data["candidates"][0]["content"]["parts"]
+            text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+            return json.loads(text)
+        except (KeyError, IndexError, json.JSONDecodeError) as e:
+            reason = (data.get("candidates") or [{}])[0].get("finishReason") or data.get("promptFeedback", {})
+            raise ModelError(f"unreadable model output ({type(e).__name__}, {reason})")
+
+
+def _error_message(r: httpx.Response) -> str:
+    try:
+        return str(r.json().get("error", {}).get("message", ""))[:200]
+    except ValueError:
+        return r.text[:200]
+
+
+# ---------------------------------------------------------------- fake
+
+_WORD = re.compile(r"[a-z0-9]+|[֐-׿]+")
+
+
+class FakeProvider:
+    """Deterministic stand-in. Embeddings are hashed bags of words; answers are templates.
+
+    It tests the wiring (retrieval -> prompt -> parsing -> sources), not answer quality.
+    """
+    real = False
+    name = "fake"
+
+    def embed(self, texts: list[str], kind: str) -> list[list[float]]:
+        out = []
+        for t in texts:
+            v = [0.0] * 64
+            for w in _WORD.findall(t.lower()):
+                v[int(hashlib.md5(w.encode()).hexdigest(), 16) % 64] += 1.0
+            out.append(_normalize(v))
+        return out
+
+    def generate_json(self, system: str, user: str, schema: dict) -> dict:
+        props = schema.get("properties", {})
+        if "category" in props:
+            text = user.lower()
+            clinical = any(w in text for w in ("סטנט", "stent", "treat", "לטפל"))
+            return {"category": "clinical_question" if clinical else "other", "urgency": "low",
+                    "search_query": re.sub(r"\s+", " ", user)[:200], "reason": "fake"}
+        ids = re.findall(r"\[(c\d+)\]", user)
+        if not ids:
+            return {"status": "not_in_docs", "answer": "No relevant passage.", "used_chunks": []}
+        return {"status": "answered", "answer": f"Fake answer based on [{ids[0]}].", "used_chunks": ids[:2]}
+
+
+def get_provider() -> Provider | None:
+    """The real model if a key is set, else None (the app then works without a model)."""
+    key = os.getenv("GEMINI_API_KEY", "").strip()
+    if key:
+        return GeminiProvider(key)
+    if os.getenv("FAKE_MODEL") == "1":
+        return FakeProvider()
+    return None
+
+
+def schema_obj(props: dict[str, Any], required: list[str]) -> dict:
+    return {"type": "OBJECT", "properties": props, "required": required, "propertyOrdering": list(props)}

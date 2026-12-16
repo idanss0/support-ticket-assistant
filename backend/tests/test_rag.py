@@ -1,0 +1,82 @@
+"""The RAG wiring, with the fake model (no network, no key). Answer quality is measured
+separately by scripts/eval.py against the real model."""
+import pytest
+from fastapi.testclient import TestClient
+
+from app import main
+from app.llm import FakeProvider, ModelError
+from app.rag import Pipeline
+
+
+@pytest.fixture
+def client(monkeypatch, tmp_path):
+    monkeypatch.setattr("app.rag.CACHE_DIR", tmp_path)
+    monkeypatch.setattr(main, "pipeline", Pipeline(FakeProvider()))
+    return TestClient(main.app)
+
+
+def test_health_reports_model(client):
+    assert client.get("/health").json()["model_connected"] is True
+
+
+def test_new_ticket_is_analyzed_with_real_pages(client):
+    t = client.post("/tickets", json={"text": "Verify to PACS fails with AQ-104 Association rejected"}).json()
+    assert t["model_connected"] and t["analyzed_at"] and t["answer_by"] == "model"
+    assert t["category"] in main.CATEGORIES and t["urgency"] in {"low", "medium", "high", "critical"}
+    assert len(t["retrieved"]) == 6
+    # sources come from chunk metadata, and the [cN] markers became readable citations
+    assert t["sources"] and all(s["page"] > 0 for s in t["sources"])
+    assert "[c" not in t["answer"] and ", p. " in t["answer"]
+    # the error code is an exact string, keyword search must bring it into the top chunks
+    assert any(r["title"].startswith("AQ-104") for r in t["retrieved"])
+
+
+def test_clinical_question_is_not_answered(client):
+    t = client.post("/tickets", json={"text": "לפי ה-QCA יש היצרות של 68%. זה מצדיק לשים סטנט?"}).json()
+    assert t["category"] == "clinical_question" and t["answer_status"] == "clinical"
+    assert t["escalation_suggested"] == "clinical" and t["sources"] == []
+    assert "הרופא המטפל" in t["answer"]
+
+
+def test_sample_ticket_analyzed_on_open_and_related_uses_retrieval(client):
+    d = client.get("/tickets/T03").json()
+    assert d["analyzed_at"] and d["related"]["mode"] == "hybrid" and d["related"]["results"]
+
+
+def test_agent_answer_is_not_overwritten(client):
+    tid = client.post("/tickets", json={"text": "The workstation is slow after Windows update"}).json()["id"]
+    client.patch(f"/tickets/{tid}", json={"answer": "my own answer"})
+    t = client.post(f"/tickets/{tid}/analyze").json()
+    assert t["answer"] == "my own answer" and t["answer_by"] == "agent" and t["sources"]
+
+
+def test_model_error_keeps_ticket(client, monkeypatch):
+    def boom(*a, **k):
+        raise ModelError("HTTP 429")
+    monkeypatch.setattr(main.pipeline.provider, "generate_json", boom)
+    r = client.post("/tickets", json={"text": "AQ-203 after motherboard replacement"})
+    assert r.status_code == 200
+    t = r.json()
+    assert t["analysis_error"] and t["category"] is None and t["answer"] == ""
+
+
+def test_kb_search_hybrid(client):
+    r = client.get("/kb/search", params={"q": "AQ-203"}).json()
+    assert r["mode"] == "hybrid" and r["results"][0]["title"].startswith("AQ-203")
+
+
+def test_reanalyze_without_model():
+    main_pipeline = main.pipeline
+    main.pipeline = None
+    try:
+        c = TestClient(main.app)
+        assert c.post("/tickets/T01/analyze").status_code == 503
+        assert c.get("/kb/search", params={"q": "AQ-203"}).json()["mode"] == "keyword"
+    finally:
+        main.pipeline = main_pipeline
+
+
+def test_marker_replacement():
+    refs = {"c1": {"doc_id": "guide", "doc": "G", "page": 12}, "c2": {"doc_id": "release_notes", "doc": "R", "page": 4}}
+    out = Pipeline._replace_markers("Do X [c1]. Then Y [c1, c2].\nZ [c9]", refs)
+    assert out == "Do X (User and Service Guide, p. 12). Then Y (User and Service Guide, p. 12; Release Notes 4.2, p. 4).\nZ"

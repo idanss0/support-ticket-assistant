@@ -28,6 +28,20 @@ def now() -> datetime:
 class Source(BaseModel):
     doc: str
     page: int
+    doc_id: str = ""
+    section: str = ""
+
+
+class RetrievedChunk(BaseModel):
+    """A manual chunk the retrieval step found for this ticket (shown in the UI, used by the evaluation)."""
+    chunk_id: str
+    doc_id: str
+    doc: str
+    section: str
+    title: str
+    page: int
+    rrf: float = 0.0
+    cosine: float = 0.0
 
 
 class Feedback(BaseModel):
@@ -64,6 +78,15 @@ class Ticket(BaseModel):
     answer_by: Literal["none", "model", "agent"] = "none"
     sources: list[Source] = []
     model_connected: bool = False
+    # RAG details. answer_status: answered | partial | not_in_docs | needs_more_info | clinical
+    answer_status: Optional[str] = None
+    search_query: str = ""
+    classification_reason: str = ""
+    retrieved: list[RetrievedChunk] = []
+    escalation_suggested: Optional[str] = None  # not_in_docs | clinical
+    analyzed_at: Optional[datetime] = None
+    analysis_error: str = ""
+    model: str = ""
     feedback: Feedback = Feedback()
     escalation: Optional[Escalation] = None
     events: list[Event] = []
