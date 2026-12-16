@@ -142,7 +142,7 @@ function modelNotice() {
   if (state.modelConnected) return null;
   return h("div", { class: "notice" },
     h("strong", {}, "המודל עוד לא מחובר. "),
-    "קטגוריה, דחיפות ותשובה מוצעת יופיעו אחרי שלב ה-RAG. בינתיים אפשר לסווג ידנית, והחיפוש במאגר הידע כבר עובד.");
+    "בשרת הזה לא מוגדר מפתח למודל, ולכן אין סיווג ותשובה מוצעת. אפשר לסווג ידנית, והחיפוש במאגר עובד בחיפוש מילים.");
 }
 
 // ---------- modal: show a manual page ----------
@@ -273,6 +273,10 @@ async function viewTicket(root, id) {
     return;
   }
   const refresh = () => viewTicket(root, id);
+  const reanalyze = async (e) => {
+    if (e && e.target) { e.target.disabled = true; e.target.textContent = "מנתח..."; }
+    try { await api(`/tickets/${id}/analyze`, { method: "POST" }); refresh(); } catch (err) { toast(err.message, "err"); refresh(); }
+  };
   const patch = async (body, msg) => {
     try { await api(`/tickets/${id}`, { method: "PATCH", body }); toast(msg); refresh(); } catch (e) { toast(e.message, "err"); }
   };
@@ -337,10 +341,17 @@ async function viewTicket(root, id) {
           h("div", { class: "fields" },
             h("label", {}, "קטגוריה", selectField("category", L.category, t.category)),
             h("label", {}, "דחיפות", selectField("urgency", L.urgency, t.urgency))),
-          t.category === "clinical_question" && h("p", { class: "notice warn" }, "שאלה קלינית לא נענית על ידי התמיכה. מעבירים לרופא המטפל.")),
+          t.category === "clinical_question" && h("p", { class: "notice warn" }, "שאלה קלינית לא נענית על ידי התמיכה. מעבירים לרופא המטפל."),
+          t.analysis_error && h("div", { class: "notice warn" }, h("span", {}, t.analysis_error), " ",
+            h("button", { class: "btn small", onclick: reanalyze }, "ניסיון נוסף")),
+          t.classification_reason && h("p", { class: "muted small", dir: "ltr" }, `Model: ${t.classification_reason}`),
+          t.search_query && h("p", { class: "muted small", dir: "ltr" }, `Search query: ${t.search_query}`),
+          state.modelConnected && t.analyzed_at && h("div", { class: "editor-actions" },
+            h("button", { class: "btn small", onclick: reanalyze }, "ניתוח מחדש"))),
         h("section", { class: "card" },
           h("h2", {}, "תשובה ללקוח"),
           t.answer_by === "model" && h("p", { class: "muted small" }, "טיוטה שהמודל הציע. כדאי לבדוק מול המקורות לפני שליחה."),
+          answerStatusNotice(t, refresh),
           answer,
           t.sources.length > 0 && h("ul", { class: "sources" }, t.sources.map((s) => h("li", { dir: "ltr" }, `${s.doc}, p. ${s.page}`))),
           h("div", { class: "editor-actions" },
@@ -355,15 +366,32 @@ async function viewTicket(root, id) {
       h("aside", { class: "col side" },
         h("section", { class: "card sticky" },
           h("h2", {}, "מהמאגר: קטעים שעשויים לעזור"),
-          h("p", { class: "muted small" }, "חיפוש אוטומטי לפי טקסט הפנייה."),
+          h("p", { class: "muted small" }, t.related.mode === "hybrid"
+            ? "הקטעים שהמערכת שלפה מהמדריכים (חיפוש סמנטי וחיפוש מילים), והמודל ענה רק מהם."
+            : "חיפוש אוטומטי לפי טקסט הפנייה."),
           kbSearch, relatedEl))));
+}
+
+const ANSWER_STATUS = {
+  partial: ["info", "המסמכים עונים רק על חלק מהפנייה. כדאי להשלים לפני שליחה."],
+  not_in_docs: ["warn", "המדריכים לא עונים על הפנייה. מומלץ להעביר לדרג 2 ולא לנחש."],
+  needs_more_info: ["info", "הפנייה לא מספיק מפורטת. הטיוטה מבקשת מהלקוח את הפרטים החסרים."],
+};
+
+function answerStatusNotice(t, refresh) {
+  const st = ANSWER_STATUS[t.answer_status];
+  if (!st) return null;
+  return h("div", { class: `notice ${st[0]}` }, h("span", {}, st[1]),
+    t.answer_status === "not_in_docs" && t.status !== "escalated" &&
+      h("button", { class: "btn small warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2"));
 }
 
 function escalateDialog(t, done) {
   const root = document.getElementById("modal-root");
   const close = () => root.replaceChildren();
   const reasonSel = h("select", {}, Object.entries(L.reason).map(([v, txt]) => h("option", { value: v }, txt)));
-  if (t.category === "clinical_question") reasonSel.value = "clinical";
+  if (t.escalation_suggested) reasonSel.value = t.escalation_suggested;
+  else if (t.category === "clinical_question") reasonSel.value = "clinical";
   else if (!t.related.results.length) reasonSel.value = "not_in_docs";
   const note = h("textarea", { rows: 4, dir: "auto", placeholder: "מה כבר נבדק, ומה דרג 2 צריך לדעת" });
   const submit = async () => {
@@ -395,7 +423,7 @@ function viewNew(root) {
   text.addEventListener("input", debounce(async () => {
     const q = text.value.trim();
     if (q.length < 4) return;
-    try { suggest.replaceChildren(kbResultsList(await api(`/kb/search?${new URLSearchParams({ q: q.slice(0, 300), limit: 4 })}`))); }
+    try { suggest.replaceChildren(kbResultsList(await api(`/kb/search?${new URLSearchParams({ q: q.slice(0, 300), limit: 4, mode: "keyword" })}`))); }
     catch { /* suggestions are optional */ }
   }, 500));
 
@@ -403,11 +431,12 @@ function viewNew(root) {
     e.preventDefault();
     if (text.value.trim().length < 5) { toast("הפנייה קצרה מדי", "err"); return; }
     button.disabled = true;
+    if (state.modelConnected) button.textContent = "מסווג ומנסח טיוטה...";
     try {
       const t = await api("/tickets", { method: "POST", body: { text: text.value, requester: requester.value, channel: channel.value } });
       toast(`פנייה ${t.id} נוצרה`);
       location.hash = `#/ticket/${t.id}`;
-    } catch (err) { toast(err.message, "err"); button.disabled = false; }
+    } catch (err) { toast(err.message, "err"); button.disabled = false; button.textContent = "יצירת פנייה"; }
   } },
     h("label", {}, "טקסט הפנייה", text, counter),
     h("div", { class: "fields" }, h("label", {}, "פונה", requester), h("label", {}, "ערוץ", channel)),

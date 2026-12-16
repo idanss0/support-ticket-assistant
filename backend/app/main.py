@@ -1,10 +1,14 @@
 """Support ticket assistant - API.
 
-Done: knowledge base search (keyword, see kb.py), ticket inbox in memory (tickets.py).
-Not yet: the model. category, urgency and the suggested answer stay empty until the
-RAG flow (classification + retrieval + answer with Gemini) is built. See docs/PRD.md.
+Ticket inbox in memory (tickets.py), knowledge base (kb.py), and the RAG flow (rag.py):
+a new ticket is classified, the manuals are searched, and a draft answer with page
+sources is written. Without GEMINI_API_KEY the app still runs, with keyword search only
+and no model fields. See docs/wiki/architecture.md.
 """
+import logging
+from contextlib import asynccontextmanager
 import os
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -12,13 +16,70 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
-from .kb import get_kb
-from .tickets import (CATEGORIES, EscalateIn, Escalation, FeedbackIn, Ticket, TicketCreate, TicketStore,
-                      TicketUpdate, now)
+from .kb import get_kb, tokenize
+from .llm import ModelError, get_provider
+from .rag import Analysis, Pipeline
+from .tickets import (CATEGORIES, EscalateIn, Escalation, FeedbackIn, RetrievedChunk, Source, Ticket, TicketCreate,
+                      TicketStore, TicketUpdate, now)
 
 load_dotenv()
+logging.basicConfig(level=logging.INFO)
+log = logging.getLogger("api")
 
-app = FastAPI(title="Support Ticket Assistant", version="0.2.0")
+
+_provider = get_provider()
+pipeline: Optional[Pipeline] = Pipeline(_provider) if _provider else None
+_analysis_locks: dict[str, threading.Lock] = {}
+_locks_guard = threading.Lock()
+
+store = TicketStore()
+store.seed(Path(__file__).parent / "kb" / "seed_tickets.json")
+
+STATUS_HE = {"new": "חדשה", "open": "בטיפול", "pending": "ממתינה ללקוח", "escalated": "הועברה לדרג 2", "resolved": "נפתרה"}
+REASON_HE = {"not_in_docs": "אין תשובה במסמכים", "clinical": "שאלה קלינית", "needs_remote_access": "דרושה גישה מרחוק",
+             "bug_suspected": "חשד לבאג", "other": "אחר"}
+
+
+ANSWER_STATUS_HE = {"answered": "נענתה מהמסמכים", "partial": "תשובה חלקית", "not_in_docs": "אין תשובה במסמכים",
+                    "needs_more_info": "חסר מידע מהלקוח", "clinical": "שאלה קלינית"}
+
+
+def _model_connected() -> bool:
+    return pipeline is not None
+
+
+def _warm_index() -> None:
+    try:
+        pipeline.index.ensure()
+    except ModelError as e:
+        log.warning("index warm-up failed, will retry on first use: %s", e)
+
+
+def _analyze_seeds() -> None:
+    """Optional (ANALYZE_SEEDS_ON_START=1): classify the sample tickets after start, one by one, so the
+    inbox shows categories. Costs about 2 model calls per ticket on every server start."""
+    import time
+    gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
+    for t in sorted(store.list(), key=lambda x: x.id):
+        if t.sample and not t.analyzed_at:
+            analyze_ticket(t)
+            time.sleep(gap)
+    log.info("sample tickets analyzed")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    if pipeline is not None:  # embed the manuals in the background, so the first ticket is fast
+        log.info("model connected: %s", pipeline.provider.name)
+        threading.Thread(target=_warm_index, daemon=True).start()
+        if os.getenv("ANALYZE_SEEDS_ON_START") == "1":
+            threading.Thread(target=_analyze_seeds, daemon=True).start()
+    else:
+        log.info("no GEMINI_API_KEY: running without a model (keyword search only)")
+    yield
+
+
+app = FastAPI(title="Support Ticket Assistant", version="0.3.0", lifespan=lifespan)
 
 origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 app.add_middleware(
@@ -28,12 +89,65 @@ app.add_middleware(
     allow_headers=["Content-Type"],
 )
 
-store = TicketStore()
-store.seed(Path(__file__).parent / "kb" / "seed_tickets.json")
 
-STATUS_HE = {"new": "חדשה", "open": "בטיפול", "pending": "ממתינה ללקוח", "escalated": "הועברה לדרג 2", "resolved": "נפתרה"}
-REASON_HE = {"not_in_docs": "אין תשובה במסמכים", "clinical": "שאלה קלינית", "needs_remote_access": "דרושה גישה מרחוק",
-             "bug_suspected": "חשד לבאג", "other": "אחר"}
+def _apply(t: Ticket, a: Analysis) -> None:
+    t.category, t.urgency = a.category, a.urgency
+    t.search_query, t.classification_reason = a.search_query, a.reason
+    t.retrieved = [RetrievedChunk(**r) for r in a.retrieved]
+    t.answer_status, t.escalation_suggested = a.answer_status, a.escalation_suggested
+    t.sources = [Source(**s) for s in a.sources]
+    t.model, t.model_connected, t.analysis_error = a.model, True, ""
+    t.analyzed_at = now()
+    if t.answer_by != "agent":  # never overwrite what the agent wrote
+        t.answer, t.answer_by = a.answer, "model"
+
+
+def _log_analysis(t: Ticket) -> None:
+    """One JSON line per analysis. scripts/eval.py --from-log scores these lines against the expected
+    answers, which stay outside the app."""
+    import json
+    rec = {"id": t.id, "sample": t.sample, "language": t.language, "category": t.category, "urgency": t.urgency,
+           "answer_status": t.answer_status, "search_query": t.search_query,
+           "sources": [s.model_dump() for s in t.sources],
+           "retrieved": [{"doc": r.doc, "page": r.page, "title": r.title[:60]} for r in t.retrieved],
+           "semantic": any(r.cosine for r in t.retrieved),
+           "answer": t.answer if t.answer_by == "model" else "", "model": t.model}
+    log.info("ANALYSIS_JSON %s", json.dumps(rec, ensure_ascii=False))
+
+
+def analyze_ticket(t: Ticket, force: bool = False) -> Ticket:
+    """Run the RAG flow on a ticket. A model error is stored on the ticket, the request does not fail."""
+    if pipeline is None:
+        return t
+    with _locks_guard:
+        lock = _analysis_locks.setdefault(t.id, threading.Lock())
+    with lock:
+        if t.analyzed_at and not force:
+            return t
+        try:
+            _apply(t, pipeline.analyze(t.text, t.language))
+            _log_analysis(t)
+            note = f"סווג אוטומטית: {t.category}, {t.urgency}. {ANSWER_STATUS_HE.get(t.answer_status, '')}"
+            store.touch(t, "analyzed", note)
+        except ModelError as e:
+            log.warning("analysis failed for %s: %s", t.id, e)
+            t.analysis_error = "המודל לא זמין כרגע. אפשר לנסות שוב בעוד דקה."
+            t.updated_at = now()
+    return t
+
+
+def _related_from(t: Ticket) -> dict:
+    kb = get_kb()
+    by_id = {c["id"]: c for c in kb.chunks}
+    results = []
+    for r in t.retrieved:
+        c = by_id.get(r.chunk_id)
+        if c:
+            results.append({"chunk_id": c["id"], "doc_id": c["doc_id"], "doc": c["doc"], "section": c["section"],
+                            "title": c["title"], "page": c["page"], "page_end": c["page_end"],
+                            "snippet": c["text"] if len(c["text"]) <= 260 else c["text"][:259].rsplit(" ", 1)[0] + "…",
+                            "score": r.rrf})
+    return {"query": t.search_query, "terms": [], "glossary_terms": [], "results": results, "mode": "hybrid"}
 
 
 def _get(tid: str) -> Ticket:
@@ -45,12 +159,15 @@ def _get(tid: str) -> Ticket:
 
 @app.get("/health")
 def health() -> dict:
-    return {"status": "ok", "version": app.version, "model_connected": False}
+    return {"status": "ok", "version": app.version, "model_connected": _model_connected(),
+            "model": pipeline.provider.name if pipeline else None,
+            "index_ready": bool(pipeline and pipeline.index.matrix is not None)}
 
 
 @app.get("/meta")
 def meta() -> dict:
-    return {"categories": CATEGORIES, "statuses": list(STATUS_HE), "model_connected": False}
+    return {"categories": CATEGORIES, "statuses": list(STATUS_HE), "model_connected": _model_connected(),
+            "answer_statuses": ANSWER_STATUS_HE}
 
 
 # ---------- tickets ----------
@@ -79,15 +196,23 @@ def create_ticket(body: TicketCreate) -> Ticket:
         t = store.create(body.text, body.requester, body.channel)
     except OverflowError:
         raise HTTPException(429, "too many tickets in this demo, restart the server to reset")
-    # TODO (RAG stage): classify + retrieve + draft answer here, set model_connected=True
-    return t
+    return analyze_ticket(t)
 
 
 @app.get("/tickets/{tid}")
 def get_ticket(tid: str) -> dict:
     t = _get(tid)
-    related = get_kb().search(t.text, limit=5)
+    if pipeline is not None and not t.analyzed_at and not t.analysis_error:
+        analyze_ticket(t)  # sample tickets are analyzed the first time they are opened
+    related = _related_from(t) if t.retrieved else get_kb().search(t.text, limit=5)
     return {**t.model_dump(mode="json"), "related": related}
+
+
+@app.post("/tickets/{tid}/analyze", response_model=Ticket)
+def reanalyze(tid: str) -> Ticket:
+    if pipeline is None:
+        raise HTTPException(503, "model not connected: GEMINI_API_KEY is not set on the server")
+    return analyze_ticket(_get(tid), force=True)
 
 
 @app.patch("/tickets/{tid}", response_model=Ticket)
@@ -153,8 +278,26 @@ def kb_docs() -> list[dict]:
 
 
 @app.get("/kb/search")
-def kb_search(q: str = Query(min_length=2, max_length=300), limit: int = Query(default=8, ge=1, le=20)) -> dict:
-    return get_kb().search(q, limit)
+def kb_search(q: str = Query(min_length=2, max_length=300), limit: int = Query(default=8, ge=1, le=20),
+              mode: str = Query(default="auto", pattern="^(auto|keyword)$")) -> dict:
+    """auto = hybrid (embeddings + keywords) when the model is connected; keyword = BM25 only
+    (used for search-as-you-type, so typing does not spend embedding calls)."""
+    kb = get_kb()
+    if pipeline is not None and mode == "auto":
+        try:
+            hits = pipeline.retrieve(q, extra_keyword_query=q, k=limit)
+            words = set(tokenize(q))
+            results = [{"chunk_id": h["chunk_id"], "doc_id": h["doc_id"], "doc": h["doc"], "section": h["section"],
+                        "title": h["title"], "page": h["page"], "page_end": h["page_end"],
+                        "snippet": kb._snippet(h["text"], words), "score": h["rrf"]} for h in hits]
+            if results:
+                top = results[0]["score"] or 1.0
+                for r in results:
+                    r["score"] = round(r["score"] / top, 3)
+            return {"query": q, "terms": [], "glossary_terms": [], "results": results, "mode": "hybrid"}
+        except ModelError as e:
+            log.warning("semantic search failed, keyword only: %s", e)
+    return {**kb.search(q, limit), "mode": "keyword"}
 
 
 @app.get("/kb/pages/{doc_id}/{page}")
