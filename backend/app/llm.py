@@ -109,8 +109,11 @@ class GeminiProvider:
         body = {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": user}]}],
-            "generationConfig": {"temperature": 0.1, "responseMimeType": "application/json", "responseSchema": schema},
+            "generationConfig": {"responseMimeType": "application/json", "responseSchema": schema},
         }
+        # Google advises keeping Gemini 3 models at their default temperature, so it is only set when asked
+        if os.getenv("GEMINI_TEMPERATURE"):
+            body["generationConfig"]["temperature"] = float(os.environ["GEMINI_TEMPERATURE"])
         data = self._post(f"models/{self.model}:generateContent", body)
         try:
             parts = data["candidates"][0]["content"]["parts"]
