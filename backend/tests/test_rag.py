@@ -397,3 +397,32 @@ def test_bare_request_stays_when_nothing_helps():
     p = Pipeline(prov)
     out = p.draft_answer("it does not work", "en", [p.kb.chunks[0]])
     assert prov.check_calls == 1 and out["status"] == "needs_more_info"
+
+
+class RecordsAnswerPrompt(FakeProvider):
+    def __init__(self):
+        super().__init__()
+        self.answer_users = []
+
+    def generate_json(self, system, user, schema):
+        if "status" in schema.get("properties", {}) and "passages" not in schema.get("properties", {}):
+            self.answer_users.append(user)
+        return super().generate_json(system, user, schema)
+
+
+def _live_chunk(p):
+    return next(c for c in p.kb.chunks if c["section"].startswith("11.5"))
+
+
+def test_live_procedure_section_left_out_when_no_procedure_runs():
+    prov = RecordsAnswerPrompt()
+    p = Pipeline(prov)
+    p.draft_answer("the software freezes when I export", "en", [_live_chunk(p), _backup_chunk(p)], False)
+    assert "section 11.5" not in prov.answer_users[0] and "section 9.4" in prov.answer_users[0]
+
+
+def test_live_procedure_section_kept_when_a_procedure_runs():
+    prov = RecordsAnswerPrompt()
+    p = Pipeline(prov)
+    p.draft_answer("frozen with a patient on the table", "en", [_live_chunk(p)], True)
+    assert "section 11.5" in prov.answer_users[0]

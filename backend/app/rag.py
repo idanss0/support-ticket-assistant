@@ -36,6 +36,7 @@ log = logging.getLogger("rag")
 CATEGORIES = ["dicom_images", "licensing", "installation_update", "performance_crash",
               "access", "analysis_reports", "clinical_question", "other"]
 URGENCIES = ["low", "medium", "high", "critical"]
+_LIVE_PROCEDURE = re.compile(r"\b(during|in) (a |the )?live procedure\s*$", re.I)  # a heading that ends this way
 ANSWER_STATUSES = ["answered", "partial", "not_in_docs", "needs_more_info"]
 TOP_K = 6
 MAX_REFERENCED = 3  # extra passages: guide sections that a retrieved chunk points to
@@ -437,7 +438,15 @@ class Pipeline:
                      picked: list[str] | None = None) -> dict:
         extra = self.referenced_sections(chunks)
         extra += [c for c in self.picked_sections(chunks + extra, picked or []) if c not in extra]
-        refs = {f"c{n + 1}": c for n, c in enumerate(chunks + extra)}
+        given = chunks + extra
+        if not procedure_in_progress:
+            # Sections written only for a running procedure (11.5) are left out when triage says none is
+            # running: the model kept turning them into urgent-line steps despite rule 5 (T24, runs 7 and 9).
+            kept = [c for c in given if not _LIVE_PROCEDURE.search(c.get("title") or "")]
+            if len(kept) < len(given):
+                log.info("left out %d live-procedure passage(s), no procedure in progress", len(given) - len(kept))
+            given = kept
+        refs = {f"c{n + 1}": c for n, c in enumerate(given)}
         passages = "\n\n".join(
             f"[{ref}] {DOC_SHORT.get(c['doc_id'], c['doc'])}, page {c['page']}, section {c['section']}\n"
             f"{c['title']}\n{self._link_references(c, refs)}" for ref, c in refs.items())
