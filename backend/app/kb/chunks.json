@@ -1,0 +1,1132 @@
+[
+ {
+  "id": "guide-0",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "1.1 Who this guide is for",
+  "title": "1.1 Who this guide is for",
+  "text": "This guide is for three groups of readers:\n- Cath lab staff (cardiologists, nurses, radiographers) who run analyses during and after procedures.\n- Hospital IT and PACS administrators who install, connect and maintain the workstation.\n- Northwind support engineers and certified service partners.\nChapters 2 to 8 describe normal use. Chapters 9 to 12 cover maintenance, error codes, troubleshooting and how to contact support.",
+  "page": 2,
+  "page_end": 2
+ },
+ {
+  "id": "guide-1",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "1.2 Intended use",
+  "title": "1.2 Intended use",
+  "text": "ArteriQ Workstation is software for quantitative analysis of X-ray angiography (XA) images of the coronary and peripheral vessels. It measures vessel dimensions (Quantitative Coronary Angiography, QCA) and left ventricular volumes from contrast ventriculograms (LV analysis).\nArteriQ provides measurements only. All diagnosis and treatment decisions remain the responsibility of the qualified physician. ArteriQ does not recommend treatment, and its measurements must always be reviewed by the physician against the original images.",
+  "page": 2,
+  "page_end": 2
+ },
+ {
+  "id": "guide-2",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "1.3 Safety notices used in this guide",
+  "title": "1.3 Safety notices used in this guide",
+  "text": "- WARNING: a situation that can lead to a wrong measurement or a delay in patient care if ignored.\n- CAUTION: a situation that can lead to data loss or a system that does not work.\n- NOTE: useful information.\nWARNING: Never use ArteriQ as the only basis for a clinical decision. If the software behaves unexpectedly during a procedure, stop using it and continue the procedure with the angiography system's own tools.\nWARNING: Support staff, including Northwind support engineers, do not answer clinical questions such as the meaning of a measurement for a specific patient. Clinical questions go to the treating physician.",
+  "page": 2,
+  "page_end": 2
+ },
+ {
+  "id": "guide-3",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "2.1 Components",
+  "title": "2.1 Components",
+  "text": "An ArteriQ installation has three parts:\n1. ArteriQ Workstation: the analysis application, installed on a PC in the cath lab control room or in a reading room.\n2. ArteriQ Node service: a background Windows service on the same PC that receives DICOM images, stores them in the local cache and sends results out.\n3. Northwind License Service: either the cloud license service or, for sites without internet access, a local license file.",
+  "page": 3,
+  "page_end": 3
+ },
+ {
+  "id": "guide-4",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "2.2 How ArteriQ fits in the cath lab",
+  "title": "2.2 How ArteriQ fits in the cath lab",
+  "text": "1. The angiography system acquires the runs during the procedure.\n2. The angiography system (or the PACS) sends the XA series to ArteriQ by DICOM C-STORE.\n3. The ArteriQ Node service stores the images in the local cache and shows the study in the Study List.\n4. The user analyzes the images and creates a report.\n5. ArteriQ sends the report and result images to the PACS as DICOM Secondary Capture and Encapsulated PDF objects.\n6. Optionally, ArteriQ queries the Modality Worklist to match patient details.",
+  "page": 3,
+  "page_end": 3
+ },
+ {
+  "id": "guide-5",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "2.3 Modules",
+  "title": "2.3 Modules",
+  "text": "- QCA: diameter and length measurement of a vessel segment, reference diameter, percent diameter stenosis.\n- LV Analysis: end-diastolic and end-systolic volumes and ejection fraction from a ventriculogram.\n- Report Designer: report templates and export.",
+  "page": 3,
+  "page_end": 3
+ },
+ {
+  "id": "guide-6",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "2.4 Software versions",
+  "title": "2.4 Software versions",
+  "text": "This guide covers version 4.2.x. The version number is shown in Help > About. Always give the full version (for example 4.2.3 build 1187) when you contact support.",
+  "page": 3,
+  "page_end": 3
+ },
+ {
+  "id": "guide-7",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.1 Hardware",
+  "title": "CPU 4 cores, 2.5 GHz",
+  "text": "Item: CPU. Minimum: 4 cores, 2.5 GHz. Recommended: 8 cores, 3.0 GHz",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-8",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.1 Hardware",
+  "title": "Memory 16 GB",
+  "text": "Item: Memory. Minimum: 16 GB. Recommended: 32 GB",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-9",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.1 Hardware",
+  "title": "Disk for image cache 500 GB SSD",
+  "text": "Item: Disk for image cache. Minimum: 500 GB SSD. Recommended: 1 TB SSD",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-10",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.1 Hardware",
+  "title": "Graphics 2 GB, DirectX 12",
+  "text": "Item: Graphics. Minimum: 2 GB, DirectX 12. Recommended: 4 GB, DirectX 12",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-11",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.1 Hardware",
+  "title": "Display 1920 x 1080",
+  "text": "Item: Display. Minimum: 1920 x 1080. Recommended: 2560 x 1440, medical grade",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-12",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.1 Hardware",
+  "title": "Network 1 Gbit/s Ethernet",
+  "text": "Item: Network. Minimum: 1 Gbit/s Ethernet. Recommended: 1 Gbit/s Ethernet",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-13",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.2 Software",
+  "title": "3.2 Software",
+  "text": "- Windows 11 Enterprise or Windows 10 Enterprise LTSC 2021, 64-bit.\n- .NET runtime 8 (installed by the ArteriQ installer).\n- Antivirus must exclude the image cache folder (default D:\\ArteriQ\\Cache) and the database folder (default C:\\ProgramData\\ArteriQ\\Db). Scanning these folders slows image loading and can lock files (see error AQ-905).",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-14",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.3 Network ports",
+  "title": "DICOM receive (Node service) TCP 11112",
+  "text": "Purpose: DICOM receive (Node service). Default port: TCP 11112. Direction: Inbound",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-15",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.3 Network ports",
+  "title": "DICOM send to PACS PACS port (often 104 or 11112)",
+  "text": "Purpose: DICOM send to PACS. Default port: PACS port (often 104 or 11112). Direction: Outbound",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-16",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.3 Network ports",
+  "title": "Modality Worklist query Worklist server port",
+  "text": "Purpose: Modality Worklist query. Default port: Worklist server port. Direction: Outbound",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-17",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.3 Network ports",
+  "title": "Cloud license service TCP 443 to license.northwind-cardio.example",
+  "text": "Purpose: Cloud license service. Default port: TCP 443 to license.northwind-cardio.example. Direction: Outbound",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-18",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "3.3 Network ports",
+  "title": "3.3 Network ports",
+  "text": "CAUTION: If the hospital firewall blocks TCP 11112 inbound, images from the angiography system never arrive and no error appears on the workstation. Check with Verification (C-ECHO) as described in section 7.4.",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "guide-19",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "4.1 Before you install",
+  "title": "4.1 Before you install",
+  "text": "1. Confirm the PC meets the requirements in chapter 3.\n2. Get the license key or license file from Northwind.\n3. Get from the PACS administrator: the PACS AE title, IP address and port.\n4. Choose the AE title for ArteriQ (default ARTERIQ). AE titles are case sensitive and up to 16 characters.",
+  "page": 5,
+  "page_end": 5
+ },
+ {
+  "id": "guide-20",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "4.2 Installing",
+  "title": "4.2 Installing",
+  "text": "1. Sign in to Windows with a local administrator account.\n2. Run ArteriQ_Setup_4.2.x.exe and accept the license agreement.\n3. Choose the installation folder and the image cache folder. Put the cache on the SSD data disk, not on the system disk.\n4. When the installer finishes, it starts the ArteriQ Node service. Check in Windows Services that \"ArteriQ Node\" is Running and set to Automatic.\n5. Start ArteriQ Workstation. The license activation window opens (chapter 5).",
+  "page": 5,
+  "page_end": 5
+ },
+ {
+  "id": "guide-21",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "4.3 Updating to a new version",
+  "title": "4.3 Updating to a new version",
+  "text": "1. Make sure no analysis is open and no images are being received. Do not update during a procedure day.\n2. Back up the database (section 9.4).\n3. Run the new installer. It stops the Node service, updates the files and starts the service again.\n4. After the update, run Verification (C-ECHO) to the PACS and open one study to confirm the system works.\nCAUTION: Updates from 3.x to 4.x migrate the database. The migration can take up to 30 minutes on a large cache. Do not turn off the PC during the migration. If the migration is interrupted, the workstation shows error AQ-907 on start.",
+  "page": 5,
+  "page_end": 5
+ },
+ {
+  "id": "guide-22",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "4.4 Uninstalling",
+  "title": "4.4 Uninstalling",
+  "text": "Use Windows Settings > Apps. Uninstalling keeps the image cache and the database. Delete them manually only after you confirm that all reports were sent to the PACS.",
+  "page": 5,
+  "page_end": 5
+ },
+ {
+  "id": "guide-23",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "5.1 License types",
+  "title": "5.1 License types",
+  "text": "- Node-locked license: bound to one PC (hardware ID). Used by most sites.\n- Floating license: a number of concurrent users served from a local license server.\n- Trial license: 30 days, all modules, watermark \"NOT FOR CLINICAL USE\" on reports.\nEach module (QCA, LV Analysis) is licensed separately. A module that is not licensed is greyed out in the menu.",
+  "page": 6,
+  "page_end": 6
+ },
+ {
+  "id": "guide-24",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "5.2 Online activation",
+  "title": "5.2 Online activation",
+  "text": "1. In the activation window, enter the license key.\n2. Click Activate. ArteriQ contacts the cloud license service over HTTPS (port 443).\n3. When activation succeeds, the window shows the licensed modules and the expiry date.",
+  "page": 6,
+  "page_end": 6
+ },
+ {
+  "id": "guide-25",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "5.3 Offline activation",
+  "title": "5.3 Offline activation",
+  "text": "Use offline activation when the PC has no internet access.\n1. In the activation window, click Offline activation > Create request file. Save the .req file to a USB drive.\n2. Send the .req file to Northwind support from a PC with internet access.\n3. Northwind returns a .lic file. Copy it to the workstation and click Offline activation > Load license file.",
+  "page": 6,
+  "page_end": 6
+ },
+ {
+  "id": "guide-26",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "5.4 Expiry warnings",
+  "title": "5.4 Expiry warnings",
+  "text": "ArteriQ shows a yellow banner 30 days before a license expires and a red banner 7 days before. When a license expires, the module stops opening new analyses. Analyses that are already open can be completed and saved.",
+  "page": 6,
+  "page_end": 6
+ },
+ {
+  "id": "guide-27",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "5.5 Moving a license to a new PC",
+  "title": "5.5 Moving a license to a new PC",
+  "text": "A node-locked license is tied to the hardware ID. Replacing the motherboard or moving to a new PC requires a license transfer. Deactivate the license on the old PC first (Help > License > Deactivate) if the old PC still works. If it does not, contact support with the old and the new hardware IDs.",
+  "page": 6,
+  "page_end": 6
+ },
+ {
+  "id": "guide-28",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "6.1 Roles",
+  "title": "Analyst Open studies, run analyses, create reports",
+  "text": "Role: Analyst. Can do: Open studies, run analyses, create reports",
+  "page": 7,
+  "page_end": 7
+ },
+ {
+  "id": "guide-29",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "6.1 Roles",
+  "title": "Physician All Analyst actions, approve and sign reports",
+  "text": "Role: Physician. Can do: All Analyst actions, approve and sign reports",
+  "page": 7,
+  "page_end": 7
+ },
+ {
+  "id": "guide-30",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "6.1 Roles",
+  "title": "Administrator All of the above, plus settings, DICOM nodes and user management",
+  "text": "Role: Administrator. Can do: All of the above, plus settings, DICOM nodes and user management",
+  "page": 7,
+  "page_end": 7
+ },
+ {
+  "id": "guide-31",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "6.1 Roles",
+  "title": "Service Log access and diagnostics, no access to patient data views",
+  "text": "Role: Service. Can do: Log access and diagnostics, no access to patient data views",
+  "page": 7,
+  "page_end": 7
+ },
+ {
+  "id": "guide-32",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "6.2 Sign-in methods",
+  "title": "6.2 Sign-in methods",
+  "text": "- Local accounts, managed in Settings > Users.\n- Windows / Active Directory sign-in, enabled in Settings > Security > Directory sign-in. Users sign in with their hospital account. AD groups are mapped to ArteriQ roles.",
+  "page": 7,
+  "page_end": 7
+ },
+ {
+  "id": "guide-33",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "6.3 Password rules and lockout",
+  "title": "6.3 Password rules and lockout",
+  "text": "Local passwords must have at least 10 characters. After 5 failed attempts the account is locked for 15 minutes (error AQ-602). An administrator can unlock it earlier in Settings > Users > Unlock.",
+  "page": 7,
+  "page_end": 7
+ },
+ {
+  "id": "guide-34",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "6.4 Forgotten password",
+  "title": "6.4 Forgotten password",
+  "text": "Local accounts: an administrator resets the password in Settings > Users > Reset password. The user must set a new password at the next sign-in. Directory accounts: the password is managed by hospital IT, not by ArteriQ.",
+  "page": 7,
+  "page_end": 7
+ },
+ {
+  "id": "guide-35",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "6.5 Automatic sign-out",
+  "title": "6.5 Automatic sign-out",
+  "text": "By default ArteriQ signs a user out after 20 minutes without activity. An open analysis is saved as a draft before sign-out. The timeout can be changed in Settings > Security (5 to 120 minutes).",
+  "page": 7,
+  "page_end": 7
+ },
+ {
+  "id": "guide-36",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "7.1 Local settings",
+  "title": "7.1 Local settings",
+  "text": "In Settings > DICOM > Local node set:\n- AE title (default ARTERIQ)\n- Listening port (default 11112)\n- Maximum concurrent associations (default 4)\nAfter you change the AE title or the port, restart the ArteriQ Node service.",
+  "page": 8,
+  "page_end": 8
+ },
+ {
+  "id": "guide-37",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "7.2 Remote nodes",
+  "title": "7.2 Remote nodes",
+  "text": "Add each system that sends or receives images in Settings > DICOM > Remote nodes: name, AE title, IP address or host name, port, and role (Send to, Receive from, Worklist).\nNOTE: The angiography system and the PACS must also have ArteriQ configured on their side with the same AE title, IP address and port. Most \"images do not arrive\" problems are a mismatch between the two sides.",
+  "page": 8,
+  "page_end": 8
+ },
+ {
+  "id": "guide-38",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "7.3 Supported objects",
+  "title": "7.3 Supported objects",
+  "text": "- Receive: X-Ray Angiographic Image Storage (multi-frame), Secondary Capture.\n- Send: Secondary Capture Image Storage (result images), Encapsulated PDF Storage (report).\n- Query: Modality Worklist (optional).\nArteriQ does not support X-Ray Radiofluoroscopic or CT images. Such series are rejected with error AQ-302.",
+  "page": 8,
+  "page_end": 8
+ },
+ {
+  "id": "guide-39",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "7.4 Verification (C-ECHO)",
+  "title": "7.4 Verification (C-ECHO)",
+  "text": "In Settings > DICOM > Remote nodes, select a node and click Verify. ArteriQ sends a DICOM C-ECHO request.\n- \"Verification succeeded\": the network path and the AE titles are correct.\n- \"Association rejected\" (AQ-104): the remote system does not know ArteriQ's AE title, or the AE title is spelled differently.\n- \"Connection timed out\" (AQ-101): wrong IP address or port, the remote system is off, or a firewall blocks the port.",
+  "page": 8,
+  "page_end": 8
+ },
+ {
+  "id": "guide-40",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "7.5 Auto-send to PACS",
+  "title": "7.5 Auto-send to PACS",
+  "text": "When Settings > DICOM > Auto-send is on, ArteriQ sends the report and result images to the default PACS node when a Physician approves the report. Items that fail to send stay in the Send Queue (Tools > Send Queue) and are retried every 5 minutes for 24 hours.",
+  "page": 8,
+  "page_end": 8
+ },
+ {
+  "id": "guide-41",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "8.1 Opening a study",
+  "title": "8.1 Opening a study",
+  "text": "1. Studies received from the angiography system appear in the Study List within about 30 seconds of the last image.\n2. Double-click a study to open it. The series thumbnails appear on the left.\n3. If a study is missing, check the Receive Log (Tools > Receive Log) and see section 11.1.",
+  "page": 9,
+  "page_end": 9
+ },
+ {
+  "id": "guide-42",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "8.2 Choosing frames",
+  "title": "8.2 Choosing frames",
+  "text": "Select the run and the frame to analyze. For QCA, choose an end-diastolic frame where the segment is well filled with contrast and not foreshortened or overlapped. ArteriQ suggests a frame (marked with a star), and the user can choose another.",
+  "page": 9,
+  "page_end": 9
+ },
+ {
+  "id": "guide-43",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "8.3 Calibration",
+  "title": "8.3 Calibration",
+  "text": "QCA needs a calibration to convert pixels to millimetres.\n- Automatic calibration uses the geometry information in the DICOM header (isocenter calibration). It is available only when the angiography system writes this information to the images.\n- Catheter calibration: the user marks the catheter tip and enters the catheter size in French. ArteriQ detects the catheter edges.\nIf the DICOM header has no geometry information and no catheter calibration is done, ArteriQ blocks the measurement and shows AQ-401.\nWARNING: A wrong catheter size gives wrong measurements for the whole analysis. Check the catheter size before you accept the calibration.",
+  "page": 9,
+  "page_end": 9
+ },
+ {
+  "id": "guide-44",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "8.4 QCA measurement",
+  "title": "8.4 QCA measurement",
+  "text": "1. Click QCA and place a start point and an end point on the vessel segment.\n2. ArteriQ detects the vessel contours. Correct the contours with the edit tool if needed.\n3. ArteriQ shows minimal lumen diameter, reference diameter, percent diameter stenosis and lesion length.\n4. Click Accept to add the result to the report.\nIf contour detection fails (for example because of overlap or poor contrast), ArteriQ shows AQ-403. Choose another frame or draw the contours manually.",
+  "page": 9,
+  "page_end": 9
+ },
+ {
+  "id": "guide-45",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "8.5 LV analysis",
+  "title": "8.5 LV analysis",
+  "text": "1. Open a ventriculogram run.\n2. Mark the end-diastolic and end-systolic frames.\n3. Draw or accept the automatic LV contours.\n4. ArteriQ calculates the volumes and the ejection fraction.",
+  "page": 9,
+  "page_end": 9
+ },
+ {
+  "id": "guide-46",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "8.6 Reports",
+  "title": "8.6 Reports",
+  "text": "1. Click Report. The report uses the template chosen in Settings > Reports.\n2. Analysts save the report as Draft. A Physician approves it.\n3. On approval, the report is locked and, if Auto-send is on, sent to the PACS.\n4. To correct an approved report, create an Amendment. The original stays in the history.",
+  "page": 9,
+  "page_end": 10
+ },
+ {
+  "id": "guide-47",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "9.1 Image cache",
+  "title": "9.1 Image cache",
+  "text": "ArteriQ keeps received images in the local cache. When free space on the cache disk falls below 15%, ArteriQ deletes the oldest studies whose reports were already sent to the PACS. Studies with unsent or draft reports are never deleted automatically.\nCAUTION: If the cache disk is full and no study can be deleted automatically, the Node service stops accepting new images and shows AQ-901. Free space or send pending reports.",
+  "page": 11,
+  "page_end": 11
+ },
+ {
+  "id": "guide-48",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "9.2 Manual cache cleanup",
+  "title": "9.2 Manual cache cleanup",
+  "text": "Settings > Storage > Clean up now. Choose an age (for example older than 30 days). Only studies whose reports are on the PACS can be removed.",
+  "page": 11,
+  "page_end": 11
+ },
+ {
+  "id": "guide-49",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "9.3 Logs",
+  "title": "9.3 Logs",
+  "text": "Logs are in C:\\ProgramData\\ArteriQ\\Logs. Each day has a file for the workstation (AQ-Workstation-YYYYMMDD.log) and for the Node service (AQ-Node-YYYYMMDD.log). Logs are kept for 30 days. To send logs to support, use Help > Collect diagnostics, which creates a zip file without patient images.",
+  "page": 11,
+  "page_end": 11
+ },
+ {
+  "id": "guide-50",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "9.4 Database backup",
+  "title": "9.4 Database backup",
+  "text": "Settings > Storage > Back up database creates a backup file in the chosen folder. Northwind recommends a weekly backup to a network share. A backup is required before every update.",
+  "page": 11,
+  "page_end": 11
+ },
+ {
+  "id": "guide-51",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "9.5 Restarting services",
+  "title": "9.5 Restarting services",
+  "text": "To restart the Node service: Tools > Service control > Restart Node, or Windows Services > ArteriQ Node > Restart. Restarting the Node service interrupts images that are being received. The sender usually resends them automatically, but check the Receive Log afterwards.",
+  "page": 11,
+  "page_end": 11
+ },
+ {
+  "id": "guide-52",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10. Error Messages and Codes",
+  "title": "10. Error Messages and Codes",
+  "text": "ArteriQ error codes start with AQ- and a three-digit number. The first digit shows the area: 1 network and DICOM, 2 licensing, 3 image import, 4 analysis, 5 reports and export, 6 access, 9 system.",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-53",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.1 Network and DICOM (AQ-1xx)",
+  "title": "AQ-101 Connection timed out",
+  "text": "Code: AQ-101. Message: Connection timed out. Likely cause: Wrong IP or port, remote system off, firewall. What to do: Check the remote node settings, ping the host, ask IT to check the firewall",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-54",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.1 Network and DICOM (AQ-1xx)",
+  "title": "AQ-102 Connection refused",
+  "text": "Code: AQ-102. Message: Connection refused. Likely cause: The remote system is reachable but not listening on that port. What to do: Check the port number on the remote system",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-55",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.1 Network and DICOM (AQ-1xx)",
+  "title": "AQ-104 Association rejected",
+  "text": "Code: AQ-104. Message: Association rejected. Likely cause: AE title not configured on the remote system, or spelled differently. What to do: Compare AE titles on both sides, including upper and lower case",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-56",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.1 Network and DICOM (AQ-1xx)",
+  "title": "AQ-106 Send failed, will retry",
+  "text": "Code: AQ-106. Message: Send failed, will retry. Likely cause: Temporary network or PACS problem. What to do: Watch Tools > Send Queue. If it still fails after 1 hour, check the PACS",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-57",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.1 Network and DICOM (AQ-1xx)",
+  "title": "AQ-108 Worklist query failed",
+  "text": "Code: AQ-108. Message: Worklist query failed. Likely cause: Worklist server unreachable or wrong AE title. What to do: Run Verify on the worklist node. Studies can still be analyzed with patient details from the images",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-58",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.2 Licensing (AQ-2xx)",
+  "title": "AQ-201 License not found",
+  "text": "Code: AQ-201. Message: License not found. Likely cause: Not activated, or license file deleted. What to do: Activate again (chapter 5)",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-59",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.2 Licensing (AQ-2xx)",
+  "title": "AQ-202 License expired",
+  "text": "Code: AQ-202. Message: License expired. Likely cause: Subscription ended. What to do: Contact your Northwind account manager. Open analyses can still be saved",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-60",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.2 Licensing (AQ-2xx)",
+  "title": "AQ-203 Hardware ID mismatch",
+  "text": "Code: AQ-203. Message: Hardware ID mismatch. Likely cause: Hardware changed or license copied from another PC. What to do: Request a license transfer (section 5.5)",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-61",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.2 Licensing (AQ-2xx)",
+  "title": "AQ-205 License service unreachable",
+  "text": "Code: AQ-205. Message: License service unreachable. Likely cause: No internet or port 443 blocked. What to do: Check internet access, or use offline activation",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-62",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.2 Licensing (AQ-2xx)",
+  "title": "AQ-207 Module not licensed",
+  "text": "Code: AQ-207. Message: Module not licensed. Likely cause: The module is not part of the license. What to do: Contact your account manager to add the module",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-63",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.3 Image import (AQ-3xx)",
+  "title": "AQ-301 Image could not be read",
+  "text": "Code: AQ-301. Message: Image could not be read. Likely cause: Damaged file or unsupported compression. What to do: Resend the series from the angiography system or the PACS",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-64",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.3 Image import (AQ-3xx)",
+  "title": "AQ-302 Unsupported image type",
+  "text": "Code: AQ-302. Message: Unsupported image type. Likely cause: Not an XA image (for example RF or CT). What to do: Send the XA series instead",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-65",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.3 Image import (AQ-3xx)",
+  "title": "AQ-304 Duplicate image received",
+  "text": "Code: AQ-304. Message: Duplicate image received. Likely cause: The same image was sent twice. What to do: No action needed, the duplicate is ignored",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-66",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.3 Image import (AQ-3xx)",
+  "title": "AQ-306 Patient details do not match worklist",
+  "text": "Code: AQ-306. Message: Patient details do not match worklist. Likely cause: Different patient ID or name in the images and the worklist. What to do: Check the patient details before you report. Do not merge studies of different patients",
+  "page": 12,
+  "page_end": 12
+ },
+ {
+  "id": "guide-67",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.4 Analysis (AQ-4xx)",
+  "title": "AQ-401 No calibration available",
+  "text": "Code: AQ-401. Message: No calibration available. Likely cause: No geometry data in the images and no catheter calibration. What to do: Do a catheter calibration (section 8.3)",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-68",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.4 Analysis (AQ-4xx)",
+  "title": "AQ-403 Contour detection failed",
+  "text": "Code: AQ-403. Message: Contour detection failed. Likely cause: Overlap, poor contrast or foreshortening. What to do: Choose another frame or draw contours manually",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-69",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.4 Analysis (AQ-4xx)",
+  "title": "AQ-405 Frame rate missing",
+  "text": "Code: AQ-405. Message: Frame rate missing. Likely cause: The run has no frame time information. What to do: LV analysis cannot run on this series. Use a run with frame information",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-70",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.5 Reports and export (AQ-5xx)",
+  "title": "AQ-501 Report template missing",
+  "text": "Code: AQ-501. Message: Report template missing. Likely cause: Template deleted or corrupted. What to do: Choose another template in Settings > Reports, or restore the default",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-71",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.5 Reports and export (AQ-5xx)",
+  "title": "AQ-503 PDF creation failed",
+  "text": "Code: AQ-503. Message: PDF creation failed. Likely cause: Disk full or a font missing. What to do: Free disk space, then click Regenerate report",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-72",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.5 Reports and export (AQ-5xx)",
+  "title": "AQ-505 Report not accepted by PACS",
+  "text": "Code: AQ-505. Message: Report not accepted by PACS. Likely cause: PACS does not accept Encapsulated PDF. What to do: Ask the PACS administrator to allow Encapsulated PDF, or switch export to Secondary Capture only",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-73",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.6 Access (AQ-6xx)",
+  "title": "AQ-601 Wrong user name or password",
+  "text": "Code: AQ-601. Message: Wrong user name or password. Likely cause: Typing error, or Caps Lock on. What to do: Try again. After 5 attempts the account locks",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-74",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.6 Access (AQ-6xx)",
+  "title": "AQ-602 Account locked",
+  "text": "Code: AQ-602. Message: Account locked. Likely cause: 5 failed sign-in attempts. What to do: Wait 15 minutes or ask an administrator to unlock",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-75",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.6 Access (AQ-6xx)",
+  "title": "AQ-604 Directory sign-in unavailable",
+  "text": "Code: AQ-604. Message: Directory sign-in unavailable. Likely cause: Domain controller unreachable. What to do: Use a local emergency account (section 11.6) and contact hospital IT",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-76",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.6 Access (AQ-6xx)",
+  "title": "AQ-606 Insufficient permissions",
+  "text": "Code: AQ-606. Message: Insufficient permissions. Likely cause: The role does not allow this action. What to do: Ask an administrator to change the role",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-77",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.7 System (AQ-9xx)",
+  "title": "AQ-901 Cache disk full",
+  "text": "Code: AQ-901. Message: Cache disk full. Likely cause: No free space and nothing can be deleted. What to do: Free space or send pending reports (section 9.1)",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-78",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.7 System (AQ-9xx)",
+  "title": "AQ-903 Node service not running",
+  "text": "Code: AQ-903. Message: Node service not running. Likely cause: Service stopped or crashed. What to do: Restart the service (section 9.5). If it stops again, collect diagnostics and contact support",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-79",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.7 System (AQ-9xx)",
+  "title": "AQ-905 File locked",
+  "text": "Code: AQ-905. Message: File locked. Likely cause: Antivirus scanning the cache or database. What to do: Add the exclusions from section 3.2",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-80",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.7 System (AQ-9xx)",
+  "title": "AQ-907 Database migration incomplete",
+  "text": "Code: AQ-907. Message: Database migration incomplete. Likely cause: Update interrupted. What to do: Do not use the system. Contact support with the update log",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-81",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "10.7 System (AQ-9xx)",
+  "title": "AQ-909 Graphics driver not supported",
+  "text": "Code: AQ-909. Message: Graphics driver not supported. Likely cause: Old or generic graphics driver. What to do: Install the graphics vendor's current driver",
+  "page": 13,
+  "page_end": 13
+ },
+ {
+  "id": "guide-82",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "11.1 Images from the angiography system do not appear",
+  "title": "11.1 Images from the angiography system do not appear",
+  "text": "1. Check the Receive Log (Tools > Receive Log). If the images are listed with an error, see the error code in chapter 10.\n2. If nothing is listed, the images did not reach ArteriQ. Check that the ArteriQ Node service is running (AQ-903).\n3. On the angiography system, check that the send job to ArteriQ did not fail, and that ArteriQ's AE title, IP and port are correct there.\n4. Ask IT to confirm that TCP 11112 inbound is open on the workstation firewall.\n5. As a temporary workaround, query and retrieve the study from the PACS, if the angiography system sent it there.",
+  "page": 14,
+  "page_end": 14
+ },
+ {
+  "id": "guide-83",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "11.2 Reports do not reach the PACS",
+  "title": "11.2 Reports do not reach the PACS",
+  "text": "1. Open Tools > Send Queue and check the status and error code.\n2. Run Verify on the PACS node (section 7.4).\n3. If the error is AQ-505, the PACS rejects Encapsulated PDF.\n4. After fixing the cause, select the items and click Resend.",
+  "page": 14,
+  "page_end": 14
+ },
+ {
+  "id": "guide-84",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "11.3 The workstation is slow",
+  "title": "11.3 The workstation is slow",
+  "text": "Common causes, from the most to the least frequent:\n1. Antivirus scanning the cache folder (section 3.2).\n2. Cache disk almost full or on a mechanical disk.\n3. Many studies open at the same time. Close studies you are not using.\n4. Less memory than recommended (chapter 3).\n5. Generic graphics driver (AQ-909).\nCollect diagnostics (section 9.3) if the cause is not clear.",
+  "page": 14,
+  "page_end": 14
+ },
+ {
+  "id": "guide-85",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "11.4 The application closes unexpectedly",
+  "title": "11.4 The application closes unexpectedly",
+  "text": "1. Restart ArteriQ Workstation. A draft of the open analysis is restored automatically if it was saved in the last 2 minutes.\n2. If it happens again with the same study, the study may contain a damaged image (AQ-301). Try another study.\n3. Collect diagnostics right after the crash and send them to support with the time of the crash.",
+  "page": 14,
+  "page_end": 14
+ },
+ {
+  "id": "guide-86",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "11.5 The workstation freezes during a live procedure",
+  "title": "11.5 The workstation freezes during a live procedure",
+  "text": "WARNING: Patient care comes first. Continue the procedure with the angiography system's own measurement tools.\n1. Do not restart the PC while images are being sent, if you can avoid it.\n2. If ArteriQ does not respond for more than 2 minutes, close it with Task Manager and start it again.\n3. Call Northwind support on the urgent line and say that a procedure is in progress (section 12.2).",
+  "page": 14,
+  "page_end": 15
+ },
+ {
+  "id": "guide-87",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "11.6 Nobody can sign in",
+  "title": "11.6 Nobody can sign in",
+  "text": "If Directory sign-in fails for everyone (AQ-604), use the local emergency account created during installation. Its password is kept by the hospital IT department. Report the use of the emergency account to IT afterwards.",
+  "page": 15,
+  "page_end": 15
+ },
+ {
+  "id": "guide-88",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "11.7 License error after a hardware repair",
+  "title": "11.7 License error after a hardware repair",
+  "text": "Hardware replacements change the hardware ID and cause AQ-203. Request a license transfer (section 5.5). Northwind can issue a temporary 7-day license so the cath lab can keep working.",
+  "page": 15,
+  "page_end": 15
+ },
+ {
+  "id": "guide-89",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "11.8 Measurements look wrong",
+  "title": "11.8 Measurements look wrong",
+  "text": "1. Check the calibration and the catheter size (section 8.3).\n2. Check that the frame is end-diastolic and the segment is not foreshortened.\n3. Check the detected contours and correct them.\nSupport can help with how the software works. Questions about what a measurement means for a patient are clinical questions for the physician.",
+  "page": 15,
+  "page_end": 15
+ },
+ {
+  "id": "guide-90",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "12.1 Before you contact support",
+  "title": "12.1 Before you contact support",
+  "text": "Have this information ready:\n- Site name and the workstation's serial number (Help > About).\n- ArteriQ version and build.\n- The exact error code and message, and when it happened.\n- What the user was doing, and whether a procedure was in progress.\n- A diagnostics zip file (Help > Collect diagnostics).\nNever send patient names, IDs or images to support by e-mail. Diagnostics files are created without patient data.",
+  "page": 16,
+  "page_end": 16
+ },
+ {
+  "id": "guide-91",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "12.2 Severity levels",
+  "title": "Critical The system is down or unsafe during a live procedure, or measurements may be wrong",
+  "text": "Level: Critical. Definition: The system is down or unsafe during a live procedure, or measurements may be wrong. Example: Workstation frozen with a patient on the table. Target first response: 30 minutes, 24/7",
+  "page": 16,
+  "page_end": 16
+ },
+ {
+  "id": "guide-92",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "12.2 Severity levels",
+  "title": "High The system cannot be used, no procedure in progress",
+  "text": "Level: High. Definition: The system cannot be used, no procedure in progress. Example: Images do not arrive, license expired. Target first response: 4 hours",
+  "page": 16,
+  "page_end": 16
+ },
+ {
+  "id": "guide-93",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "12.2 Severity levels",
+  "title": "Medium A function fails but there is a workaround",
+  "text": "Level: Medium. Definition: A function fails but there is a workaround. Example: Reports must be sent to PACS manually. Target first response: 1 business day",
+  "page": 16,
+  "page_end": 16
+ },
+ {
+  "id": "guide-94",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "12.2 Severity levels",
+  "title": "Low Question or request",
+  "text": "Level: Low. Definition: Question or request. Example: How to change a report template. Target first response: 3 business days",
+  "page": 16,
+  "page_end": 16
+ },
+ {
+  "id": "guide-95",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "12.3 Contact channels",
+  "title": "12.3 Contact channels",
+  "text": "- Urgent line, 24/7: for Critical issues only.\n- Support portal: for High, Medium and Low issues.\n- E-mail: for Low issues and license file requests.\n(Contact details are fictional and omitted in this project.)",
+  "page": 16,
+  "page_end": 16
+ },
+ {
+  "id": "guide-96",
+  "doc_id": "guide",
+  "doc": "ArteriQ User and Service Guide",
+  "section": "Appendix A. Glossary",
+  "title": "Appendix A. Glossary",
+  "text": "- AE title: Application Entity title, the name of a DICOM system on the network.\n- C-ECHO: a DICOM test message that checks the connection between two systems.\n- C-STORE: the DICOM message used to send images.\n- PACS: Picture Archiving and Communication System, the hospital image archive.\n- QCA: Quantitative Coronary Angiography.\n- XA: X-Ray Angiography, the DICOM modality of cath lab images.\n- Worklist: a list of scheduled procedures with patient details, from the hospital information system.",
+  "page": 17,
+  "page_end": 17
+ },
+ {
+  "id": "release_notes-97",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "1.1 New features",
+  "title": "1.1 New features",
+  "text": "- Directory sign-in (Active Directory) with group-to-role mapping. See the User and Service Guide, section 6.2.\n- Send Queue screen (Tools > Send Queue) with automatic retry every 5 minutes for 24 hours.\n- Offline license activation with request and license files.\n- Suggested frame for QCA (marked with a star in the frame strip).\n- Help > Collect diagnostics creates a zip file without patient images.",
+  "page": 2,
+  "page_end": 2
+ },
+ {
+  "id": "release_notes-98",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "1.2 Changes in behavior",
+  "title": "1.2 Changes in behavior",
+  "text": "- The automatic sign-out default changed from 60 to 20 minutes. Sites that want the old behavior can set it in Settings > Security.\n- Reports are now sent to the PACS only after a Physician approves them. In 4.1, drafts were also sent. Sites that relied on draft sending will see fewer objects in the PACS. This is expected.\n- The default DICOM listening port changed from 104 to 11112 for new installations. Upgraded systems keep their existing port.",
+  "page": 2,
+  "page_end": 2
+ },
+ {
+  "id": "release_notes-99",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "1.3 Removed",
+  "title": "1.3 Removed",
+  "text": "- Windows 10 versions other than Enterprise LTSC 2021 are no longer supported.\n- Export to CD/DVD was removed. Use export to PACS or to a USB drive.",
+  "page": 2,
+  "page_end": 2
+ },
+ {
+  "id": "release_notes-100",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "2. Fixed Issues",
+  "title": "4.2.1: Worklist query failed when the patient name had non-Latin characters (AQ-108)",
+  "text": "Version: 4.2.1. Issue: Worklist query failed when the patient name had non-Latin characters (AQ-108). Fix: Character set ISO_IR 192 (UTF-8) is now supported",
+  "page": 3,
+  "page_end": 3
+ },
+ {
+  "id": "release_notes-101",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "2. Fixed Issues",
+  "title": "4.2.1: Catheter calibration was lost after the user changed frames",
+  "text": "Version: 4.2.1. Issue: Catheter calibration was lost after the user changed frames. Fix: Calibration is now kept per run",
+  "page": 3,
+  "page_end": 3
+ },
+ {
+  "id": "release_notes-102",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "2. Fixed Issues",
+  "title": "4.2.2: Node service stopped after receiving more than 2,000 frames in one series (AQ-903)",
+  "text": "Version: 4.2.2. Issue: Node service stopped after receiving more than 2,000 frames in one series (AQ-903). Fix: Memory handling for large series fixed",
+  "page": 3,
+  "page_end": 3
+ },
+ {
+  "id": "release_notes-103",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "2. Fixed Issues",
+  "title": "4.2.2: Report PDF showed the wrong time zone for the procedure time",
+  "text": "Version: 4.2.2. Issue: Report PDF showed the wrong time zone for the procedure time. Fix: Procedure time now uses the workstation's time zone",
+  "page": 3,
+  "page_end": 3
+ },
+ {
+  "id": "release_notes-104",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "2. Fixed Issues",
+  "title": "4.2.3: Send Queue did not retry after the PACS came back online",
+  "text": "Version: 4.2.3. Issue: Send Queue did not retry after the PACS came back online. Fix: Retry now resumes automatically",
+  "page": 3,
+  "page_end": 3
+ },
+ {
+  "id": "release_notes-105",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "2. Fixed Issues",
+  "title": "4.2.3: Directory sign-in failed for user names longer than 20 characters (AQ-604)",
+  "text": "Version: 4.2.3. Issue: Directory sign-in failed for user names longer than 20 characters (AQ-604). Fix: Long user names are now supported",
+  "page": 3,
+  "page_end": 3
+ },
+ {
+  "id": "release_notes-106",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "3. Known Issues and Workarounds",
+  "title": "KI-4201 After a Windows cumulative update, the graphics driver may be replaced by a generic driver. ArteriQ then starts with AQ-909 or runs slowly.",
+  "text": "ID: KI-4201. Issue: After a Windows cumulative update, the graphics driver may be replaced by a generic driver. ArteriQ then starts with AQ-909 or runs slowly.. Affects: 4.2.0 to 4.2.3. Workaround: Reinstall the graphics vendor's driver. Ask IT to block driver updates through Windows Update on cath lab workstations.",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "release_notes-107",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "3. Known Issues and Workarounds",
+  "title": "KI-4202 When two users sign in to the same study on two workstations, the second user's draft can overwrite the first.",
+  "text": "ID: KI-4202. Issue: When two users sign in to the same study on two workstations, the second user's draft can overwrite the first.. Affects: Floating licenses. Workaround: Agree that one user works on a study at a time. A fix is planned for 4.3.",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "release_notes-108",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "3. Known Issues and Workarounds",
+  "title": "KI-4203 LV analysis does not start for runs recorded at 7.5 frames per second or lower (AQ-405).",
+  "text": "ID: KI-4203. Issue: LV analysis does not start for runs recorded at 7.5 frames per second or lower (AQ-405).. Affects: 4.2.0 to 4.2.3. Workaround: Record ventriculograms at 15 frames per second or higher.",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "release_notes-109",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "3. Known Issues and Workarounds",
+  "title": "KI-4204 The yellow license banner can show 30 days before expiry even after the license was renewed.",
+  "text": "ID: KI-4204. Issue: The yellow license banner can show 30 days before expiry even after the license was renewed.. Affects: Online activation. Workaround: Restart ArteriQ Workstation after renewal. If the banner stays, click Help > License > Refresh.",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "release_notes-110",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "3. Known Issues and Workarounds",
+  "title": "KI-4205 Some PACS systems reject reports larger than 10 MB with AQ-505.",
+  "text": "ID: KI-4205. Issue: Some PACS systems reject reports larger than 10 MB with AQ-505.. Affects: Reports with many result images. Workaround: Reduce the number of result images in the report template, or ask the PACS administrator to raise the size limit.",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "release_notes-111",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "3. Known Issues and Workarounds",
+  "title": "KI-4206 After the update from 3.x, saved report templates show the old logo.",
+  "text": "ID: KI-4206. Issue: After the update from 3.x, saved report templates show the old logo.. Affects: Upgrades from 3.x. Workaround: Open Settings > Reports, select the template and click Reset logo.",
+  "page": 4,
+  "page_end": 4
+ },
+ {
+  "id": "release_notes-112",
+  "doc_id": "release_notes",
+  "doc": "ArteriQ Release Notes 4.2",
+  "section": "4. Upgrade Notes",
+  "title": "4. Upgrade Notes",
+  "text": "- Back up the database before you update (User and Service Guide, section 9.4).\n- Updates from 3.x migrate the database and can take up to 30 minutes. Do not interrupt the migration (AQ-907).\n- Update on a day without scheduled procedures. Run Verification (C-ECHO) to the PACS after the update.\n- Licenses from 3.x must be converted. Contact Northwind support with the license key before the update.",
+  "page": 5,
+  "page_end": 5
+ }
+]

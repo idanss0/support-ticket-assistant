@@ -3,27 +3,32 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>עוזר פניות תמיכה</title>
+  <meta name="theme-color" content="#0d5c75">
+  <title>ArteriQ Support</title>
   <link rel="stylesheet" href="style.css">
   <script src="config.js"></script>
 </head>
 <body>
-  <main>
-    <h1>עוזר פניות תמיכה</h1>
-    <p class="hint">הדביקו את טקסט הפנייה ולחצו על שליחה.</p>
-    <form id="ticket-form">
-      <textarea id="ticket-text" rows="7" dir="auto" required minlength="5" placeholder="לדוגמה: התמונות מהאנגיו לא מגיעות ל-ArteriQ מאז הבוקר"></textarea>
-      <button type="submit" id="send">שליחה</button>
-    </form>
-    <p id="status" role="status"></p>
-    <section id="result" hidden>
-      <div class="tags"><span id="category"></span><span id="urgency"></span></div>
-      <h2>טיוטת תשובה</h2>
-      <p id="answer" dir="auto"></p>
-      <h2>מקורות</h2>
-      <ul id="sources"></ul>
-    </section>
-  </main>
+  <div class="layout">
+    <aside class="sidebar">
+      <a class="brand" href="#/inbox">
+        <span class="brand-mark" aria-hidden="true">AQ</span>
+        <span class="brand-text"><strong>ArteriQ Support</strong><small>עוזר פניות תמיכה</small></span>
+      </a>
+      <nav class="nav" aria-label="ניווט ראשי">
+        <a href="#/inbox" data-nav="inbox"><span class="ico" aria-hidden="true">☰</span><span>תיבת פניות</span></a>
+        <a href="#/new" data-nav="new"><span class="ico" aria-hidden="true">＋</span><span>פנייה חדשה</span></a>
+        <a href="#/kb" data-nav="kb"><span class="ico" aria-hidden="true">⌕</span><span>מאגר ידע</span></a>
+      </nav>
+      <div class="sidebar-foot">
+        <span id="server-state" class="server-state">בודק חיבור…</span>
+        <small>תוכנה בדיונית, פרויקט גמר</small>
+      </div>
+    </aside>
+    <main id="view" tabindex="-1"></main>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toasts" aria-live="polite"></div>
   <script src="app.js"></script>
 </body>
 </html>
