@@ -1,0 +1,231 @@
+"""Team manager dashboard: shared ticket filters and the numbers behind the dashboard screen.
+
+See docs/DASHBOARD_SPEC.md. Every number except "open now" counts the tickets opened in the date range.
+Days follow Israel time. The SLA rules are in app/sla.py.
+"""
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+from typing import Iterable, Optional
+from zoneinfo import ZoneInfo
+
+from .sla import ticket_sla
+
+IL = ZoneInfo("Asia/Jerusalem")
+OPEN_STATUSES = ("new", "open", "pending", "escalated")
+ACTIVE_STATUSES = ("new", "open", "pending")
+URGENCIES = ("critical", "high", "medium", "low")
+GROUNDED = ("answered", "partial")
+
+
+@dataclass
+class Filters:
+    status: Optional[str] = None       # a status, or "active" (new + open + pending), or "open_now" (+ escalated)
+    urgency: Optional[str] = None
+    category: Optional[str] = None     # a category or "unclassified"
+    assigned_to: Optional[str] = None  # an agent id or "none"
+    opened_by: Optional[str] = None
+    site: Optional[str] = None
+    channel: Optional[str] = None
+    language: Optional[str] = None
+    answer_status: Optional[str] = None
+    escalated: Optional[bool] = None   # True: was handed to Tier 2
+    sla: Optional[str] = None          # "breached" or "met"
+    date_from: Optional[date] = None   # created on or after (Israel day)
+    date_to: Optional[date] = None     # created on or before (Israel day)
+    resolved_from: Optional[date] = None
+    resolved_to: Optional[date] = None
+    demo: bool = True                  # include the demo history
+    q: str = ""
+
+
+def il_day(dt: datetime) -> date:
+    return dt.astimezone(IL).date()
+
+
+def day_start(d: date) -> datetime:
+    return datetime.combine(d, time.min, tzinfo=IL)
+
+
+def sla_of(t, now: datetime) -> dict:
+    return ticket_sla(t.urgency, t.created_at, t.first_response_at, t.resolved_at, t.status_history, now)
+
+
+def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
+    """dates=False ignores the created-date range (used for "open now")."""
+    if not f.demo and t.demo:
+        return False
+    if f.status:
+        if f.status == "active":
+            if t.status not in ACTIVE_STATUSES:
+                return False
+        elif f.status == "open_now":
+            if t.status not in OPEN_STATUSES:
+                return False
+        elif t.status != f.status:
+            return False
+    if f.urgency and t.urgency != f.urgency:
+        return False
+    if f.category and (t.category or "unclassified") != f.category:
+        return False
+    if f.assigned_to and t.assigned_to != ("" if f.assigned_to == "none" else f.assigned_to):
+        return False
+    if f.opened_by and t.opened_by != f.opened_by:
+        return False
+    if f.site and t.requester_site != f.site:
+        return False
+    if f.channel and t.channel != f.channel:
+        return False
+    if f.language and t.language != f.language:
+        return False
+    if f.answer_status and t.answer_status != f.answer_status:
+        return False
+    if f.escalated is not None and (t.escalation is not None) != f.escalated:
+        return False
+    if dates:
+        d = il_day(t.created_at)
+        if (f.date_from and d < f.date_from) or (f.date_to and d > f.date_to):
+            return False
+    if f.resolved_from or f.resolved_to:
+        if not t.resolved_at:
+            return False
+        d = il_day(t.resolved_at)
+        if (f.resolved_from and d < f.resolved_from) or (f.resolved_to and d > f.resolved_to):
+            return False
+    if f.sla and sla_of(t, now)["overall"] != f.sla:
+        return False
+    if f.q and f.q.lower() not in " ".join((t.text, t.id, t.requester, t.requester_phone, t.requester_email,
+                                            t.requester_site)).lower():
+        return False
+    return True
+
+
+def _pct(part: int, whole: int) -> Optional[float]:
+    return round(100 * part / whole, 1) if whole else None
+
+
+def _avg(values: list[float]) -> Optional[float]:
+    return round(sum(values) / len(values), 1) if values else None
+
+
+def _count(items: Iterable[str]) -> dict:
+    out: dict[str, int] = {}
+    for k in items:
+        out[k] = out.get(k, 0) + 1
+    return out
+
+
+def _sla_summary(tickets, now) -> dict:
+    met = breached = 0
+    resp = []
+    for t in tickets:
+        s = sla_of(t, now)
+        met += s["overall"] == "met"
+        breached += s["overall"] == "breached"
+        if s["response_min"] is not None:
+            resp.append(s["response_min"])
+    return {"met": met, "breached": breached, "pct": _pct(met, met + breached), "avg_first_response_min": _avg(resp)}
+
+
+def series(all_tickets, f: Filters, start: date, end: date, now: datetime) -> dict:
+    """Opened (by created day) and resolved (by resolution day) per day, or per week past 31 days.
+    Weeks start on Sunday (Israel)."""
+    days = (end - start).days + 1
+    unit = "day" if days <= 31 else "week"
+    if unit == "week":
+        first = start - timedelta(days=(start.weekday() + 1) % 7)
+    else:
+        first = start
+    step = timedelta(days=1 if unit == "day" else 7)
+    buckets = []
+    b = first
+    while b <= end:
+        buckets.append({"start": b.isoformat(), "end": min(b + step - timedelta(days=1), end).isoformat(),
+                        "opened": 0, "resolved": 0})
+        b += step
+
+    def idx(d: date) -> Optional[int]:
+        if d < start or d > end:
+            return None
+        return (d - first).days // step.days
+
+    no_dates = Filters(**{**f.__dict__, "date_from": None, "date_to": None})
+    for t in all_tickets:
+        if not matches(t, no_dates, now, dates=False):
+            continue
+        i = idx(il_day(t.created_at))
+        if i is not None:
+            buckets[i]["opened"] += 1
+        if t.resolved_at:
+            i = idx(il_day(t.resolved_at))
+            if i is not None:
+                buckets[i]["resolved"] += 1
+    if buckets:
+        buckets[0]["start"] = max(date.fromisoformat(buckets[0]["start"]), start).isoformat()
+    return {"unit": unit, "points": buckets}
+
+
+def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> dict:
+    today = il_day(now)
+    start = f.date_from or today - timedelta(days=29)
+    end = f.date_to or today
+    f = Filters(**{**f.__dict__, "date_from": start, "date_to": end})
+    in_range = [t for t in all_tickets if matches(t, f, now)]
+    open_now = [t for t in all_tickets if t.status in OPEN_STATUSES and matches(t, f, now, dates=False)]
+    sla = _sla_summary(in_range, now)
+    escalated = sum(1 for t in in_range if t.escalation is not None)
+
+    by_urgency = _count(t.urgency or "unclassified" for t in in_range)
+    by_category = sorted(_count(t.category or "unclassified" for t in in_range).items(), key=lambda kv: -kv[1])
+    sites = sorted(_count(t.requester_site for t in in_range if t.requester_site).items(), key=lambda kv: -kv[1])
+
+    agent_rows = []
+    for a in agents:
+        mine = [t for t in in_range if t.assigned_to == a["id"]]
+        s = _sla_summary(mine, now)
+        agent_rows.append({"id": a["id"], "name": a["name"], "tier": a["tier"], "total": len(mine),
+                           "open_now": sum(1 for t in open_now if t.assigned_to == a["id"]),
+                           "resolved": sum(1 for t in mine if t.status == "resolved"),
+                           "sla_pct": s["pct"], "breached": s["breached"],
+                           "avg_first_response_min": s["avg_first_response_min"]})
+
+    analyzed = [t for t in in_range if t.answer_status]
+    coverage = _count(t.answer_status for t in analyzed)
+    rated = [t for t in in_range if t.feedback.helpful is not None]
+    closed = [t for t in analyzed if t.status == "resolved" or t.escalation is not None]
+    routed = {"suggested_and_escalated": 0, "suggested_not_escalated": 0, "escalated_not_suggested": 0,
+              "neither": 0}
+    for t in closed:
+        sug, esc = t.escalation_suggested is not None, t.escalation is not None
+        key = ("suggested_and_escalated" if esc else "suggested_not_escalated") if sug else \
+              ("escalated_not_suggested" if esc else "neither")
+        routed[key] += 1
+    agree = routed["suggested_and_escalated"] + routed["neither"]
+    nid = sorted(_count(t.category or "unclassified" for t in analyzed if t.answer_status == "not_in_docs").items(),
+                 key=lambda kv: -kv[1])
+
+    return {
+        "range": {"from": start.isoformat(), "to": end.isoformat()},
+        "total": len(in_range),
+        "kpis": {
+            "open_now": len(open_now),
+            "sla_pct": sla["pct"], "sla_met": sla["met"], "sla_breached": sla["breached"],
+            "avg_first_response_min": sla["avg_first_response_min"],
+            "escalation_pct": _pct(escalated, len(in_range)), "escalated": escalated,
+        },
+        "series": series(all_tickets, f, start, end, now),
+        "by_urgency": [{"key": k, "count": by_urgency.get(k, 0)} for k in (*URGENCIES, "unclassified")
+                       if by_urgency.get(k, 0) or k != "unclassified"],
+        "by_category": [{"key": k, "count": n} for k, n in by_category],
+        "top_sites": [{"key": k, "count": n} for k, n in sites[:8]],
+        "agents": agent_rows,
+        "ai": {
+            "analyzed": len(analyzed),
+            "coverage": coverage,
+            "grounded_pct": _pct(sum(coverage.get(k, 0) for k in GROUNDED), len(analyzed)),
+            "not_in_docs_pct": _pct(coverage.get("not_in_docs", 0), len(analyzed)),
+            "rated": len(rated),
+            "helpful_pct": _pct(sum(1 for t in rated if t.feedback.helpful), len(rated)),
+            "routing": {**routed, "closed": len(closed), "agreement_pct": _pct(agree, len(closed))},
+            "not_in_docs_by_category": [{"key": k, "count": n} for k, n in nid[:5]],
+        },
+    }

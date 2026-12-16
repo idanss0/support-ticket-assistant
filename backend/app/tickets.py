@@ -109,6 +109,12 @@ class Event(BaseModel):
     text: str
 
 
+class StatusChange(BaseModel):
+    """One step of the status history, used for the SLA clock (app/sla.py)."""
+    status: str
+    at: datetime
+
+
 class Ticket(BaseModel):
     id: str
     text: str
@@ -122,6 +128,7 @@ class Ticket(BaseModel):
     opened_by: str = ""          # agent id (AGENTS) who opened the ticket
     assigned_to: str = ""        # agent id who handles it, "" = not assigned
     sample: bool = False
+    demo: bool = False           # generated demo history (app/demo.py), never sent to the model
     status: Status = "new"
     # filled by the model once the RAG flow exists; None = not analyzed yet
     category: Optional[str] = None
@@ -142,6 +149,9 @@ class Ticket(BaseModel):
     feedback: Feedback = Feedback()
     escalation: Optional[Escalation] = None
     events: list[Event] = []
+    status_history: list[StatusChange] = []
+    first_response_at: Optional[datetime] = None  # first time the ticket left "new"
+    resolved_at: Optional[datetime] = None
     created_at: datetime
     updated_at: datetime
 
@@ -173,6 +183,8 @@ class TicketStore:
                         self._tickets[t.id] = t
                     self._next = self._max_number() + 1
                     log.info("loaded %d tickets from the database", len(rows))
+                    if migrated := self.backfill_status_history():
+                        log.info("built a status history for %d older tickets", migrated)
                     if n := self.backfill_samples(seed_path):
                         log.info("added requester and agent details to %d sample tickets", n)
                     return
@@ -212,6 +224,39 @@ class TicketStore:
             self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
         return len(changed)
 
+    def backfill_status_history(self) -> int:
+        """Tickets saved before the status history existed: "new" at creation and, if the status is now
+        something else, a move to it at the last update (also used as first response, and as the
+        resolution time if resolved). See docs/DASHBOARD_SPEC.md. Returns how many changed."""
+        changed = []
+        for t in self._tickets.values():
+            if t.status_history:
+                continue
+            t.status_history = [StatusChange(status="new", at=t.created_at)]
+            if t.status != "new":
+                t.status_history.append(StatusChange(status=t.status, at=t.updated_at))
+                t.first_response_at = t.updated_at
+                if t.status == "resolved":
+                    t.resolved_at = t.updated_at
+            changed.append(t)
+        if changed:
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+        return len(changed)
+
+    def add_demo(self, tickets: list[Ticket]) -> int:
+        """Add the generated demo history (app/demo.py) once: skipped if demo tickets already exist."""
+        with self._lock:
+            if any(t.demo for t in self._tickets.values()):
+                return 0
+            for t in tickets:
+                self._tickets[t.id] = t
+        self._write(lambda: self.db.insert_demo([self._row(t) for t in tickets],
+                                                [(t.id, t.feedback.helpful, t.resolved_at) for t in tickets
+                                                 if t.feedback.helpful is not None],
+                                                [(t.id, t.escalation.tier, t.escalation.reason, t.escalation.note,
+                                                  t.escalation.at) for t in tickets if t.escalation]))
+        return len(tickets)
+
     def _max_number(self) -> int:
         nums = [int(m.group(1)) for tid in self._tickets if (m := re.fullmatch(r"T(\d+)", tid))]
         return max(nums, default=0)
@@ -224,7 +269,8 @@ class TicketStore:
         t = Ticket(id=tid, text=text.strip(), subject=make_subject(text), language="he" if HEB.search(text) else "en",
                    channel=channel, created_at=created, updated_at=created, **people,
                    events=[Event(at=created, type="created",
-                                 text=f"הפנייה נפתחה על ידי {opener}" if opener else "הפנייה התקבלה")])
+                                 text=f"הפנייה נפתחה על ידי {opener}" if opener else "הפנייה התקבלה")],
+                   status_history=[StatusChange(status="new", at=created)])
         self._tickets[tid] = t
         return t
 
@@ -241,7 +287,7 @@ class TicketStore:
     def create(self, text: str, requester: str = "", channel: str = "portal", **people: str) -> Ticket:
         """people: requester_phone, requester_email, requester_site, opened_by, assigned_to (checked by TicketCreate)."""
         with self._lock:
-            if len(self._tickets) >= MAX_TICKETS:
+            if sum(1 for x in self._tickets.values() if not x.demo) >= MAX_TICKETS:
                 raise OverflowError("store full")
             t = self._new(text, channel, now(), requester=requester, **people)
         self.save(t)
@@ -253,6 +299,17 @@ class TicketStore:
         t.events.append(Event(at=t.updated_at, type=type_, text=text))
         self.save(t)
         return t
+
+    def set_status(self, t: Ticket, status: str, at: Optional[datetime] = None) -> None:
+        """Change the status and keep the SLA fields up to date (no save; the caller saves)."""
+        at = at or now()
+        if status == t.status:
+            return
+        t.status = status
+        t.status_history.append(StatusChange(status=status, at=at))
+        if t.first_response_at is None and status != "new":
+            t.first_response_at = at
+        t.resolved_at = at if status == "resolved" else None
 
     def save(self, t: Ticket) -> None:
         self._write(lambda: self.db.upsert_tickets([self._row(t)]))
@@ -266,7 +323,7 @@ class TicketStore:
 
     def add_escalation(self, t: Ticket, reason: str, note: str, event_text: str) -> Ticket:
         t.escalation = Escalation(reason=reason, note=note, at=now())
-        t.status = "escalated"
+        self.set_status(t, "escalated", t.escalation.at)
         t.updated_at = t.escalation.at
         t.events.append(Event(at=t.updated_at, type="escalated", text=event_text))
         self._write(lambda: self.db.add_escalation(self._row(t), t.escalation.tier, reason, note, t.escalation.at))

@@ -1,0 +1,256 @@
+"""Demo history for the team manager dashboard (docs/DASHBOARD_SPEC.md).
+
+About 400 fictional tickets spread over the last 6 months, with first responses, waits on the customer,
+Tier 2 escalations, resolutions and agent feedback. Everything is generated here with a fixed random seed:
+no call goes to the model, the answers are short canned texts marked as demo answers, and every ticket has
+demo=True and an id that starts with D. Sites, people, emails (.example) and phones (x-000-xxxx) are made up.
+"""
+import random
+from datetime import datetime, timedelta
+from typing import Optional
+
+from .sla import TARGETS
+from .tickets import (AGENT_NAMES, Escalation, Event, Feedback, StatusChange, Ticket, make_subject)
+
+COUNT = 400
+DAYS = 180
+SEED = 1717
+
+URGENCY_W = {"critical": 6, "high": 18, "medium": 46, "low": 30}
+CATEGORY_W = {"dicom_images": 18, "performance_crash": 18, "analysis_reports": 16, "installation_update": 14,
+              "access": 14, "licensing": 10, "other": 6, "clinical_question": 4}
+# share of answers the manuals do not cover, per category (the rest: answered / partial / needs more info)
+NOT_IN_DOCS = {"installation_update": .24, "performance_crash": .22, "dicom_images": .12, "access": .08,
+               "analysis_reports": .08, "licensing": .05, "other": .30}
+STATUS_HE = {"new": "חדשה", "open": "בטיפול", "pending": "ממתינה ללקוח", "escalated": "הועברה לדרג 2", "resolved": "נפתרה"}
+REASON_HE = {"not_in_docs": "אין תשובה במסמכים", "clinical": "שאלה קלינית", "needs_remote_access": "דרושה גישה מרחוק",
+             "bug_suspected": "חשד לבאג"}
+
+# fictional sites: (name, email domain, phone prefix, language, weight)
+SITES = [
+    ("מרכז רפואי הדרים", "hadarim-med", "03", "he", 14),
+    ("המרכז הרפואי שפלה", "shfela-mc", "08", "he", 11),
+    ("בית החולים נווה צפון", "neve-tzafon", "04", "he", 10),
+    ("מרכז הלב כרמל מערב", "carmel-west", "04", "he", 9),
+    ("מרכז רפואי גבעת אלון", "givat-alon", "02", "he", 8),
+    ("בית החולים עמק הירדן", "emek-hayarden", "04", "he", 6),
+    ("המרכז הרפואי חוף דרום", "hof-darom", "08", "he", 6),
+    ("בית החולים מעלה השחר", "maale-hashahar", "02", "he", 4),
+    ("מכון הלב ים התיכון", "yam-hatichon", "09", "he", 4),
+    ("Riverside Heart Institute", "riverside-heart", "555", "en", 8),
+    ("St. Aldric Medical Center", "st-aldric", "555", "en", 7),
+    ("Northgate Cardiac Center", "northgate-cardiac", "555", "en", 5),
+    ("Lakeview Regional Hospital", "lakeview-regional", "555", "en", 4),
+    ("Harbor Point Medical", "harbor-point", "555", "en", 3),
+]
+HE_FIRST = ["רונית", "אבי", "מיכל", "יואב", "שירה", "דוד", "נועה", "אלון", "טל", "הילה", "גיל", "ענבל", "עידו", "ליאת", "רועי"]
+HE_LAST = ["שגיא", "לוי", "ברק", "אורן", "גולן", "דהן", "שמיר", "קורן", "אלמוג", "רז", "נחום", "פרץ"]
+EN_FIRST = ["Laura", "Mark", "Priya", "James", "Elena", "Tom", "Grace", "Omar", "Nina", "Paul"]
+EN_LAST = ["Whitfield", "Okafor", "Brennan", "Castillo", "Lindqvist", "Moreau", "Hale", "Tanaka"]
+HE_ROLES = ["טכנאי/ת צנתורים", "אחראי/ת מערכות מידע", "אח/ות צנתורים", "פיזיקאי/ת רפואי/ת"]
+
+TEXTS = {
+    "dicom_images": {
+        "he": ["הסרטים מהצנתור האחרון לא מגיעים מה-PACS לתחנה, הסטטוס נשאר בהמתנה.",
+               "התמונות נפתחות מפוקסלות אחרי הייבוא מהאנגיוגרף.",
+               "חסרות סדרות בבדיקה שהתקבלה מה-PACS, רק חלק מהזוויות מופיעות.",
+               "שליחת סדרה חזרה ל-PACS נכשלת עם שגיאת חיבור.",
+               "שם המטופל לא מופיע בכותרת התמונה אחרי הייבוא."],
+        "en": ["Runs from today's case are not arriving from PACS, the study stays pending.",
+               "Imported cine loops look pixelated on the workstation.",
+               "Send to PACS fails with an association error.",
+               "Some series are missing after a query/retrieve from PACS."],
+    },
+    "performance_crash": {
+        "he": ["המערכת נורא איטית בפתיחת בדיקה, לוקח כמעט דקה.",
+               "התוכנה קופאת כשלוחצים על ייצוא.",
+               "מקבלים הודעה שאין מספיק זיכרון באמצע ניתוח.",
+               "התחנה נסגרת לבד אחרי עדכון הלילה.",
+               "גלילה בין פריימים נתקעת בסרטים ארוכים."],
+        "en": ["The workstation freezes when exporting a report.",
+               "Opening a study takes almost a minute since this morning.",
+               "Application closes unexpectedly during QCA analysis.",
+               "Out of memory warning when loading long runs."],
+    },
+    "analysis_reports": {
+        "he": ["הדוח לא נשמר אחרי שסוגרים את הבדיקה.",
+               "המדידות נראות שונות מהמדידות הידניות, איך מכיילים?",
+               "הלוגו של בית החולים לא מופיע בדוח המודפס.",
+               "פתיחת דוח לוקחת הרבה זמן להיטען.",
+               "איך מוסיפים שדה הערות לתבנית הדוח?"],
+        "en": ["Report template lost our custom fields after the update.",
+               "How do we recalibrate the catheter for QCA measurements?",
+               "Printed report is cut off on the right side.",
+               "Can we export the report as PDF to a network folder?"],
+    },
+    "installation_update": {
+        "he": ["העדכון לגרסה 4.2 נעצר באמצע עם שגיאה.",
+               "צריך להתקין את התוכנה על תחנה חדשה בחדר 3.",
+               "אחרי העדכון התוסף של הדוחות לא נטען.",
+               "השירות ברקע לא עולה אחרי הפעלה מחדש של השרת."],
+        "en": ["The 4.2 update stops halfway with an installer error.",
+               "We need to install the software on a new review station.",
+               "Background service does not start after a server reboot."],
+    },
+    "access": {
+        "he": ["למה אני עף מהמערכת כל הזמן בלי סיבה?",
+               "משתמש חדש לא מצליח להתחבר, כתוב שהסיסמה לא תקינה.",
+               "איך נותנים הרשאת עריכת דוחות לרופא מתמחה?",
+               "החשבון ננעל אחרי כמה ניסיונות התחברות."],
+        "en": ["Users get logged out every few minutes.",
+               "New fellow cannot sign in, password rejected.",
+               "How do I give report editing rights to a resident?"],
+    },
+    "licensing": {
+        "he": ["הודעה שהרישיון יפוג בעוד 7 ימים, איך מחדשים?",
+               "מודול ה-QCA מופיע כלא מורשה.",
+               "הוספנו תחנה ואין לה רישיון."],
+        "en": ["License expiry warning on two stations.",
+               "QCA module shows as unlicensed after the update.",
+               "How many concurrent users does our license allow?"],
+    },
+    "clinical_question": {
+        "he": ["האם לפי המדידה הזאת כדאי להכניס סטנט?",
+               "איזה ערך FFR נחשב משמעותי אצל מטופל כזה?"],
+        "en": ["Based on this stenosis value, should we stent?",
+               "What FFR cutoff should we use for this patient?"],
+    },
+    "other": {
+        "he": ["אפשר לקבל הדרכה לצוות החדש?",
+               "איפה מוצאים את מדריך המשתמש בעברית?",
+               "רוצים לשנות את שם התחנה במערכת."],
+        "en": ["Can we schedule a training session for new staff?",
+               "Where can I find the release notes for 4.2?",
+               "We want to rename a station in the system."],
+    },
+}
+
+ANSWER = {
+    "he": {"answered": "תשובת דמו: הצעדים לפתרון מופיעים במדריך, בפרק המתאים לנושא הפנייה.",
+           "partial": "תשובת דמו: המדריך מכסה חלק מהבעיה. מומלץ לבדוק גם את הגדרות התחנה.",
+           "not_in_docs": "תשובת דמו: אין תשובה במסמכים. מומלץ להעביר לדרג 2.",
+           "needs_more_info": "תשובת דמו: צריך פרטים נוספים מהלקוח (גרסה, הודעת שגיאה וצילום מסך).",
+           "clinical": "תשובת דמו: זו שאלה קלינית, והיא לא נענית בתמיכה. מעבירים לגורם הקליני."},
+    "en": {"answered": "Demo answer: the steps are in the manual section that covers this issue.",
+           "partial": "Demo answer: the manual covers part of this. Also check the station settings.",
+           "not_in_docs": "Demo answer: the manuals do not cover this. Suggest Tier 2.",
+           "needs_more_info": "Demo answer: we need more details (version, error message, screenshot).",
+           "clinical": "Demo answer: this is a clinical question and support does not answer it."},
+}
+
+
+def _pick(rng: random.Random, weights: dict):
+    return rng.choices(list(weights), weights=list(weights.values()))[0]
+
+
+def _answer_status(rng: random.Random, category: str) -> str:
+    if category == "clinical_question":
+        return "clinical"
+    nid = NOT_IN_DOCS[category]
+    return _pick(rng, {"not_in_docs": nid, "answered": (1 - nid) * .70, "partial": (1 - nid) * .23,
+                       "needs_more_info": (1 - nid) * .07})
+
+
+def _minutes(rng: random.Random, target: int, on_time: float) -> float:
+    """A duration that meets the target with probability on_time, otherwise overruns it."""
+    if rng.random() < on_time:
+        return target * rng.uniform(.04, .92)
+    return target * rng.uniform(1.08, 2.6)
+
+
+def generate(now: datetime, count: int = COUNT, seed: int = SEED) -> list[Ticket]:
+    rng = random.Random(seed)
+    tier1 = {"dana": 40, "yossi": 35, "maya": 25}
+    site_w = {s[0]: s[4] for s in SITES}
+    site_by = {s[0]: s for s in SITES}
+    out: list[Ticket] = []
+    for i in range(count):
+        # more tickets in recent months (growing install base), any hour, busier in the daytime
+        day = int(DAYS * (rng.random() ** 1.25))
+        hour = rng.choices(range(24), weights=[1, 1, 1, 1, 1, 2, 3, 6, 9, 10, 10, 9, 8, 9, 9, 8, 7, 5, 4, 3, 3, 2, 2, 1])[0]
+        created = (now - timedelta(days=day)).replace(hour=hour, minute=rng.randrange(60), second=rng.randrange(60),
+                                                      microsecond=0)
+        if created > now:
+            created -= timedelta(days=1)
+        site, domain, prefix, site_lang, _ = site_by[_pick(rng, site_w)]
+        lang = site_lang if rng.random() < .9 else ("en" if site_lang == "he" else "he")
+        category = _pick(rng, CATEGORY_W)
+        urgency = _pick(rng, URGENCY_W)
+        if category == "clinical_question" and urgency == "low":
+            urgency = "medium"
+        text = rng.choice(TEXTS[category][lang])
+        status_ans = _answer_status(rng, category)
+        suggested = status_ans if status_ans in ("not_in_docs", "clinical") else None
+        escalate = rng.random() < (.85 if suggested else .08)
+        reason = suggested or rng.choice(["needs_remote_access", "bug_suspected"])
+        opener = _pick(rng, tier1)
+        handler = rng.choice(["omer", "lior"]) if escalate else opener
+        if site_lang == "he":
+            name = f"{rng.choice(HE_FIRST)} {rng.choice(HE_LAST)}"
+            phone = f"{prefix}-000-{rng.randrange(1000, 9999)}"
+        else:
+            name = f"{rng.choice(EN_FIRST)} {rng.choice(EN_LAST)}"
+            phone = f"555-01{rng.randrange(10, 99)}"
+        email = f"user{rng.randrange(100, 999)}@{domain}.example"
+
+        # ---- timeline (minutes of active time; a wait on the customer pauses the clock) ----
+        resp_t, res_t = TARGETS[urgency]
+        first = _minutes(rng, resp_t, .86)
+        total = max(first + 5, _minutes(rng, res_t, .87))
+        steps: list[tuple[str, datetime]] = [("new", created), ("open", created + timedelta(minutes=first))]
+        stuck = day > 3 and rng.random() < .025  # a few old tickets stay open (the backlog)
+        if escalate:
+            at = created + timedelta(minutes=first + (total - first) * rng.uniform(.1, .4))
+            steps.append(("escalated", at))
+            steps.append(("resolved", created + timedelta(minutes=total)))
+        else:
+            if rng.random() < .3:
+                a1 = (total - first) * rng.uniform(.15, .6)
+                wait = rng.uniform(60, 48 * 60)
+                p = created + timedelta(minutes=first + a1)
+                steps.append(("pending", p))
+                steps.append(("open", p + timedelta(minutes=wait)))
+                end = created + timedelta(minutes=total + wait)
+            else:
+                end = created + timedelta(minutes=total)
+            steps.append(("resolved", end))
+        if stuck:
+            steps = steps[:-1]
+        steps = [(s, at) for s, at in steps if at <= now]
+
+        analyzed = created + timedelta(seconds=rng.randrange(20, 90))
+        events = [Event(at=created, type="created", text=f"הפנייה נפתחה על ידי {AGENT_NAMES[opener]}"),
+                  Event(at=analyzed, type="analyzed", text=f"סיווג דמו: {category}, {urgency}")]
+        escalation: Optional[Escalation] = None
+        for s, at in steps[1:]:
+            if s == "escalated":
+                escalation = Escalation(reason=reason, at=at, note="העברת דמו")
+                events.append(Event(at=at, type="escalated", text=f"הועברה לדרג 2: {REASON_HE[reason]}"))
+                events.append(Event(at=at, type="assigned", text=f"שויכה ל{AGENT_NAMES[handler]}"))
+            else:
+                events.append(Event(at=at, type="status", text=f"סטטוס: {STATUS_HE[s]}"))
+        status = steps[-1][0]
+        first_response_at = steps[1][1] if len(steps) > 1 else None
+        resolved_at = steps[-1][1] if status == "resolved" else None
+        feedback = Feedback()
+        if status == "resolved" and status_ans in ("answered", "partial") and rng.random() < .55:
+            feedback = Feedback(helpful=rng.random() < (.82 if status_ans == "answered" else .55))
+            events.append(Event(at=resolved_at, type="feedback",
+                                text="התשובה המוצעת סומנה: " + ("עזרה" if feedback.helpful else "לא עזרה")))
+        if escalation is None:
+            handler = opener  # the escalation did not happen yet (still before it in time)
+
+        out.append(Ticket(
+            id=f"D{i + 1:03d}", text=text, subject=make_subject(text), language=lang,
+            requester=name, requester_phone=phone, requester_email=email, requester_site=site,
+            channel=_pick(rng, {"phone": 35, "email": 30, "portal": 35}),
+            opened_by=opener, assigned_to=handler, demo=True, status=status, category=category, urgency=urgency,
+            answer=ANSWER[lang][status_ans], answer_by="model", answer_status=status_ans,
+            escalation_suggested=suggested, analyzed_at=analyzed, model="demo",
+            classification_reason="סיווג דמו, בלי מודל", feedback=feedback, escalation=escalation,
+            events=sorted(events, key=lambda e: e.at),
+            status_history=[StatusChange(status=s, at=at) for s, at in steps],
+            first_response_at=first_response_at, resolved_at=resolved_at,
+            created_at=created, updated_at=steps[-1][1],
+        ))
+    return out

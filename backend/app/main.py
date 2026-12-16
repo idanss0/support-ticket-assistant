@@ -10,12 +10,14 @@ from contextlib import asynccontextmanager
 import os
 import threading
 from pathlib import Path
+from datetime import date
 from typing import Optional
 
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from .dashboard import Filters, build as build_dashboard, matches
 from .db import open_database
 from .kb import get_kb, tokenize
 from .llm import ModelError, get_provider
@@ -35,6 +37,10 @@ _locks_guard = threading.Lock()
 
 store = TicketStore(open_database(os.getenv("DATABASE_URL", "").strip() or None))
 store.load(Path(__file__).parent / "kb" / "seed_tickets.json")
+if os.getenv("SEED_DEMO_TICKETS") == "1":  # dev only: the dashboard's demo history (app/demo.py, no model calls)
+    from .demo import generate as _demo_tickets
+    if _n := store.add_demo(_demo_tickets(now())):
+        log.info("added %d demo tickets", _n)
 
 STATUS_HE = {"new": "חדשה", "open": "בטיפול", "pending": "ממתינה ללקוח", "escalated": "הועברה לדרג 2", "resolved": "נפתרה"}
 REASON_HE = {"not_in_docs": "אין תשובה במסמכים", "clinical": "שאלה קלינית", "needs_remote_access": "דרושה גישה מרחוק",
@@ -64,6 +70,8 @@ def _analyze_seeds(force: bool = False) -> None:
     import time
     gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
     for t in sorted(store.list(), key=lambda x: x.id):
+        if t.demo:
+            continue  # demo history is never sent to the model
         if not t.analyzed_at or (force and t.sample):
             analyze_ticket(t, force=force and t.sample)
             time.sleep(gap)
@@ -154,7 +162,7 @@ def _log_analysis(t: Ticket, triage: Optional[dict] = None) -> None:
 
 def analyze_ticket(t: Ticket, force: bool = False) -> Ticket:
     """Run the RAG flow on a ticket. A model error is stored on the ticket, the request does not fail."""
-    if pipeline is None:
+    if pipeline is None or t.demo:
         return t
     with _locks_guard:
         lock = _analysis_locks.setdefault(t.id, threading.Lock())
@@ -207,41 +215,62 @@ def health() -> dict:
 @app.get("/meta")
 def meta() -> dict:
     return {"categories": CATEGORIES, "statuses": list(STATUS_HE), "model_connected": _model_connected(),
-            "answer_statuses": ANSWER_STATUS_HE, "agents": AGENTS}
+            "answer_statuses": ANSWER_STATUS_HE, "agents": AGENTS,
+            "sites": sorted({t.requester_site for t in store.list() if t.requester_site})}
 
 
 # ---------- tickets ----------
 
-ACTIVE_STATUSES = ("new", "open", "pending")
+def _filters(status, urgency, category, q, assigned_to, opened_by, site, channel, language, answer_status,
+             escalated, sla, date_from, date_to, resolved_from, resolved_to, demo) -> Filters:
+    return Filters(status=status or None, urgency=urgency or None, category=category or None, q=q,
+                   assigned_to=assigned_to or None, opened_by=opened_by or None, site=site or None,
+                   channel=channel or None, language=language or None, answer_status=answer_status or None,
+                   escalated={"1": True, "0": False}.get(escalated or ""), sla=sla or None,
+                   date_from=date_from, date_to=date_to, resolved_from=resolved_from, resolved_to=resolved_to,
+                   demo=demo != "0")
+
+
+class _FilterParams:
+    """The filters the inbox and the dashboard share (app/dashboard.py Filters)."""
+
+    def __init__(self, status: Optional[str] = Query(default=None, max_length=20),
+                 urgency: Optional[str] = Query(default=None, max_length=20),
+                 category: Optional[str] = Query(default=None, max_length=40),
+                 q: str = Query(default="", max_length=200),
+                 assigned_to: Optional[str] = Query(default=None, max_length=40),
+                 opened_by: Optional[str] = Query(default=None, max_length=40),
+                 site: Optional[str] = Query(default=None, max_length=120),
+                 channel: Optional[str] = Query(default=None, max_length=20),
+                 language: Optional[str] = Query(default=None, max_length=5),
+                 answer_status: Optional[str] = Query(default=None, max_length=30),
+                 escalated: Optional[str] = Query(default=None, pattern="^[01]?$"),
+                 sla: Optional[str] = Query(default=None, pattern="^(met|breached)?$"),
+                 date_from: Optional[date] = Query(default=None, alias="from"),
+                 date_to: Optional[date] = Query(default=None, alias="to"),
+                 resolved_from: Optional[date] = None, resolved_to: Optional[date] = None,
+                 demo: Optional[str] = Query(default="1", pattern="^[01]?$")) -> None:
+        self.filters = _filters(status, urgency, category, q, assigned_to, opened_by, site, channel, language,
+                                answer_status, escalated, sla, date_from, date_to, resolved_from, resolved_to, demo)
+
+
+LIST_FIELDS = {"id", "subject", "language", "requester", "requester_site", "channel", "opened_by", "assigned_to",
+               "sample", "demo", "status", "category", "urgency", "created_at", "updated_at", "answer_by"}
 
 
 @app.get("/tickets")
-def list_tickets(status: Optional[str] = None, urgency: Optional[str] = None,
-                 category: Optional[str] = None, q: str = Query(default="", max_length=200),
-                 assigned_to: Optional[str] = Query(default=None, max_length=40),
-                 opened_by: Optional[str] = Query(default=None, max_length=40)) -> list[dict]:
-    """status: one status, or "active" for new + open + pending (the inbox's "open" card).
-    category: one category, or "unclassified" for tickets not classified yet.
-    assigned_to: an agent id, or "none" for tickets nobody handles yet. opened_by: an agent id."""
-    out = []
-    for t in store.list():
-        if status and (t.status not in ACTIVE_STATUSES if status == "active" else t.status != status):
-            continue
-        if urgency and t.urgency != urgency:
-            continue
-        if category and (t.category or "unclassified") != category:
-            continue
-        if assigned_to and t.assigned_to != ("" if assigned_to == "none" else assigned_to):
-            continue
-        if opened_by and t.opened_by != opened_by:
-            continue
-        if q and q.lower() not in " ".join((t.text, t.id, t.requester, t.requester_phone, t.requester_email,
-                                            t.requester_site)).lower():
-            continue
-        out.append(t.model_dump(include={"id", "subject", "language", "requester", "requester_site", "channel",
-                                         "opened_by", "assigned_to", "sample", "status", "category", "urgency",
-                                         "created_at", "updated_at", "answer_by"}))
-    return out
+def list_tickets(p: _FilterParams = Depends()) -> list[dict]:
+    """status: one status, "active" for new + open + pending (the inbox's "open" card) or "open_now" (also
+    escalated). category: one category, or "unclassified". assigned_to: an agent id, or "none".
+    from / to: created between these days (Israel time). demo=0 leaves the demo history out."""
+    t_now = now()
+    return [t.model_dump(include=LIST_FIELDS) for t in store.list() if matches(t, p.filters, t_now)]
+
+
+@app.get("/dashboard")
+def dashboard(p: _FilterParams = Depends()) -> dict:
+    """All the numbers of the team manager dashboard (docs/DASHBOARD_SPEC.md). Without from / to: last 30 days."""
+    return build_dashboard(store.list(), p.filters, now(), AGENTS)
 
 
 @app.post("/tickets", response_model=Ticket)
@@ -268,7 +297,10 @@ def get_ticket(tid: str) -> dict:
 def reanalyze(tid: str) -> Ticket:
     if pipeline is None:
         raise HTTPException(503, "model not connected: GEMINI_API_KEY is not set on the server")
-    return analyze_ticket(_get(tid), force=True)
+    t = _get(tid)
+    if t.demo:
+        raise HTTPException(400, "demo ticket: not sent to the model")
+    return analyze_ticket(t, force=True)
 
 
 @app.patch("/tickets/{tid}", response_model=Ticket)
@@ -285,7 +317,7 @@ def update_ticket(tid: str, body: TicketUpdate) -> Ticket:
         t.urgency = body.urgency
         store.touch(t, "urgency", f"דחיפות עודכנה ידנית: {body.urgency}")
     if body.status is not None and body.status != t.status:
-        t.status = body.status
+        store.set_status(t, body.status)
         store.touch(t, "status", f"סטטוס: {STATUS_HE[body.status]}")
     if body.assigned_to is not None and body.assigned_to != t.assigned_to:
         t.assigned_to = body.assigned_to
@@ -313,8 +345,8 @@ def escalate(tid: str, body: EscalateIn) -> Ticket:
 
 
 @app.get("/stats")
-def stats() -> dict:
-    ts = store.list()
+def stats(demo: str = Query(default="1", pattern="^[01]$")) -> dict:
+    ts = [t for t in store.list() if demo == "1" or not t.demo]
     def count(attr: str) -> dict:
         out: dict[str, int] = {}
         for t in ts:

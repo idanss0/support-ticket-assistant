@@ -16,8 +16,9 @@ TICKET_COLUMNS = ["id", "subject", "text", "language", "requester", "requester_p
                   "requester_site", "channel", "opened_by", "assigned_to", "sample", "status", "category",
                   "urgency", "answer", "answer_by", "answer_status", "search_query", "classification_reason",
                   "escalation_suggested", "model", "model_connected", "analysis_error", "analyzed_at",
-                  "sources", "retrieved", "events", "created_at", "updated_at"]
-JSON_COLUMNS = {"sources", "retrieved", "events"}
+                  "sources", "retrieved", "events", "demo", "status_history", "first_response_at",
+                  "resolved_at", "created_at", "updated_at"]
+JSON_COLUMNS = {"sources", "retrieved", "events", "status_history"}
 
 _UPSERT = (
     f"insert into tickets ({', '.join(TICKET_COLUMNS)}) values ({', '.join(['%s'] * len(TICKET_COLUMNS))}) "
@@ -92,6 +93,23 @@ class Database:
             with conn.transaction():
                 with conn.cursor() as cur:
                     cur.executemany(_UPSERT, params)
+
+        self.run(q)
+
+    def insert_demo(self, rows: list[dict], feedback: list[tuple], escalations: list[tuple]) -> None:
+        """The demo history in one transaction: tickets, then their feedback (ticket_id, helpful, at) and
+        escalations (ticket_id, tier, reason, note, at)."""
+        params = [[json.dumps(r[c], ensure_ascii=False, default=_json_default) if c in JSON_COLUMNS else r[c]
+                   for c in TICKET_COLUMNS] for r in rows]
+
+        def q(conn):
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.executemany(_UPSERT, params)
+                    cur.executemany("insert into feedback (ticket_id, helpful, comment, created_at) "
+                                    "values (%s, %s, '', %s)", feedback)
+                    cur.executemany("insert into escalations (ticket_id, tier, reason, note, created_at) "
+                                    "values (%s, %s, %s, %s, %s)", escalations)
 
         self.run(q)
 

@@ -64,6 +64,12 @@ alter table tickets add column if not exists requester_site  text not null defau
 alter table tickets add column if not exists opened_by       text not null default '';
 alter table tickets add column if not exists assigned_to     text not null default '';
 
+-- Added Dec 17 (dashboard, docs/DASHBOARD_SPEC.md): demo history flag, status history and SLA times.
+alter table tickets add column if not exists demo              boolean not null default false;
+alter table tickets add column if not exists status_history    jsonb not null default '[]'::jsonb;
+alter table tickets add column if not exists first_response_at timestamptz;
+alter table tickets add column if not exists resolved_at       timestamptz;
+
 create index if not exists feedback_ticket_idx on feedback (ticket_id, created_at desc);
 create index if not exists escalations_ticket_idx on escalations (ticket_id, created_at desc);
 
