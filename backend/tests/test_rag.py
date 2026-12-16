@@ -80,3 +80,12 @@ def test_marker_replacement():
     refs = {"c1": {"doc_id": "guide", "doc": "G", "page": 12}, "c2": {"doc_id": "release_notes", "doc": "R", "page": 4}}
     out = Pipeline._replace_markers("Do X [c1]. Then Y [c1, c2].\nZ [c9]", refs)
     assert out == "Do X (User and Service Guide, p. 12). Then Y (User and Service Guide, p. 12; Release Notes 4.2, p. 4).\nZ"
+
+
+def test_daily_cap(monkeypatch):
+    from app.llm import GeminiProvider
+    monkeypatch.setenv("MAX_MODEL_CALLS_PER_DAY", "1")
+    g = GeminiProvider("test-key")
+    g._count_call()
+    with pytest.raises(ModelError):
+        g._count_call()

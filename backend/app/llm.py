@@ -7,6 +7,8 @@ Env vars:
   GEMINI_API_KEY         required for the real model. Never in code or commits.
   GEMINI_MODEL           generation model, default gemini-3.5-flash-lite
   GEMINI_EMBED_MODEL     embedding model, default gemini-embedding-001
+  MAX_MODEL_CALLS_PER_DAY  safety cap on API calls per server per UTC day, default 400. The demo has no
+                           sign-in, so without a cap anyone with the link could use up the key's quota.
 """
 from __future__ import annotations
 
@@ -54,11 +56,22 @@ class GeminiProvider:
         self._lock = threading.Lock()
         self._last = 0.0
         self.min_gap = float(os.getenv("GEMINI_MIN_GAP_SECONDS", "0.5"))
+        self.max_per_day = int(os.getenv("MAX_MODEL_CALLS_PER_DAY", "400"))
+        self._day, self._calls = "", 0
+
+    def _count_call(self) -> None:
+        day = time.strftime("%Y-%m-%d", time.gmtime())
+        if day != self._day:
+            self._day, self._calls = day, 0
+        if self._calls >= self.max_per_day:
+            raise ModelError("daily model call cap reached (MAX_MODEL_CALLS_PER_DAY)")
+        self._calls += 1
 
     def _post(self, path: str, body: dict) -> dict:
         delays = [2, 5, 12, 25]
         for attempt in range(len(delays) + 1):
             with self._lock:
+                self._count_call()
                 wait = self.min_gap - (time.monotonic() - self._last)
                 if wait > 0:
                     time.sleep(wait)
