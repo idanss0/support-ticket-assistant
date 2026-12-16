@@ -343,8 +343,10 @@ async function viewInbox(root) {
       listEl.replaceChildren(
         h("p", { class: "muted small list-count" }, `${items.length} פניות`),
         ...shown.map(ticketRow),
-        items.length > shown.length && h("button", { class: "btn more", onclick: () => { state.inboxLimit += 100; load(); } },
-          `להציג עוד (${items.length - shown.length} נוספות)`));
+        ...(items.length > shown.length
+          ? [h("button", { class: "btn more", onclick: () => { state.inboxLimit += 100; load(); } },
+              `להציג עוד (${items.length - shown.length} נוספות)`)]
+          : []));
     } catch (e) {
       listEl.replaceChildren(errorBox(e, load));
     }
@@ -444,8 +446,8 @@ function lineChart(series) {
   const xt = pts.map((p, i) => (i % every === 0 || i === pts.length - 1) &&
     s("text", { x: x(i), y: H - 8, class: "tick", "text-anchor": "middle" }, fmtDay(p.start)));
   const path = (key) => pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
-  const cross = s("line", { class: "cross", y1: T, y2: H - B, x1: -10, x2: -10 });
-  const dots = ["opened", "resolved"].map((k) => s("circle", { r: 4.5, class: `dot ${k}`, cx: -10, cy: -10 }));
+  const cross = s("line", { class: "cross off", y1: T, y2: H - B, x1: L, x2: L });
+  const dots = ["opened", "resolved"].map((k) => s("circle", { r: 4.5, class: `dot ${k} off`, cx: L, cy: T }));
   const tip = h("div", { class: "chart-tip", hidden: true });
   const slot = (W - L - R) / Math.max(pts.length - 1, 1);
   const hits = pts.map((p, i) => s("rect", {
@@ -460,6 +462,7 @@ function lineChart(series) {
   const show = (i) => {
     const p = pts[i];
     cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i));
+    [cross, ...dots].forEach((el) => el.classList.remove("off"));
     dots[0].setAttribute("cx", x(i)); dots[0].setAttribute("cy", y(p.opened));
     dots[1].setAttribute("cx", x(i)); dots[1].setAttribute("cy", y(p.resolved));
     tip.replaceChildren(h("strong", {}, label(p)), h("span", { class: "k opened" }, `נפתחו ${p.opened}`),
@@ -468,8 +471,7 @@ function lineChart(series) {
     const left = (x(i) / W) * 100;
     tip.style.left = `${Math.min(Math.max(left, 14), 86)}%`;
   };
-  const hide = () => { tip.hidden = true; cross.setAttribute("x1", -10); cross.setAttribute("x2", -10);
-    dots.forEach((d) => d.setAttribute("cx", -10)); };
+  const hide = () => { tip.hidden = true; [cross, ...dots].forEach((el) => el.classList.add("off")); };
   hits.forEach((r, i) => {
     r.addEventListener("pointerenter", () => show(i));
     r.addEventListener("focus", () => show(i));
