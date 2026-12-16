@@ -318,6 +318,39 @@ No regressions. Urgency is now 100% (T20 was the one miss in run 4). T16 is stil
 | T19 | performance_crash (performance_crash) | medium (medium) | answered | [14] | [4, 7, 9, 11, 14] | [14] |
 | T20 | other (other) | low (low) | needs_more_info | [] | [2, 12, 13, 16] | [] |
 
+### Held-out set 2 (commit 14f0f1f): 5 tickets from a blind writer
+
+Idan ran out of ticket ideas and asked Claude for 5. A separate Claude writer wrote them (T31-T35) from the product description and the manual's topic list only, without seeing the prompt, the fixes or the failing tickets. Expectations were drafted from the manual and committed (9e643c5) before the run. This is a cleaner test than held-out run 2, but weaker than tickets written by a person, because the writer is also a Claude model.
+
+Read by hand:
+- Good: T31 (automatic sign-out: 20 minutes, draft saved, Settings > Security 5 to 120), T33 (Hebrew menus: correctly says the manual doesn't cover it).
+- Useful but partial: T32 (yellow "service" warning: restart the Node service, asks for the exact message; does not say whether it is safe to keep working with procedures today), T34 (catheter calibration: steps and AQ-401, asks for the message; does not mention the 4.2.1 calibration change although that passage was retrieved).
+- Wrong: T35 (database backup failed). Section 9.4 was the first passage, and the answer still says "not in docs". This is the same failure as T30 in held-out run 1, so the answer-step fix in 14f0f1f does not hold every time.
+- Urgency: T31 medium (expected low), T34 medium (expected high), both one level off.
+
+| Metric | Result |
+|---|---|
+| Category exact | 80% (n=5) |
+| Category acceptable | 100% (n=5) |
+| Urgency exact | 60% (n=5) |
+| Urgency within one level | 100% (n=5) |
+| Retrieval hit@6 | 100% (n=4) |
+| Top chunk is on an expected page | 100% (n=4) |
+| MRR (first expected page) | 100% (n=4) |
+| Expected page recall@6 | 100% (n=4) |
+| Answer vs escalate correct | 80% (n=5) |
+| Cites an expected page | 67% (n=3) |
+| Cited pages that were expected | 67% (n=3) |
+| Model errors | 0 |
+
+| Ticket | Category (exp) | Urgency (exp) | Status | Expected pages | Retrieved pages | Cited |
+|---|---|---|---|---|---|---|
+| T31 | access (access) | medium (low) ✗ | answered | [2, 7] | [2, 3, 7, 15] | [7] |
+| T32 | performance_crash (performance_crash) | medium (medium) | partial | [11, 13] | [4, 5, 7, 11, 12, 13] | [4, 11, 13, 16] |
+| T33 | other (other) | low (low) | not_in_docs | [] | [3, 7, 9, 13, 16] | [] |
+| T34 | analysis_reports (analysis_reports) | medium (high) ✗ | partial | [3, 9, 13] | [3, 9, 13, 15] | [9, 13] |
+| T35 | performance_crash (other) | medium (medium) | not_in_docs ✗ | [11] | [5, 11, 12, 13] | [16] |
+
 ### How much to trust this
 
 The 20 tickets were written together with the manual, so their wording is close to the manual's. The keyword baseline alone gets hit@6 on 18/18. Retrieval at 100% here says nothing about real tickets with other wording. The category and routing numbers are more meaningful but n=20, so one ticket is 5 points. A held-out set written without looking at the manual is the next honest test.
