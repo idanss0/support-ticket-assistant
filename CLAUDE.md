@@ -7,7 +7,7 @@ Spec: docs/PRD.md. Decisions log: docs/wiki/decisions.md.
 1. Plan before you change code. Show the plan, then execute.
 2. After each change: run `pytest` in backend/, then an end-to-end check (frontend -> /tickets), plus edge cases (empty text, very long text, Hebrew, English, a question the manuals don't cover).
 3. Run the /security-review skill at the end of each stage. API keys only in env vars, never in code or commits.
-4. Small commits after each finished piece of code. Work on `dev`, merge to `main` only when dev works in the cloud.
+4. Small commits after each finished piece of code. All work goes to `dev`. Merge to `main` only after Idan approves.
 5. Project memory lives in docs/wiki/ (LLM-wiki style): update docs/wiki/log.md after every task, and the relevant page (architecture, decisions, evaluation).
 6. For a separate kind of work (UI, infrastructure, evaluation) use a sub-agent.
 
