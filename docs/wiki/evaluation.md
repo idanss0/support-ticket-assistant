@@ -182,6 +182,52 @@ Still open:
 
 Caution: runs 3 and 4 were tuned on these same 20 tickets, so the jump from 80% to 95% urgency is partly fitting to this set. The held-out tickets Idan writes are the real check.
 
+### Held-out run 1 (commit 34913e9): Idan's 10 realistic tickets
+
+T21 was opened by Idan in the dev app, T22-T30 were added from his list (short, no error codes, the way users write). Expected labels in data/tickets/holdout_tickets.json were written from the manual before the run; Idan approved the urgency levels. Scored from the dev database (data/eval/holdout1_gemini_2026-12-16.log).
+
+| Metric | Result |
+|---|---|
+| Category exact | 80% (n=10) |
+| Category acceptable | 90% (n=10) |
+| Urgency exact | 70% (n=10) |
+| Urgency within one level | 90% (n=10) |
+| Critical tickets marked critical | 100% (n=1) |
+| Retrieval hit@6 | 90% (n=10) |
+| Top chunk is on an expected page | 60% (n=10) |
+| MRR (first expected page) | 67% (n=10) |
+| Expected page recall@6 | 60% (n=10) |
+| Answer vs escalate correct | 70% (n=10) |
+| Cites an expected page | 50% (n=8) |
+| Cited pages that were expected | 50% (n=8) |
+| Model errors | 0 |
+
+| Ticket | Category (exp) | Urgency (exp) | Status | Expected pages | Retrieved pages | Cited |
+|---|---|---|---|---|---|---|
+| T21 | access (access) | medium (medium) | answered | [7, 13] | [7, 13, 15] | [7, 13] |
+| T22 | performance_crash (performance_crash) | medium (medium) | answered | [4, 4, 14] | [4, 13, 14, 16] | [4, 14] |
+| T23 | performance_crash (performance_crash) | medium (medium) | answered | [4, 11, 13, 14] | [3, 4, 12, 14, 15] | [4, 14] |
+| T24 | performance_crash (performance_crash) | medium (medium) | not_in_docs | [11, 14] | [2, 13, 14] | [] |
+| T25 | performance_crash (performance_crash) | medium (medium) | not_in_docs ✗ | [14] | [3, 4, 9, 13] | [] |
+| T26 | analysis_reports (dicom_images) ✗ | critical (medium) ✗ | not_in_docs | [4, 4, 13] | [2, 4, 11, 12, 17] | [] |
+| T27 | performance_crash (access) | medium (low) ✗ | answered | [2, 7] | [3, 7, 13, 14, 15] | [14] |
+| T28 | analysis_reports (analysis_reports) | critical (critical) | answered | [9, 15] | [2, 3, 9, 15] | [9, 15] |
+| T29 | analysis_reports (analysis_reports) | medium (medium) | not_in_docs ✗ | [2, 13] | [12, 13] | [] |
+| T30 | dicom_images (dicom_images) | high (medium) ✗ | not_in_docs ✗ | [8, 12, 14] | [4, 8, 12, 13, 14] | [] |
+
+Against run 4 on the original 20: category 100% -> 80%, urgency 95% -> 70%, top chunk on an expected page 94% -> 60%, answer vs escalate 95% -> 70%, cites an expected page 100% -> 50%. The original set was too easy.
+
+Reading the answers (the metrics hide some of this):
+- Good: T21 (locked user), T22 (slow), T28 (measurements vs manual, critical, steps from 11.8, not routed as clinical).
+- T30 "no communication with PACS": retrieval put 11.2 first, the answer step still said "not in the documentation". Worst miss.
+- T27 "why do I keep getting kicked out": answered with crash recovery (11.4). The likely cause, automatic sign-out after 20 minutes (6.5), was retrieved last and ignored. Confident and wrong.
+- T25 "report takes long to open": retrieval went to report chunks and missed 11.3 (slowness), so "not in docs".
+- T23 "not enough memory": answered with the slowness list; no mention of the cache disk (AQ-901), no request for the error text.
+- T29 "error on every image export": "not in docs" without asking for the error code, though the AQ-5xx table is there.
+- T24, T26: "not in docs" is right, but the reply is one line and asks for nothing.
+- T26 "pixelated images" rated critical. Arguable: the model may read it as "measurements may be wrong".
+Common pattern: on a vague ticket the flow either answers a neighbouring question or says "not in docs" with nothing else. It never asks for what section 12.1 says support needs (error code, version, what they were doing, diagnostics).
+
 ### How much to trust this
 
 The 20 tickets were written together with the manual, so their wording is close to the manual's. The keyword baseline alone gets hit@6 on 18/18. Retrieval at 100% here says nothing about real tickets with other wording. The category and routing numbers are more meaningful but n=20, so one ticket is 5 points. A held-out set written without looking at the manual is the next honest test.
