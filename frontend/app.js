@@ -230,9 +230,9 @@ async function viewInbox(root) {
     h("div", { class: "filters" },
       h("input", { type: "search", placeholder: "חיפוש בפניות (טקסט, מספר פנייה, פונה, טלפון או מייל)", value: f.q,
         oninput: debounce((e) => { f.q = e.target.value.trim(); load(); }) }),
-      select("status", L.status, "כל הסטטוסים"),
+      select("status", { active: "פתוחות (חדשה, בטיפול, ממתינה)", ...L.status }, "כל הסטטוסים"),
       select("urgency", L.urgency, "כל רמות הדחיפות"),
-      select("category", L.category, "כל הקטגוריות"),
+      select("category", { ...L.category, unclassified: "ממתינות לסיווג" }, "כל הקטגוריות"),
       select("assigned_to", { none: "לא משויכות", ...agentOptions() }, "כל המטפלים"),
       select("opened_by", agentOptions(), "נפתחה על ידי: כולם"),
       h("select", { "aria-label": "מיון", onchange: (e) => { f.sort = e.target.value; load(); } },
@@ -244,14 +244,20 @@ async function viewInbox(root) {
     const by = s.by_status;
     const open = (by.new || 0) + (by.open || 0) + (by.pending || 0);
     const unclassified = s.by_category.unclassified || 0;
-    const card = (n, label, cls, filter) => h("button", { class: `stat ${cls}`, onclick: () => { Object.assign(f, filter); viewInbox(root); } },
-      h("strong", {}, n), h("span", {}, label));
+    // Each card sets both status and category, so a card never keeps a filter left over from another card.
+    // Pressing the card that is already on clears it and shows every ticket again.
+    const card = (n, label, cls, filter) => {
+      const on = f.status === filter.status && f.category === filter.category;
+      return h("button", { class: `stat ${cls}${on ? " on" : ""}`, "aria-pressed": on ? "true" : "false",
+        onclick: () => { Object.assign(f, on ? { status: "", category: "" } : filter); viewInbox(root); } },
+        h("strong", {}, n), h("span", {}, label));
+    };
     mount(statsEl,
-      card(open, "פתוחות", "", { status: "" }),
-      card(by.new || 0, "חדשות", "accent", { status: "new" }),
-      card(by.escalated || 0, "הועברו לדרג 2", "warn", { status: "escalated" }),
-      card(by.resolved || 0, "נפתרו", "good", { status: "resolved" }),
-      card(unclassified, "ממתינות לסיווג", "muted", { status: "" }));
+      card(open, "פתוחות", "", { status: "active", category: "" }),
+      card(by.new || 0, "חדשות", "accent", { status: "new", category: "" }),
+      card(by.escalated || 0, "הועברו לדרג 2", "warn", { status: "escalated", category: "" }),
+      card(by.resolved || 0, "נפתרו", "good", { status: "resolved", category: "" }),
+      card(unclassified, "ממתינות לסיווג", "muted", { status: "", category: "unclassified" }));
   }).catch(() => statsEl.replaceChildren());
 
   async function load() {

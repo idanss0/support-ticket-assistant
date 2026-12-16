@@ -212,19 +212,24 @@ def meta() -> dict:
 
 # ---------- tickets ----------
 
+ACTIVE_STATUSES = ("new", "open", "pending")
+
+
 @app.get("/tickets")
 def list_tickets(status: Optional[str] = None, urgency: Optional[str] = None,
                  category: Optional[str] = None, q: str = Query(default="", max_length=200),
                  assigned_to: Optional[str] = Query(default=None, max_length=40),
                  opened_by: Optional[str] = Query(default=None, max_length=40)) -> list[dict]:
-    """assigned_to: an agent id, or "none" for tickets nobody handles yet. opened_by: an agent id."""
+    """status: one status, or "active" for new + open + pending (the inbox's "open" card).
+    category: one category, or "unclassified" for tickets not classified yet.
+    assigned_to: an agent id, or "none" for tickets nobody handles yet. opened_by: an agent id."""
     out = []
     for t in store.list():
-        if status and t.status != status:
+        if status and (t.status not in ACTIVE_STATUSES if status == "active" else t.status != status):
             continue
         if urgency and t.urgency != urgency:
             continue
-        if category and t.category != category:
+        if category and (t.category or "unclassified") != category:
             continue
         if assigned_to and t.assigned_to != ("" if assigned_to == "none" else assigned_to):
             continue

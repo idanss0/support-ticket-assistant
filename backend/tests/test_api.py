@@ -147,3 +147,15 @@ def test_sample_tickets_have_people():
     assert any(r["assigned_to"] == "" for r in samples)  # some are still waiting for an agent
     t01 = client.get("/tickets/T01").json()
     assert t01["requester_phone"] and t01["requester_email"].endswith(".example")
+
+
+def test_inbox_open_group_and_unclassified():
+    """The "open" card counts new + open + pending, so status=active must return exactly those."""
+    rows = client.get("/tickets").json()
+    active = client.get("/tickets", params={"status": "active"}).json()
+    assert {r["id"] for r in active} == {r["id"] for r in rows if r["status"] in ("new", "open", "pending")}
+    s = client.get("/stats").json()["by_status"]
+    assert len(active) == s.get("new", 0) + s.get("open", 0) + s.get("pending", 0)
+    unclassified = client.get("/tickets", params={"category": "unclassified"}).json()
+    assert unclassified and all(not r["category"] for r in unclassified)
+    assert len(unclassified) == client.get("/stats").json()["by_category"]["unclassified"]
