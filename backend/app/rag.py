@@ -238,7 +238,8 @@ CHECK_SYSTEM = """A support agent must decide whether the product manual helps w
 For each numbered passage, decide whether it helps answer at least one part of the ticket: it describes
 the feature, task or setting the ticket asks about, a likely cause of the symptom, or a check the
 customer can do. A passage helps even when it does not answer everything. A passage does not help when it
-only shares a word with the ticket but is about another feature or another problem.
+only shares a word with the ticket but is about another feature, another problem or another situation (for
+example steps for a running procedure when the ticket does not describe one).
 Return one item per passage: id, helps (true or false) and part (a few words on which part of the ticket
 it helps with; empty when it does not help).
 
@@ -451,18 +452,24 @@ class Pipeline:
                 system, user + f"\n\nYour previous draft was rejected: {problem}. Write it again.", ANSWER_SCHEMA)
             if not _language_problem(str(again.get("answer") or ""), language):
                 out = again
-        if out.get("status") == "not_in_docs":
+        result = self._finish(out, refs)
+        if result["status"] == "not_in_docs":
             helping = self._second_look(text, refs, picked or [])
             if helping:
                 log.warning("not_in_docs but a second look found %s, asking again", list(helping))
                 hint = "; ".join(f"[{r}] {part}" if part else f"[{r}]" for r, part in helping.items())
                 again = self.provider.generate_json(
                     system, user + f"\n\nA separate check found that these passages help with part of the ticket: "
-                    f"{hint}. Write the reply from them, say which part they do not cover, and set status "
-                    f"\"answered\" or \"partial\".", ANSWER_SCHEMA)
-                if again.get("status") in ("answered", "partial") and not _language_problem(
-                        str(again.get("answer") or ""), language):
-                    out = again
+                    f"{hint}. Write the reply from them, using only the steps that fit the situation the ticket "
+                    f"describes, say which part they do not cover, and set status \"answered\" or \"partial\".",
+                    ANSWER_SCHEMA)
+                if not _language_problem(str(again.get("answer") or ""), language):
+                    retry = self._finish(again, refs)
+                    if retry["status"] in ("answered", "partial"):
+                        result = retry
+        return result
+
+    def _finish(self, out: dict, refs: dict[str, dict]) -> dict:
         status = out.get("status") if out.get("status") in ANSWER_STATUSES else "partial"
         answer = str(out.get("answer") or "").strip()
         used = [r for r in out.get("used_chunks") or [] if r in refs]
@@ -479,7 +486,9 @@ class Pipeline:
                 seen.add(key)
                 sources.append({"doc": c["doc"], "doc_id": c["doc_id"], "page": c["page"], "section": c["section"]})
         if status in ("answered", "partial") and not sources:
-            status = "not_in_docs" if not answer else "partial"
+            # an answer that cites no passage is not an answer from the docs (run 7: T30, H44 said
+            # "partial" with nothing from the manual in the text)
+            status = "not_in_docs"
         return {"status": status, "answer": answer, "sources": sources}
 
     def _second_look(self, text: str, refs: dict[str, dict], picked: list[str]) -> dict[str, str]:

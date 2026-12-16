@@ -344,3 +344,30 @@ def test_second_look_also_checks_sections_triage_picked():
     others = [c for c in p.kb.chunks if c["doc_id"] == "guide" and not c["section"].startswith(("9.4", "12.1"))][:3]
     p.draft_answer("our database backup failed last night", "en", others, picked=["9.4"])
     assert seen and "Database backup" in seen[0]
+
+
+class EmptyPartial(RefusesFirst):
+    """First draft says "partial" but cites nothing; that counts as not in docs and gets the second look."""
+
+    def generate_json(self, system, user, schema):
+        props = schema.get("properties", {})
+        if "status" in props and "passages" not in props and self.answer_calls == 0:
+            self.answer_calls += 1
+            return {"status": "partial", "answer": "The docs do not cover every case, send more details.",
+                    "used_chunks": []}
+        return super().generate_json(system, user, schema)
+
+
+def test_partial_with_no_sources_counts_as_not_in_docs_and_gets_a_second_look():
+    prov = EmptyPartial(helps=True)
+    p = Pipeline(prov)
+    out = p.draft_answer("our database backup failed last night", "en", [_backup_chunk(p)])
+    assert prov.check_calls == 1 and prov.answer_calls == 2
+    assert out["status"] == "partial" and out["sources"]
+
+
+def test_partial_with_no_sources_and_nothing_found_is_not_in_docs():
+    prov = EmptyPartial(helps=False)
+    p = Pipeline(prov)
+    out = p.draft_answer("can the menus be in Hebrew", "en", [p.kb.chunks[0]])
+    assert out["status"] == "not_in_docs" and not out["sources"]
