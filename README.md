@@ -40,6 +40,9 @@ GEMINI_API_KEY=... python scripts/eval.py --local --judge --md docs/wiki/evaluat
 ```
 התוצאות: `docs/wiki/evaluation.md`.
 
+## מסד נתונים (16.12)
+הפניות, המשוב וההעברות לדרג 2 נשמרים ב-Supabase (Postgres), ולכן לא נמחקים כשהשרת נרדם. בלי `DATABASE_URL` האפליקציה עובדת בזיכרון בלבד. פרטים: docs/wiki/database.md.
+
 ## מבנה
 - `backend/` - FastAPI. ה-RAG ב-`app/rag.py` וב-`app/llm.py`. פניות: `GET/POST /tickets`, `GET/PATCH /tickets/{id}`, `POST /tickets/{id}/analyze`, `POST /tickets/{id}/feedback`, `POST /tickets/{id}/escalate`, `GET /stats`. מאגר ידע: `GET /kb/search`, `GET /kb/docs`, `GET /kb/pages/{doc}/{page}`. `GET /health`
 - `frontend/` - אפליקציה בדף אחד (HTML, CSS ו-JS בלי framework), רספונסיבית, עם מצב כהה

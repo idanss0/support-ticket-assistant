@@ -1,6 +1,6 @@
 """Support ticket assistant - API.
 
-Ticket inbox in memory (tickets.py), knowledge base (kb.py), and the RAG flow (rag.py):
+Ticket inbox (tickets.py, kept in Supabase Postgres when DATABASE_URL is set), knowledge base (kb.py), and the RAG flow (rag.py):
 a new ticket is classified, the manuals are searched, and a draft answer with page
 sources is written. Without GEMINI_API_KEY the app still runs, with keyword search only
 and no model fields. See docs/wiki/architecture.md.
@@ -16,10 +16,11 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
+from .db import open_database
 from .kb import get_kb, tokenize
 from .llm import ModelError, get_provider
 from .rag import Analysis, Pipeline
-from .tickets import (CATEGORIES, EscalateIn, Escalation, FeedbackIn, RetrievedChunk, Source, Ticket, TicketCreate,
+from .tickets import (CATEGORIES, EscalateIn, FeedbackIn, RetrievedChunk, Source, Ticket, TicketCreate,
                       TicketStore, TicketUpdate, now)
 
 load_dotenv()
@@ -32,8 +33,8 @@ pipeline: Optional[Pipeline] = Pipeline(_provider) if _provider else None
 _analysis_locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 
-store = TicketStore()
-store.seed(Path(__file__).parent / "kb" / "seed_tickets.json")
+store = TicketStore(open_database(os.getenv("DATABASE_URL", "").strip() or None))
+store.load(Path(__file__).parent / "kb" / "seed_tickets.json")
 
 STATUS_HE = {"new": "חדשה", "open": "בטיפול", "pending": "ממתינה ללקוח", "escalated": "הועברה לדרג 2", "resolved": "נפתרה"}
 REASON_HE = {"not_in_docs": "אין תשובה במסמכים", "clinical": "שאלה קלינית", "needs_remote_access": "דרושה גישה מרחוק",
@@ -133,6 +134,7 @@ def analyze_ticket(t: Ticket, force: bool = False) -> Ticket:
             log.warning("analysis failed for %s: %s", t.id, e)
             t.analysis_error = "המודל לא זמין כרגע. אפשר לנסות שוב בעוד דקה."
             t.updated_at = now()
+            store.save(t)
     return t
 
 
@@ -161,7 +163,8 @@ def _get(tid: str) -> Ticket:
 def health() -> dict:
     return {"status": "ok", "version": app.version, "model_connected": _model_connected(),
             "model": pipeline.provider.name if pipeline else None,
-            "index_ready": bool(pipeline and pipeline.index.matrix is not None)}
+            "index_ready": bool(pipeline and pipeline.index.matrix is not None),
+            "storage": store.storage, "storage_error": store.db_error or None}
 
 
 @app.get("/meta")
@@ -195,7 +198,7 @@ def create_ticket(body: TicketCreate) -> Ticket:
     try:
         t = store.create(body.text, body.requester, body.channel)
     except OverflowError:
-        raise HTTPException(429, "too many tickets in this demo, restart the server to reset")
+        raise HTTPException(429, "too many tickets in this demo")
     return analyze_ticket(t)
 
 
@@ -237,17 +240,14 @@ def update_ticket(tid: str, body: TicketUpdate) -> Ticket:
 @app.post("/tickets/{tid}/feedback", response_model=Ticket)
 def ticket_feedback(tid: str, body: FeedbackIn) -> Ticket:
     t = _get(tid)
-    t.feedback.helpful = body.helpful
-    t.feedback.comment = body.comment
-    return store.touch(t, "feedback", "התשובה המוצעת סומנה: " + ("עזרה" if body.helpful else "לא עזרה"))
+    return store.add_feedback(t, body.helpful, body.comment,
+                              "התשובה המוצעת סומנה: " + ("עזרה" if body.helpful else "לא עזרה"))
 
 
 @app.post("/tickets/{tid}/escalate", response_model=Ticket)
 def escalate(tid: str, body: EscalateIn) -> Ticket:
     t = _get(tid)
-    t.escalation = Escalation(reason=body.reason, note=body.note, at=now())
-    t.status = "escalated"
-    return store.touch(t, "escalated", f"הועברה לדרג 2: {REASON_HE[body.reason]}")
+    return store.add_escalation(t, body.reason, body.note, f"הועברה לדרג 2: {REASON_HE[body.reason]}")
 
 
 @app.get("/stats")

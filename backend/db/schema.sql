@@ -1,0 +1,63 @@
+-- Tables for the support ticket assistant (tickets, feedback, escalations).
+-- Unqualified names: run with search_path set to the target schema
+-- (dev environment -> schema "dev", main environment -> schema "public").
+-- Applied in Supabase as a migration; tests apply it to a local Postgres.
+-- The manual index (embeddings) is not stored here: it is rebuilt from the manuals on start.
+
+create table if not exists tickets (
+  id                    text primary key,
+  subject               text not null,
+  text                  text not null,
+  language              text not null check (language in ('he', 'en')),
+  requester             text not null default '',
+  channel               text not null default 'portal' check (channel in ('phone', 'email', 'portal')),
+  sample                boolean not null default false,
+  status                text not null default 'new'
+                          check (status in ('new', 'open', 'pending', 'escalated', 'resolved')),
+  category              text,
+  urgency               text check (urgency in ('low', 'medium', 'high', 'critical')),
+  answer                text not null default '',
+  answer_by             text not null default 'none' check (answer_by in ('none', 'model', 'agent')),
+  answer_status         text,
+  search_query          text not null default '',
+  classification_reason text not null default '',
+  escalation_suggested  text,
+  model                 text not null default '',
+  model_connected       boolean not null default false,
+  analysis_error        text not null default '',
+  analyzed_at           timestamptz,
+  sources               jsonb not null default '[]'::jsonb,   -- [{doc, page, doc_id, section}]
+  retrieved             jsonb not null default '[]'::jsonb,   -- manual chunks the search found
+  events                jsonb not null default '[]'::jsonb,   -- ticket history shown in the UI
+  created_at            timestamptz not null default now(),
+  updated_at            timestamptz not null default now()
+);
+
+-- One row per "helpful / not helpful" click on the suggested answer (the ticket shows the latest).
+create table if not exists feedback (
+  id         bigint generated always as identity primary key,
+  ticket_id  text not null references tickets (id) on delete cascade,
+  helpful    boolean not null,
+  comment    text not null default '',
+  created_at timestamptz not null default now()
+);
+
+-- One row per handoff to Tier 2 (the ticket shows the latest).
+create table if not exists escalations (
+  id         bigint generated always as identity primary key,
+  ticket_id  text not null references tickets (id) on delete cascade,
+  tier       smallint not null default 2,
+  reason     text not null check (reason in ('not_in_docs', 'clinical', 'needs_remote_access', 'bug_suspected', 'other')),
+  note       text not null default '',
+  created_at timestamptz not null default now()
+);
+
+create index if not exists feedback_ticket_idx on feedback (ticket_id, created_at desc);
+create index if not exists escalations_ticket_idx on escalations (ticket_id, created_at desc);
+
+-- Row level security on: in Supabase, tables in "public" are reachable through the Data API with the
+-- public anon key. With RLS on and no policy for anon, that key reads and writes nothing.
+-- The backend connects as its own role, which gets a policy (see docs/wiki/database.md).
+alter table tickets enable row level security;
+alter table feedback enable row level security;
+alter table escalations enable row level security;

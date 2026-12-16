@@ -14,6 +14,7 @@ Spec: docs/PRD.md. Decisions log: docs/wiki/decisions.md.
 ## Layout
 - backend/  FastAPI app (app/main.py endpoints, app/rag.py RAG flow, app/llm.py Gemini + fake model), tests/, Dockerfile. Railway service root: /backend
 - scripts/eval.py scores the flow on the 20 sample tickets (see docs/wiki/evaluation.md)
+- backend/db/schema.sql tables (tickets, feedback, escalations). Apply as a Supabase migration; see docs/wiki/database.md
 - frontend/ static page (index.html, app.js, style.css), Dockerfile. Railway service root: /frontend
 - data/manuals/ the knowledge base: two PDFs about the FICTIONAL ArteriQ cath lab analysis software (see data/manuals/SOURCES.md)
 - data/tickets/sample_tickets.json 20 sample tickets with expected category, urgency, source pages (the evaluation set)

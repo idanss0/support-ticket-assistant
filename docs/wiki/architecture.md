@@ -2,7 +2,8 @@
 
 ```
 frontend (static SPA)  --HTTP-->  backend (FastAPI)
-                                    |- tickets.py   in-memory ticket store (resets on restart)
+                                    |- tickets.py   ticket store: memory + write-through to Postgres
+                                    |- db.py        Supabase Postgres (tickets, feedback, escalations)
                                     |- kb.py        manual chunks + BM25 keyword search (+ Hebrew glossary)
                                     |- llm.py       Gemini over REST (generate JSON, embed), FakeProvider for tests
                                     |- rag.py       VectorIndex + hybrid retrieval + classify + answer
@@ -37,6 +38,7 @@ Chunks come from `scripts/build_kb.py` (one per manual section, one per table ro
 | SEED_GAP_SECONDS | 8 | pause between sample tickets |
 | MAX_MODEL_CALLS_PER_DAY | 400 | cap on Gemini calls per server per day (public demo, no sign-in) |
 | ALLOWED_ORIGINS | * | frontend origins for CORS |
+| DATABASE_URL | - | Postgres connection (Supabase shared pooler). Without it tickets live in memory only. See [database.md](database.md). |
 
 ## Evaluation
 `scripts/eval.py`, results in [evaluation.md](evaluation.md).

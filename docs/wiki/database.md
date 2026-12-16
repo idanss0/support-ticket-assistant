@@ -1,0 +1,43 @@
+# Database (Supabase)
+
+Project: `support-ticket-assistant` (free plan, eu-central-1 Frankfurt), in Idan's Supabase organization.
+Schema file: `backend/db/schema.sql` (applied as a Supabase migration, never by the app).
+
+## Tables
+| Table | One row per | Notes |
+|---|---|---|
+| tickets | ticket | text, status, category, urgency, answer, answer status, sources / retrieved chunks / history as jsonb |
+| feedback | "helpful / not helpful" click | ticket_id, helpful, comment, created_at. The ticket shows the latest click. |
+| escalations | handoff to Tier 2 | ticket_id, tier, reason, note, created_at. The ticket shows the latest one. |
+
+The manual index (embeddings) is not stored; it is rebuilt from the manuals on every start.
+
+## dev and main
+| Railway environment | Schema | Role | Where to see it |
+|---|---|---|---|
+| dev | `dev` | `app_dev` | Table Editor, schema dropdown -> dev |
+| main | `public` | `app_main` | Table Editor, schema public |
+
+Each role can only read and write the three tables in its own schema (row level security on, one policy
+for that role). The public anon key reads and writes nothing (RLS on, no policy for anon).
+Passwords exist only in the Railway variable `DATABASE_URL` of each backend service. Not in the repo.
+
+## Connection
+`DATABASE_URL=postgresql://<role>.<project-ref>:<password>@aws-0-eu-central-1.pooler.supabase.com:5432/postgres?sslmode=require`
+Shared pooler (Supavisor), session mode, IPv4. The direct host `db.<ref>.supabase.co` is IPv6 only.
+
+## Behaviour
+- Start: load all tickets. Empty database -> save the 20 sample tickets.
+- Every change (new ticket, analysis, edit, status, feedback, escalation) is written right away.
+- Database unreachable on start: the app runs in memory only and `/health` shows `"storage": "memory"`
+  with the error. Restart the backend after the database is back.
+
+## Before the submission (Jan 10): wake the project
+Free projects pause after about a week with no activity. A paused project = the app falls back to memory.
+1. supabase.com/dashboard -> project support-ticket-assistant. If it says Paused, press Restore (a few minutes).
+2. Railway -> backend -> Restart, so it reconnects. `/health` should show `"storage": "database"`.
+Don't count on app traffic to keep it awake: open the dashboard on Jan 8-9 and restore it if needed.
+
+## Reset the demo data
+In the SQL editor: `truncate dev.tickets cascade;` (or `public.tickets` for main), then restart the backend:
+it saves the 20 sample tickets again.
