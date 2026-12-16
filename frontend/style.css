@@ -60,7 +60,7 @@ h3 { font-size: 1rem; }
 .server-state.ok::before { background: var(--good); }
 .server-state.waking::before { background: var(--medium); }
 .server-state.down::before { background: var(--critical); }
-main { padding: 26px clamp(14px, 3vw, 36px) 90px; max-width: 1240px; width: 100%; outline: none; }
+main { padding: 26px clamp(14px, 3vw, 36px) 90px; max-width: 1240px; width: 100%; min-width: 0; outline: none; }
 
 /* page parts */
 .page-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 16px; flex-wrap: wrap; }
