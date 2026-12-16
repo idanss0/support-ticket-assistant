@@ -22,6 +22,7 @@ import logging
 import re
 import threading
 import time
+import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -144,8 +145,11 @@ Fill the fields in this order. Decide the facts first, then the category.
   none: a question or a request, nothing is broken
   partial: one function, one user, one study or one destination fails while the rest of ArteriQ works
            (e.g. one user locked out, reports not reaching the PACS, one study crashes, slowness, a test that fails)
-  blocked: ArteriQ cannot be used for its main work at all (does not start, nobody can sign in, no new images
-           arrive at all, a license error that stops the application)
+  blocked: ArteriQ cannot be used for its main work, which is analyzing new studies: it does not start, nobody
+           can sign in, new images from the angiography system do not arrive (or are not accepted), a license
+           error stops the application. Old studies still being viewable does not make it partial.
+  The guide's own examples: "images do not arrive" and "license expired" are blocked; "reports must be sent
+  to PACS manually" is partial; "how to change a report template" is none.
 - procedure_in_progress: true only if a patient procedure is running right now and the problem affects it.
   A procedure planned for later (tomorrow, next week) is false.
 - measurements_may_be_wrong: true only if the ticket reports measurement results that look wrong or
@@ -169,10 +173,13 @@ Rules:
 3. After each statement taken from a passage, put its id in square brackets, e.g. [c3]. Use only ids you got.
 4. If the ticket is too vague to act on (no error, no symptom), set status "needs_more_info" and ask for the
    details listed in the passages about contacting support, if given.
-5. If a procedure is in progress, start with what to do right now for the patient's procedure to continue.
+5. Procedure in progress right now (from triage): {procedure}. Only if yes, start with what to do right now
+   for the patient's procedure to continue. If no, do not mention a running procedure.
 6. Never give clinical advice (diagnosis, treatment, what a measurement means for a patient).
 7. Short and practical: numbered steps where there are steps. When a passage lists steps, write the steps
-   themselves, not "see section X". Plain sentences: do not copy field labels such as "Code:" or
+   themselves, not "see section X". When a passage refers to a section that you also got as a passage
+   (marked "given in passage [cN]"), write what that passage says there instead of the reference.
+   Plain sentences: do not copy field labels such as "Code:" or
    "Likely cause:". No greeting line, no signature.
 8. status: "answered" if the passages fully answer it, "partial" if they answer only part (say what is missing).
 9. used_chunks: the ids of the passages you actually used.
@@ -240,11 +247,20 @@ class Analysis:
 _FOREIGN = re.compile(r"[\u0370-\u03FF\u0400-\u04FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]")
 
 
+def _other_letters(answer: str) -> bool:
+    """Any letter that is not Hebrew or Latin (run 3: Georgian letters inside a Hebrew word, T14)."""
+    for ch in answer:
+        if ch.isalpha() and not ("\u0590" <= ch <= "\u05FF" or "\uFB1D" <= ch <= "\uFB4F"):
+            if "LATIN" not in unicodedata.name(ch, ""):
+                return True
+    return False
+
+
 def _language_problem(answer: str, language: str) -> str:
     """Checks a draft for two failures seen on Gemini flash-lite: English replies to Hebrew tickets, and
     stray characters from other scripts (Thai, Korean...) in the middle of a word."""
-    if _FOREIGN.search(answer):
-        return "it contains characters from another script (for example Thai or Korean)"
+    if _FOREIGN.search(answer) or _other_letters(answer):
+        return "it contains characters from another script (for example Thai, Korean or Georgian)"
     if language == "he":
         text = re.sub(r"\([^)]*\)", "", answer)  # citations are in English on purpose
         heb = len(re.findall(r"[\u0590-\u05FF]", text))
@@ -323,15 +339,31 @@ class Pipeline:
                 break
         return out
 
-    def draft_answer(self, text: str, language: str, chunks: list[dict]) -> dict:
+    @staticmethod
+    def _link_references(c: dict, refs: dict[str, dict]) -> str:
+        """"Request a license transfer (section 5.5)" -> "... (section 5.5, given in passage [c4])", so the
+        model sees that the steps are in front of it (run 3: T04 still repeated the pointer)."""
+        if c["doc_id"] != "guide":
+            return c["text"]
+        where = {}
+        for ref, other in refs.items():
+            if other["doc_id"] == "guide":
+                where.setdefault(other["section"].split(" ")[0], ref)
+
+        def sub(m: re.Match) -> str:
+            ref = where.get(m.group(1))
+            return f"{m.group(0)}, given in passage [{ref}]" if ref and refs[ref] is not c else m.group(0)
+        return _SECTION_REF.sub(sub, c["text"])
+
+    def draft_answer(self, text: str, language: str, chunks: list[dict], procedure_in_progress: bool = False) -> dict:
         extra = self.referenced_sections(chunks)
         refs = {f"c{n + 1}": c for n, c in enumerate(chunks + extra)}
         passages = "\n\n".join(
             f"[{ref}] {DOC_SHORT.get(c['doc_id'], c['doc'])}, page {c['page']}, section {c['section']}\n"
-            f"{c['title']}\n{c['text']}" for ref, c in refs.items())
+            f"{c['title']}\n{self._link_references(c, refs)}" for ref, c in refs.items())
         user = f"<passages>\n{passages}\n</passages>\n\n<ticket>\n{text}\n</ticket>"
         lang = "Hebrew" if language == "he" else "English"
-        system = ANSWER_SYSTEM.format(language=lang)
+        system = ANSWER_SYSTEM.format(language=lang, procedure="yes" if procedure_in_progress else "no")
         out = self.provider.generate_json(system, user, ANSWER_SCHEMA)
         problem = _language_problem(str(out.get("answer") or ""), language)
         if problem:  # one retry with the problem spelled out; the first try is kept if the retry is no better
@@ -390,7 +422,7 @@ class Pipeline:
         if cls["category"] == "clinical_question":
             return Analysis(**base, answer_status="clinical", answer=CLINICAL_REPLY[language],
                             escalation_suggested="clinical", model=_model_label(self.provider))
-        ans = self.draft_answer(text, language, chunks)
+        ans = self.draft_answer(text, language, chunks, bool(cls.get("procedure_in_progress")))
         escalate = "not_in_docs" if ans["status"] == "not_in_docs" else None
         return Analysis(**base, answer_status=ans["status"], answer=ans["answer"], sources=ans["sources"],
                         escalation_suggested=escalate, model=_model_label(self.provider))

@@ -203,3 +203,17 @@ def test_referenced_section_is_added_to_the_passages():
     assert [c["section"].split(" ")[0] for c in extra] == ["5.5"]
     # nothing is added when retrieval already brought the section
     assert p.referenced_sections([pointer, extra[0]]) == []
+
+
+def test_language_check_catches_georgian_and_keeps_hebrew_latin():
+    from app.rag import _language_problem
+    assert _language_problem("ארტריקי שומר את התמונות", "he")
+    assert not _language_problem("פתחו את Tools > Receive Log ובדקו את AQ-903, café", "he")
+
+
+def test_reference_to_a_given_section_is_linked():
+    p = Pipeline(FakeProvider())
+    by_id = {c["id"]: c for c in p.kb.chunks}
+    refs = {"c1": by_id["guide-88"], "c2": by_id["guide-27"]}
+    assert "section 5.5, given in passage [c2]" in p._link_references(by_id["guide-88"], refs)
+    assert p._link_references(by_id["guide-27"], refs) == by_id["guide-27"]["text"]
