@@ -12,7 +12,8 @@ from typing import Any, Callable, Optional
 
 log = logging.getLogger("db")
 
-TICKET_COLUMNS = ["id", "subject", "text", "language", "requester", "channel", "sample", "status", "category",
+TICKET_COLUMNS = ["id", "subject", "text", "language", "requester", "requester_phone", "requester_email",
+                  "requester_site", "channel", "opened_by", "assigned_to", "sample", "status", "category",
                   "urgency", "answer", "answer_by", "answer_status", "search_query", "classification_reason",
                   "escalation_suggested", "model", "model_connected", "analysis_error", "analyzed_at",
                   "sources", "retrieved", "events", "created_at", "updated_at"]

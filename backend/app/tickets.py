@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from .db import Database
 
@@ -26,6 +26,45 @@ CATEGORIES = ["dicom_images", "licensing", "installation_update", "performance_c
               "access", "analysis_reports", "clinical_question", "other"]
 MAX_TICKETS = 300
 HEB = re.compile(r"[֐-׿]")
+
+# The support agents. The app has no login, so the agent who opens a ticket picks their name from this
+# fixed list (fictional people). Tier 1 opens and answers tickets, Tier 2 gets the escalations.
+AGENTS = [
+    {"id": "dana", "name": "דנה כהן", "tier": 1},
+    {"id": "yossi", "name": "יוסי מזרחי", "tier": 1},
+    {"id": "maya", "name": "מאיה פרידמן", "tier": 1},
+    {"id": "omer", "name": "עומר בן דוד", "tier": 2},
+    {"id": "lior", "name": "ליאור אברהם", "tier": 2},
+]
+AGENT_IDS = {a["id"] for a in AGENTS}
+AGENT_NAMES = {a["id"]: a["name"] for a in AGENTS}
+PHONE_CHARS = re.compile(r"^[0-9+()\- .]*$")
+EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s.]{2,}$")
+
+
+def clean_phone(v: str) -> str:
+    """Basic check: digits, spaces and + - ( ) . only, with 7 to 15 digits. Empty is allowed."""
+    v = (v or "").strip()
+    if not v:
+        return ""
+    digits = sum(c.isdigit() for c in v)
+    if not PHONE_CHARS.match(v) or not 7 <= digits <= 15:
+        raise ValueError("phone: digits, spaces and + - ( ) only, 7 to 15 digits")
+    return v
+
+
+def clean_email(v: str) -> str:
+    v = (v or "").strip()
+    if v and not EMAIL.match(v):
+        raise ValueError("email: not a valid address")
+    return v.lower()
+
+
+def clean_agent(v: str) -> str:
+    v = (v or "").strip()
+    if v and v not in AGENT_IDS:
+        raise ValueError(f"agent: one of {sorted(AGENT_IDS)}")
+    return v
 
 
 def now() -> datetime:
@@ -74,8 +113,13 @@ class Ticket(BaseModel):
     text: str
     subject: str
     language: Literal["he", "en"]
-    requester: str = ""
+    requester: str = ""          # requester's name
+    requester_phone: str = ""
+    requester_email: str = ""
+    requester_site: str = ""     # hospital / site
     channel: Literal["phone", "email", "portal"] = "portal"
+    opened_by: str = ""          # agent id (AGENTS) who opened the ticket
+    assigned_to: str = ""        # agent id who handles it, "" = not assigned
     sample: bool = False
     status: Status = "new"
     # filled by the model once the RAG flow exists; None = not analyzed yet
@@ -128,6 +172,8 @@ class TicketStore:
                         self._tickets[t.id] = t
                     self._next = self._max_number() + 1
                     log.info("loaded %d tickets from the database", len(rows))
+                    if n := self.backfill_samples(seed_path):
+                        log.info("added requester and agent details to %d sample tickets", n)
                     return
                 self.seed(seed_path)
                 self.db.upsert_tickets([self._row(t) for t in self._tickets.values()])
@@ -146,20 +192,38 @@ class TicketStore:
         channels = ["phone", "email", "portal"]
         for i, s in enumerate(seeds):
             created = start - timedelta(minutes=(len(seeds) - i) * 205)
-            t = self._new(s["text"], requester="", channel=channels[i % 3], created=created, tid=s["id"])
+            t = self._new(s["text"], channel=channels[i % 3], created=created, tid=s["id"])
             t.sample = True
+            _apply_seed_people(t, s)
         self._next = max(len(seeds), self._max_number()) + 1
+
+    def backfill_samples(self, path: Path) -> int:
+        """Sample tickets saved before the requester and agent fields existed get the fictional values
+        from the seed file (only when opened_by is empty, so later edits stay). Returns how many changed."""
+        seeds = {s["id"]: s for s in json.loads(path.read_text(encoding="utf-8"))}
+        changed = []
+        for t in self._tickets.values():
+            s = seeds.get(t.id)
+            if t.sample and not t.opened_by and s and s.get("opened_by"):
+                _apply_seed_people(t, s)
+                changed.append(t)
+        if changed:
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+        return len(changed)
 
     def _max_number(self) -> int:
         nums = [int(m.group(1)) for tid in self._tickets if (m := re.fullmatch(r"T(\d+)", tid))]
         return max(nums, default=0)
 
-    def _new(self, text: str, requester: str, channel: str, created: datetime, tid: Optional[str] = None) -> Ticket:
+    def _new(self, text: str, channel: str, created: datetime, tid: Optional[str] = None, **people: str) -> Ticket:
         tid = tid or f"T{self._next:02d}"
         self._next += 1
+        people = {k: (v or "").strip() for k, v in people.items()}
+        opener = AGENT_NAMES.get(people.get("opened_by", ""))
         t = Ticket(id=tid, text=text.strip(), subject=make_subject(text), language="he" if HEB.search(text) else "en",
-                   requester=requester.strip(), channel=channel, created_at=created, updated_at=created,
-                   events=[Event(at=created, type="created", text="הפנייה התקבלה")])
+                   channel=channel, created_at=created, updated_at=created, **people,
+                   events=[Event(at=created, type="created",
+                                 text=f"הפנייה נפתחה על ידי {opener}" if opener else "הפנייה התקבלה")])
         self._tickets[tid] = t
         return t
 
@@ -173,11 +237,12 @@ class TicketStore:
 
     # ---------- writes (memory first, then the database) ----------
 
-    def create(self, text: str, requester: str = "", channel: str = "portal") -> Ticket:
+    def create(self, text: str, requester: str = "", channel: str = "portal", **people: str) -> Ticket:
+        """people: requester_phone, requester_email, requester_site, opened_by, assigned_to (checked by TicketCreate)."""
         with self._lock:
             if len(self._tickets) >= MAX_TICKETS:
                 raise OverflowError("store full")
-            t = self._new(text, requester, channel, now())
+            t = self._new(text, channel, now(), requester=requester, **people)
         self.save(t)
         return t
 
@@ -221,22 +286,73 @@ class TicketStore:
         return t.model_dump(exclude={"feedback", "escalation"})
 
 
+PEOPLE_FIELDS = ("requester", "requester_phone", "requester_email", "requester_site", "opened_by", "assigned_to")
+
+
+def _apply_seed_people(t: Ticket, s: dict) -> None:
+    """Fictional requester and agent details of a sample ticket (data/tickets/sample_tickets.json)."""
+    r = s.get("requester") or {}
+    t.requester = r.get("name", "")
+    t.requester_phone = r.get("phone", "")
+    t.requester_email = r.get("email", "")
+    t.requester_site = r.get("site", "")
+    t.opened_by = s.get("opened_by", "") if s.get("opened_by") in AGENT_IDS else ""
+    t.assigned_to = s.get("assigned_to", "") if s.get("assigned_to") in AGENT_IDS else ""
+    if t.opened_by and t.events and t.events[0].type == "created":
+        t.events[0].text = f"הפנייה נפתחה על ידי {AGENT_NAMES[t.opened_by]}"
+
+
 def _short(e: Exception) -> str:
     """Error text without the connection string."""
     return f"{type(e).__name__}: {str(e).splitlines()[0][:200]}" if str(e) else type(e).__name__
 
 
-class TicketCreate(BaseModel):
+class _PeopleChecks(BaseModel):
+    """Basic validation of the requester's contact details and the agent ids (create and update)."""
+
+    @field_validator("requester_phone", check_fields=False)
+    @classmethod
+    def _phone(cls, v):
+        return None if v is None else clean_phone(v)
+
+    @field_validator("requester_email", check_fields=False)
+    @classmethod
+    def _email(cls, v):
+        return None if v is None else clean_email(v)
+
+    @field_validator("opened_by", "assigned_to", check_fields=False)
+    @classmethod
+    def _agent(cls, v):
+        return None if v is None else clean_agent(v)
+
+    @field_validator("requester", "requester_site", check_fields=False)
+    @classmethod
+    def _strip(cls, v):
+        return None if v is None else v.strip()
+
+
+class TicketCreate(_PeopleChecks):
     text: str = Field(min_length=5, max_length=4000)
     requester: str = Field(default="", max_length=120)
+    requester_phone: str = Field(default="", max_length=30)
+    requester_email: str = Field(default="", max_length=254)
+    requester_site: str = Field(default="", max_length=120)
     channel: Literal["phone", "email", "portal"] = "portal"
+    opened_by: str = Field(default="", max_length=40)
+    assigned_to: str = Field(default="", max_length=40)
 
 
-class TicketUpdate(BaseModel):
+class TicketUpdate(_PeopleChecks):
     status: Optional[Status] = None
     answer: Optional[str] = Field(default=None, max_length=6000)
     category: Optional[Literal[tuple(CATEGORIES)]] = None  # type: ignore[valid-type]
     urgency: Optional[Urgency] = None
+    # requester details can be corrected; assigned_to "" takes the ticket off the agent. opened_by stays as created.
+    requester: Optional[str] = Field(default=None, max_length=120)
+    requester_phone: Optional[str] = Field(default=None, max_length=30)
+    requester_email: Optional[str] = Field(default=None, max_length=254)
+    requester_site: Optional[str] = Field(default=None, max_length=120)
+    assigned_to: Optional[str] = Field(default=None, max_length=40)
 
 
 class FeedbackIn(BaseModel):

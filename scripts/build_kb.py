@@ -10,7 +10,7 @@ Outputs:
   backend/app/kb/chunks.json   searchable chunks: one per section, one per table row, with page number
   backend/app/kb/pages.json    full text of every PDF page (for "show page")
   backend/app/kb/docs.json     document list
-  backend/app/kb/seed_tickets.json  the 20 sample tickets, WITHOUT the expected answers
+  backend/app/kb/seed_tickets.json  the 20 sample tickets, WITHOUT the expected answers (text, fictional requester and agents)
   backend/app/kb/holdout_tickets.json  the held-out test tickets, text only (analyzed only with ANALYZE_HOLDOUT_ON_START=1)
   frontend/manuals/*.pdf       copies of the PDFs, so the UI can open a page
 
@@ -129,7 +129,9 @@ def main() -> None:
         shutil.copyfile(MANUALS / doc["pdf"], PDF_OUT / doc["pdf"])
 
     tickets = json.loads((ROOT / "data" / "tickets" / "sample_tickets.json").read_text(encoding="utf-8"))
-    seeds = [{"id": t["id"], "language": t["language"], "text": t["text"]} for t in tickets]
+    # no expected answers; the fictional requester and agent details are copied so the inbox isn't blank
+    seeds = [{"id": t["id"], "language": t["language"], "text": t["text"], "requester": t.get("requester", {}),
+              "opened_by": t.get("opened_by", ""), "assigned_to": t.get("assigned_to", "")} for t in tickets]
 
     dump = lambda name, obj: (OUT / name).write_text(json.dumps(obj, ensure_ascii=False, indent=1), encoding="utf-8")
     dump("chunks.json", chunks)

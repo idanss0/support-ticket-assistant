@@ -20,8 +20,8 @@ from .db import open_database
 from .kb import get_kb, tokenize
 from .llm import ModelError, get_provider
 from .rag import Analysis, Pipeline
-from .tickets import (CATEGORIES, EscalateIn, FeedbackIn, RetrievedChunk, Source, Ticket, TicketCreate,
-                      TicketStore, TicketUpdate, now)
+from .tickets import (AGENT_NAMES, AGENTS, CATEGORIES, EscalateIn, FeedbackIn, RetrievedChunk, Source, Ticket,
+                      TicketCreate, TicketStore, TicketUpdate, now)
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -206,14 +206,17 @@ def health() -> dict:
 @app.get("/meta")
 def meta() -> dict:
     return {"categories": CATEGORIES, "statuses": list(STATUS_HE), "model_connected": _model_connected(),
-            "answer_statuses": ANSWER_STATUS_HE}
+            "answer_statuses": ANSWER_STATUS_HE, "agents": AGENTS}
 
 
 # ---------- tickets ----------
 
 @app.get("/tickets")
 def list_tickets(status: Optional[str] = None, urgency: Optional[str] = None,
-                 category: Optional[str] = None, q: str = Query(default="", max_length=200)) -> list[dict]:
+                 category: Optional[str] = None, q: str = Query(default="", max_length=200),
+                 assigned_to: Optional[str] = Query(default=None, max_length=40),
+                 opened_by: Optional[str] = Query(default=None, max_length=40)) -> list[dict]:
+    """assigned_to: an agent id, or "none" for tickets nobody handles yet. opened_by: an agent id."""
     out = []
     for t in store.list():
         if status and t.status != status:
@@ -222,17 +225,25 @@ def list_tickets(status: Optional[str] = None, urgency: Optional[str] = None,
             continue
         if category and t.category != category:
             continue
-        if q and q.lower() not in (t.text + " " + t.id + " " + t.requester).lower():
+        if assigned_to and t.assigned_to != ("" if assigned_to == "none" else assigned_to):
             continue
-        out.append(t.model_dump(include={"id", "subject", "language", "requester", "channel", "sample", "status",
-                                         "category", "urgency", "created_at", "updated_at", "answer_by"}))
+        if opened_by and t.opened_by != opened_by:
+            continue
+        if q and q.lower() not in " ".join((t.text, t.id, t.requester, t.requester_phone, t.requester_email,
+                                            t.requester_site)).lower():
+            continue
+        out.append(t.model_dump(include={"id", "subject", "language", "requester", "requester_site", "channel",
+                                         "opened_by", "assigned_to", "sample", "status", "category", "urgency",
+                                         "created_at", "updated_at", "answer_by"}))
     return out
 
 
 @app.post("/tickets", response_model=Ticket)
 def create_ticket(body: TicketCreate) -> Ticket:
     try:
-        t = store.create(body.text, body.requester, body.channel)
+        t = store.create(body.text, body.requester, body.channel, requester_phone=body.requester_phone,
+                         requester_email=body.requester_email, requester_site=body.requester_site,
+                         opened_by=body.opened_by, assigned_to=body.assigned_to)
     except OverflowError:
         raise HTTPException(429, "too many tickets in this demo")
     return analyze_ticket(t)
@@ -270,6 +281,15 @@ def update_ticket(tid: str, body: TicketUpdate) -> Ticket:
     if body.status is not None and body.status != t.status:
         t.status = body.status
         store.touch(t, "status", f"סטטוס: {STATUS_HE[body.status]}")
+    if body.assigned_to is not None and body.assigned_to != t.assigned_to:
+        t.assigned_to = body.assigned_to
+        store.touch(t, "assigned", f"שויכה ל{AGENT_NAMES[t.assigned_to]}" if t.assigned_to else "השיוך לנציג הוסר")
+    contact = {f: getattr(body, f) for f in ("requester", "requester_phone", "requester_email", "requester_site")
+               if getattr(body, f) is not None and getattr(body, f) != getattr(t, f)}
+    if contact:
+        for f, v in contact.items():
+            setattr(t, f, v)
+        store.touch(t, "requester", "פרטי הפונה עודכנו")
     return t
 
 

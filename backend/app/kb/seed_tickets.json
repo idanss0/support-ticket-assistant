@@ -2,101 +2,261 @@
  {
   "id": "T01",
   "language": "he",
-  "text": "יש לנו מטופל על השולחן והתוכנה קפאה לגמרי כבר 3 דקות, לא מגיבה לשום לחיצה. מה עושים?"
+  "text": "יש לנו מטופל על השולחן והתוכנה קפאה לגמרי כבר 3 דקות, לא מגיבה לשום לחיצה. מה עושים?",
+  "requester": {
+   "name": "ד\"ר רונית שגיא",
+   "site": "מרכז רפואי הדרים",
+   "phone": "03-000-1201",
+   "email": "ronit.sagi@hadarim-med.example"
+  },
+  "opened_by": "dana",
+  "assigned_to": "omer"
  },
  {
   "id": "T02",
   "language": "he",
-  "text": "מאז הבוקר התמונות מהאנגיו לא מגיעות ל-ArteriQ. ב-Receive Log אין כלום. אתמול הכל עבד."
+  "text": "מאז הבוקר התמונות מהאנגיו לא מגיעות ל-ArteriQ. ב-Receive Log אין כלום. אתמול הכל עבד.",
+  "requester": {
+   "name": "אבי טל",
+   "site": "בית החולים נווה צפון",
+   "phone": "04-000-2210",
+   "email": "avi.tal@neve-tzafon.example"
+  },
+  "opened_by": "yossi",
+  "assigned_to": "yossi"
  },
  {
   "id": "T03",
   "language": "he",
-  "text": "עשיתי Verify מול ה-PACS וקיבלתי AQ-104 Association rejected. מה זה אומר?"
+  "text": "עשיתי Verify מול ה-PACS וקיבלתי AQ-104 Association rejected. מה זה אומר?",
+  "requester": {
+   "name": "אבי טל",
+   "site": "בית החולים נווה צפון",
+   "phone": "04-000-2210",
+   "email": "avi.tal@neve-tzafon.example"
+  },
+  "opened_by": "yossi",
+  "assigned_to": "yossi"
  },
  {
   "id": "T04",
   "language": "he",
-  "text": "אחרי שהחליפו לוח אם במחשב של חדר הצנתורים, התוכנה עולה עם AQ-203. מחר בבוקר יש לנו צנתורים."
+  "text": "אחרי שהחליפו לוח אם במחשב של חדר הצנתורים, התוכנה עולה עם AQ-203. מחר בבוקר יש לנו צנתורים.",
+  "requester": {
+   "name": "מירב אלון",
+   "site": "המרכז הרפואי שפלה",
+   "phone": "08-000-3105",
+   "email": "merav.alon@shfela-mc.example"
+  },
+  "opened_by": "maya",
+  "assigned_to": "lior"
  },
  {
   "id": "T05",
   "language": "en",
-  "text": "We renewed our license last week but the yellow expiry banner is still showing. Is our license OK?"
+  "text": "We renewed our license last week but the yellow expiry banner is still showing. Is our license OK?",
+  "requester": {
+   "name": "Karen Doyle",
+   "site": "Riverside Heart Institute",
+   "phone": "+1 (617) 555-0142",
+   "email": "k.doyle@riverside-heart.example"
+  },
+  "opened_by": "dana",
+  "assigned_to": "dana"
  },
  {
   "id": "T06",
   "language": "he",
-  "text": "אחרי עדכון Windows אתמול התוכנה איטית מאוד, ומדי פעם קופצת הודעה AQ-909."
+  "text": "אחרי עדכון Windows אתמול התוכנה איטית מאוד, ומדי פעם קופצת הודעה AQ-909.",
+  "requester": {
+   "name": "גיל נחום",
+   "site": "מרכז הלב כרמל מערב",
+   "phone": "04-001-4412",
+   "email": "gil.nahum@carmel-west.example"
+  },
+  "opened_by": "maya",
+  "assigned_to": "omer"
  },
  {
   "id": "T07",
   "language": "he",
-  "text": "שכחתי את הסיסמה וניסיתי כמה פעמים, עכשיו כתוב AQ-602. אני משתמש מקומי, לא של הבית חולים."
+  "text": "שכחתי את הסיסמה וניסיתי כמה פעמים, עכשיו כתוב AQ-602. אני משתמש מקומי, לא של הבית חולים.",
+  "requester": {
+   "name": "נוי ברק",
+   "site": "מרכז רפואי הדרים",
+   "phone": "03-000-1233",
+   "email": "noy.barak@hadarim-med.example"
+  },
+  "opened_by": "dana",
+  "assigned_to": "dana"
  },
  {
   "id": "T08",
   "language": "he",
-  "text": "אף אחד במחלקה לא מצליח להיכנס לתוכנה, כתוב Directory sign-in unavailable."
+  "text": "אף אחד במחלקה לא מצליח להיכנס לתוכנה, כתוב Directory sign-in unavailable.",
+  "requester": {
+   "name": "אלעד פרץ",
+   "site": "המרכז הרפואי שפלה",
+   "phone": "08-000-3150",
+   "email": "elad.peretz@shfela-mc.example"
+  },
+  "opened_by": "yossi",
+  "assigned_to": "lior"
  },
  {
   "id": "T09",
   "language": "he",
-  "text": "ה-QCA לא נותן לי למדוד, יוצאת הודעה AQ-401 No calibration available."
+  "text": "ה-QCA לא נותן לי למדוד, יוצאת הודעה AQ-401 No calibration available.",
+  "requester": {
+   "name": "שירן לוי",
+   "site": "מרכז הלב כרמל מערב",
+   "phone": "04-001-4420",
+   "email": "shiran.levi@carmel-west.example"
+  },
+  "opened_by": "maya",
+  "assigned_to": "maya"
  },
  {
   "id": "T10",
   "language": "he",
-  "text": "לפי ה-QCA יש היצרות של 68%. זה מצדיק לשים סטנט?"
+  "text": "לפי ה-QCA יש היצרות של 68%. זה מצדיק לשים סטנט?",
+  "requester": {
+   "name": "ד\"ר עמית גל",
+   "site": "מרכז רפואי הדרים",
+   "phone": "03-000-1209",
+   "email": "amit.gal@hadarim-med.example"
+  },
+  "opened_by": "dana",
+  "assigned_to": ""
  },
  {
   "id": "T11",
   "language": "he",
-  "text": "הדוחות לא מגיעים ל-PACS. ב-Send Queue רואים AQ-505 על כל הדוחות של היום."
+  "text": "הדוחות לא מגיעים ל-PACS. ב-Send Queue רואים AQ-505 על כל הדוחות של היום.",
+  "requester": {
+   "name": "תמר רוזן",
+   "site": "בית החולים נווה צפון",
+   "phone": "04-000-2245",
+   "email": "tamar.rosen@neve-tzafon.example"
+  },
+  "opened_by": "yossi",
+  "assigned_to": "omer"
  },
  {
   "id": "T12",
   "language": "en",
-  "text": "We plan to upgrade from version 3.8 to 4.2 next week. What should we prepare?"
+  "text": "We plan to upgrade from version 3.8 to 4.2 next week. What should we prepare?",
+  "requester": {
+   "name": "Mark Ellison",
+   "site": "St. Aldric Medical Center",
+   "phone": "+1 (312) 555-0157",
+   "email": "m.ellison@staldric.example"
+  },
+  "opened_by": "maya",
+  "assigned_to": "maya"
  },
  {
   "id": "T13",
   "language": "he",
-  "text": "מהבוקר כל המדידות של ה-QCA יוצאות גדולות מדי, בכל המקרים. אנחנו באמצע יום צנתורים."
+  "text": "מהבוקר כל המדידות של ה-QCA יוצאות גדולות מדי, בכל המקרים. אנחנו באמצע יום צנתורים.",
+  "requester": {
+   "name": "ד\"ר יעל חזן",
+   "site": "המרכז הרפואי שפלה",
+   "phone": "08-000-3122",
+   "email": "yael.hazan@shfela-mc.example"
+  },
+  "opened_by": "dana",
+  "assigned_to": "omer"
  },
  {
   "id": "T14",
   "language": "he",
-  "text": "מופיעה הודעה AQ-901 שהדיסק מלא ותמונות חדשות לא נקלטות."
+  "text": "מופיעה הודעה AQ-901 שהדיסק מלא ותמונות חדשות לא נקלטות.",
+  "requester": {
+   "name": "גיל נחום",
+   "site": "מרכז הלב כרמל מערב",
+   "phone": "04-001-4412",
+   "email": "gil.nahum@carmel-west.example"
+  },
+  "opened_by": "yossi",
+  "assigned_to": "yossi"
  },
  {
   "id": "T15",
   "language": "en",
-  "text": "LV analysis won't start on our ventriculogram run. It shows AQ-405 Frame rate missing."
+  "text": "LV analysis won't start on our ventriculogram run. It shows AQ-405 Frame rate missing.",
+  "requester": {
+   "name": "Priya Raman",
+   "site": "Riverside Heart Institute",
+   "phone": "+1 (617) 555-0163",
+   "email": "p.raman@riverside-heart.example"
+  },
+  "opened_by": "maya",
+  "assigned_to": ""
  },
  {
   "id": "T16",
   "language": "he",
-  "text": "אפשר לקבל הצעת מחיר להוספת מודול LV לרישיון שלנו?"
+  "text": "אפשר לקבל הצעת מחיר להוספת מודול LV לרישיון שלנו?",
+  "requester": {
+   "name": "אורית דהן",
+   "site": "מרכז רפואי הדרים",
+   "phone": "03-000-1250",
+   "email": "orit.dahan@hadarim-med.example"
+  },
+  "opened_by": "dana",
+  "assigned_to": "dana"
  },
  {
   "id": "T17",
   "language": "he",
-  "text": "האם ArteriQ יודע לנתח גם תמונות CT לבבי?"
+  "text": "האם ArteriQ יודע לנתח גם תמונות CT לבבי?",
+  "requester": {
+   "name": "ד\"ר משה קליין",
+   "site": "בית החולים נווה צפון",
+   "phone": "04-000-2201",
+   "email": "moshe.klein@neve-tzafon.example"
+  },
+  "opened_by": "yossi",
+  "assigned_to": ""
  },
  {
   "id": "T18",
   "language": "he",
-  "text": "האם התוכנה עומדת בדרישות GDPR ו-HIPAA? צריך את זה למכרז."
+  "text": "האם התוכנה עומדת בדרישות GDPR ו-HIPAA? צריך את זה למכרז.",
+  "requester": {
+   "name": "הילה שמש",
+   "site": "המרכז הרפואי שפלה",
+   "phone": "08-000-3177",
+   "email": "hila.shemesh@shfela-mc.example"
+  },
+  "opened_by": "maya",
+  "assigned_to": "maya"
  },
  {
   "id": "T19",
   "language": "en",
-  "text": "ArteriQ keeps closing by itself when I open one specific study. Other studies work fine."
+  "text": "ArteriQ keeps closing by itself when I open one specific study. Other studies work fine.",
+  "requester": {
+   "name": "Daniel Ortiz",
+   "site": "St. Aldric Medical Center",
+   "phone": "+1 (312) 555-0188",
+   "email": "d.ortiz@staldric.example"
+  },
+  "opened_by": "dana",
+  "assigned_to": "lior"
  },
  {
   "id": "T20",
   "language": "he",
-  "text": "זה לא עובד"
+  "text": "זה לא עובד",
+  "requester": {
+   "name": "קובי אזולאי",
+   "site": "מרכז הלב כרמל מערב",
+   "phone": "04-001-4433",
+   "email": ""
+  },
+  "opened_by": "yossi",
+  "assigned_to": ""
  }
 ]
