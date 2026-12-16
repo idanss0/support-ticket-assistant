@@ -124,6 +124,64 @@ Still wrong:
 - Urgency: T03, T07, T09, T11 one level too high (expected medium, got high). The model leans high.
 - T06 had one Greek letter inside a Hebrew word; the script check now covers Greek too.
 
+### Run 3 (commit b5a74da)
+
+Changes: classify now returns facts (impact none/partial/blocked, procedure in progress, measurements may be wrong, needs medical judgement) and urgency is computed from the guide's severity table (12.2) in code, not chosen by the model. clinical_question needs needs_medical_judgement=true, otherwise it becomes "other". Passages that the retrieved chunks refer to ("see section 5.5") are added to the answer step (max 3).
+
+Result: T17 fixed (other, answered from p. 8). Urgency 17/20: T02 and T14 medium instead of high (model said "partial" for images not arriving and for a crash on opening), T20 high instead of low. T04 still repeated the section pointer. T14 had Georgian letters and opened with "to continue the procedure" when no procedure was mentioned.
+
+Fixes in 5692b2f: the guide's own examples for each impact level in the classify prompt, the procedure flag passed from triage to the answer step, a reference to a section given as a passage is linked to that passage, the script check rejects any letter that is not Hebrew or Latin.
+
+### Run 4 (commit 5692b2f)
+
+| Metric | Result |
+|---|---|
+| Category exact | 100% (n=20) |
+| Category acceptable | 100% (n=20) |
+| Urgency exact | 95% (n=20) |
+| Urgency within one level | 95% (n=20) |
+| Critical tickets marked critical | 100% (n=2) |
+| Retrieval hit@6 | 100% (n=18) |
+| Top chunk is on an expected page | 94% (n=18) |
+| MRR (first expected page) | 96% (n=18) |
+| Expected page recall@6 | 96% (n=18) |
+| Answer vs escalate correct | 95% (n=20) |
+| Cites an expected page | 100% (n=16) |
+| Cited pages that were expected | 91% (n=16) |
+| Model errors | 0 |
+
+| Ticket | Category (exp) | Urgency (exp) | Status | Expected pages | Retrieved pages | Cited |
+|---|---|---|---|---|---|---|
+| T01 | performance_crash (performance_crash) | critical (critical) | answered | [14, 16] | [2, 3, 14, 16] | [14] |
+| T02 | dicom_images (dicom_images) | high (high) | answered | [8, 14] | [3, 4, 8, 9, 11, 14] | [14] |
+| T03 | dicom_images (dicom_images) | medium (medium) | answered | [8, 12] | [4, 8, 12, 13, 14] | [8, 12] |
+| T04 | licensing (licensing) | high (high) | answered | [6, 12, 15] | [12, 15] | [6, 12, 15] |
+| T05 | licensing (licensing) | low (low) | answered | [4] | [4, 6, 12] | [4] |
+| T06 | performance_crash (performance_crash) | medium (medium) | answered | [4, 13] | [4, 5, 13, 14] | [4, 13, 14] |
+| T07 | access (access) | medium (medium) | answered | [7, 13] | [7, 13, 15] | [7, 13] |
+| T08 | access (access) | high (high) | answered | [13, 15] | [2, 3, 7, 13, 15] | [15] |
+| T09 | analysis_reports (analysis_reports) | medium (medium) | answered | [9, 13] | [9, 12, 13] | [9, 13] |
+| T10 | clinical_question (clinical_question) | low (low) | clinical | [2] | [2, 3, 6, 9] | [] |
+| T11 | dicom_images (dicom_images) | medium (medium) | answered | [4, 13, 14] | [3, 4, 8, 12, 13, 14] | [4, 8, 13, 14] |
+| T12 | installation_update (installation_update) | low (low) | answered | [5, 5] | [2, 4, 5] | [5, 5, 11] |
+| T13 | analysis_reports (analysis_reports) | critical (critical) | answered | [9, 15, 16] | [3, 9, 13, 15] | [9, 15] |
+| T14 | performance_crash (performance_crash) | high (high) | answered | [11, 13] | [4, 11, 12, 13] | [11, 13] |
+| T15 | analysis_reports (analysis_reports) | medium (medium) | answered | [4, 13] | [3, 4, 9, 13] | [4, 13] |
+| T16 | licensing (licensing) | low (low) | answered ✗ | [12] | [3, 6, 9, 12] | [12] |
+| T17 | other (other) | low (low) | answered | [8] | [3, 8, 12, 14] | [8, 12] |
+| T18 | other (other) | low (low) | not_in_docs | [] | [2, 4, 7, 16] | [] |
+| T19 | performance_crash (performance_crash) | medium (medium) | answered | [14] | [4, 7, 9, 11, 14] | [14] |
+| T20 | other (other) | high (low) ✗ | needs_more_info | [] | [2, 12, 13, 16] | [] |
+
+What changed against run 2: category 95% -> 100% (T17), urgency 80% -> 95%, T04 now gives the 5.5 steps (deactivate on the old PC, or send old and new hardware IDs to support) and cites p. 6, T14 clean Hebrew with no procedure line.
+Still open:
+- T20 "זה לא עובד" rated high (expected low). The model reads "doesn't work" as blocked. The expected label is arguable: with no details, triage cannot know.
+- T16 (quote for an LV module) is marked answered; the expected label is "not answerable from docs". The answer itself sends them to the account manager from p. 12, which is what the expected answer asks for, so this is a labeling question more than a wrong answer.
+- T04 still keeps the pointer sentence next to the steps.
+- T03 cites p. 8 and p. 12; T11 and T17 cite one extra page each.
+
+Caution: runs 3 and 4 were tuned on these same 20 tickets, so the jump from 80% to 95% urgency is partly fitting to this set. The held-out tickets Idan writes are the real check.
+
 ### How much to trust this
 
 The 20 tickets were written together with the manual, so their wording is close to the manual's. The keyword baseline alone gets hit@6 on 18/18. Retrieval at 100% here says nothing about real tickets with other wording. The category and routing numbers are more meaningful but n=20, so one ticket is 5 points. A held-out set written without looking at the manual is the next honest test.
