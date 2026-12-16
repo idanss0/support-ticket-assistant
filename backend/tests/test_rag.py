@@ -426,3 +426,47 @@ def test_live_procedure_section_kept_when_a_procedure_runs():
     p = Pipeline(prov)
     p.draft_answer("frozen with a patient on the table", "en", [_live_chunk(p)], True)
     assert "section 11.5" in prov.answer_users[0]
+
+
+def test_english_sentence_inside_hebrew_reply_is_a_problem():
+    from app.rag import _language_problem
+    p = _language_problem("הסיבות: 1. Cache disk almost full or on a mechanical disk. 2. אנטי וירוס", "he")
+    assert "still in English" in p and "Cache disk" in p
+    # menu paths, error codes and citations stay allowed
+    assert not _language_problem("פתחו את Settings > Storage > Back up database ובדקו AQ-901 "
+                                 "(User and Service Guide, p. 11).", "he")
+
+
+def test_stray_letter_problem_names_the_word():
+    from app.rag import _language_problem
+    assert '"גיبוי"' in _language_problem("יוצר קובץ גיبוי בתיקייה", "he")
+
+
+class StrayTwice(FakeProvider):
+    """Draft has a stray letter twice, then comes back clean."""
+
+    def __init__(self, clean_on: int):
+        super().__init__()
+        self.calls, self.clean_on = 0, clean_on
+
+    def generate_json(self, system, user, schema):
+        props = schema.get("properties", {})
+        if "status" in props and "passages" not in props:
+            self.calls += 1
+            text = "יוצר קובץ גיבוי [c1]" if self.calls >= self.clean_on else "יוצר קובץ גיبוי [c1]"
+            return {"status": "partial", "answer": text, "used_chunks": ["c1"]}
+        return super().generate_json(system, user, schema)
+
+
+def test_language_retry_gets_a_second_chance():
+    prov = StrayTwice(clean_on=3)
+    p = Pipeline(prov)
+    out = p.draft_answer("הגיבוי נכשל", "he", [_backup_chunk(p)])
+    assert prov.calls == 3 and "ب" not in out["answer"]
+
+
+def test_language_retries_are_capped():
+    prov = StrayTwice(clean_on=99)
+    p = Pipeline(prov)
+    p.draft_answer("הגיבוי נכשל", "he", [_backup_chunk(p)])
+    assert prov.calls == 3

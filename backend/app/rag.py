@@ -283,26 +283,45 @@ class Analysis:
 _FOREIGN = re.compile(r"[\u0370-\u03FF\u0400-\u04FF\u0600-\u06FF\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]")
 
 
+def _is_other_letter(ch: str) -> bool:
+    if not ch.isalpha() or "\u0590" <= ch <= "\u05FF" or "\uFB1D" <= ch <= "\uFB4F":
+        return False
+    return "LATIN" not in unicodedata.name(ch, "")
+
+
 def _other_letters(answer: str) -> bool:
     """Any letter that is not Hebrew or Latin (run 3: Georgian letters inside a Hebrew word, T14)."""
-    for ch in answer:
-        if ch.isalpha() and not ("\u0590" <= ch <= "\u05FF" or "\uFB1D" <= ch <= "\uFB4F"):
-            if "LATIN" not in unicodedata.name(ch, ""):
-                return True
-    return False
+    return any(_is_other_letter(ch) for ch in answer)
+
+
+def _words_with_other_letters(answer: str) -> list[str]:
+    return [w for w in re.findall(r"\S+", answer) if _FOREIGN.search(w) or any(_is_other_letter(ch) for ch in w)]
+
+
+# A run of English words with nothing but spaces and light punctuation between them. Menu paths
+# ("Settings > Storage") and error codes stay short, so a run this long is a sentence left untranslated.
+_ENGLISH_RUN = re.compile(r"[A-Za-z][A-Za-z'-]*(?:[ ,]+[A-Za-z][A-Za-z'-]*){6,}")
 
 
 def _language_problem(answer: str, language: str) -> str:
-    """Checks a draft for two failures seen on Gemini flash-lite: English replies to Hebrew tickets, and
-    stray characters from other scripts (Thai, Korean...) in the middle of a word."""
-    if _FOREIGN.search(answer) or _other_letters(answer):
-        return "it contains characters from another script (for example Thai, Korean or Georgian)"
+    """Checks a draft for failures seen on Gemini flash-lite: English replies to Hebrew tickets, English
+    sentences left inside a Hebrew reply (run 10, T25), and stray characters from other scripts in the
+    middle of a word (runs 3 and 10). The message names the words, so the retry knows what to fix."""
+    bad = _words_with_other_letters(answer)
+    if bad:
+        shown = ", ".join(f'"{w}"' for w in bad[:3])
+        return (f"it contains characters from another script in {shown}; write those words again in "
+                "Hebrew or English letters only")
     if language == "he":
-        text = re.sub(r"\([^)]*\)", "", answer)  # citations are in English on purpose
+        text = re.sub(r"\([^)]*\)|\[[^\]]*\]", "", answer)  # citations are in English on purpose
         heb = len(re.findall(r"[\u0590-\u05FF]", text))
         lat = len(re.findall(r"[A-Za-z]", text))
         if heb + lat and heb / (heb + lat) < 0.25:
             return "it is not in Hebrew"
+        run = _ENGLISH_RUN.search(text)
+        if run:
+            return (f'part of it is still in English ("{run.group(0)[:80]}"); translate every sentence to '
+                    "Hebrew and keep only menu names, product terms and error codes in English")
     return ""
 
 
@@ -453,14 +472,7 @@ class Pipeline:
         user = f"<passages>\n{passages}\n</passages>\n\n<ticket>\n{text}\n</ticket>"
         lang = "Hebrew" if language == "he" else "English"
         system = ANSWER_SYSTEM.format(language=lang, procedure="yes" if procedure_in_progress else "no")
-        out = self.provider.generate_json(system, user, ANSWER_SCHEMA)
-        problem = _language_problem(str(out.get("answer") or ""), language)
-        if problem:  # one retry with the problem spelled out; the first try is kept if the retry is no better
-            log.warning("draft rejected (%s), asking again", problem)
-            again = self.provider.generate_json(
-                system, user + f"\n\nYour previous draft was rejected: {problem}. Write it again.", ANSWER_SCHEMA)
-            if not _language_problem(str(again.get("answer") or ""), language):
-                out = again
+        out = self._clean_draft(system, user, language)
         result = self._finish(out, refs)
         # "needs more info" with nothing from the manual is the same miss (run 8: T30 "no connection to PACS"
         # got only a request for details although 7.4 Verification was retrieved)
@@ -469,16 +481,31 @@ class Pipeline:
             if helping:
                 log.warning("not_in_docs but a second look found %s, asking again", list(helping))
                 hint = "; ".join(f"[{r}] {part}" if part else f"[{r}]" for r, part in helping.items())
-                again = self.provider.generate_json(
+                again = self._clean_draft(
                     system, user + f"\n\nA separate check found that these passages help with part of the ticket: "
                     f"{hint}. Write the reply from them, using only the steps that fit the situation the ticket "
                     f"describes, say which part they do not cover, and set status \"answered\" or \"partial\".",
-                    ANSWER_SCHEMA)
+                    language)
                 if not _language_problem(str(again.get("answer") or ""), language):
                     retry = self._finish(again, refs)
                     if retry["status"] in ("answered", "partial"):
                         result = retry
         return result
+
+    LANGUAGE_RETRIES = 2
+
+    def _clean_draft(self, system: str, user: str, language: str) -> dict:
+        """Asks for a draft and, while it has a language problem, asks again with the problem and the words
+        spelled out, up to LANGUAGE_RETRIES times. Keeps the first clean draft, or the first draft if none is."""
+        first = out = self.provider.generate_json(system, user, ANSWER_SCHEMA)
+        for _ in range(self.LANGUAGE_RETRIES):
+            problem = _language_problem(str(out.get("answer") or ""), language)
+            if not problem:
+                return out
+            log.warning("draft rejected (%s), asking again", problem)
+            out = self.provider.generate_json(
+                system, user + f"\n\nYour previous draft was rejected: {problem}. Write it again.", ANSWER_SCHEMA)
+        return out if not _language_problem(str(out.get("answer") or ""), language) else first
 
     def _finish(self, out: dict, refs: dict[str, dict]) -> dict:
         status = out.get("status") if out.get("status") in ANSWER_STATUSES else "partial"
