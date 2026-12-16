@@ -63,3 +63,20 @@ Confirmed by Idan on 2026-12-16.
    If the database can't be reached on start (for example the project is paused), the app still starts,
    in memory, and /health shows storage "memory" with the error. A failed write is logged and shown on /health;
    the request still succeeds.
+
+8. Requester contact details and agents (2026-12-16).
+   Idan opened a ticket and found no place for the requester's phone or email, and no record of which support
+   agent opened it. Added: requester (name), requester_site (hospital or site), requester_phone,
+   requester_email, opened_by, assigned_to.
+   Agents: the app has no login, so the agent picks their name from a fixed list of five fictional agents
+   (three Tier 1, two Tier 2) in backend/app/tickets.py (AGENTS), served by /meta. The browser remembers the
+   last choice. A real system would take the agent from the sign-in; a login was not worth the time for the
+   course demo. opened_by is set once; assigned_to can change on the ticket page (history event each time).
+   Validation (server and form): phone = digits, spaces and + - ( ) . with 7 to 15 digits; email = one @ and a
+   dot in the domain; agent ids from the list. The API keeps all of them optional (scripts/eval.py and old
+   clients post text only); the form requires a name, a phone or an email, and the opener.
+   Sample tickets: fictional requesters in data/tickets/sample_tickets.json (copied to seed_tickets.json, still
+   without the expected answers). Email domains end in .example (reserved, never real); Israeli numbers use
+   0-000-xxxx (no subscriber number starts with 0), US numbers 555-01xx (reserved for fiction).
+   Rows saved before the change get these values on start, only where opened_by is empty, so later edits stay.
+

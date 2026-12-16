@@ -18,7 +18,22 @@ const L = {
   },
 };
 const URGENCY_RANK = { critical: 0, high: 1, medium: 2, low: 3 };
-const state = { modelConnected: false, inboxFilters: { q: "", status: "", urgency: "", category: "", sort: "newest" } };
+const state = {
+  modelConnected: false,
+  agents: [],
+  inboxFilters: { q: "", status: "", urgency: "", category: "", assigned_to: "", opened_by: "", sort: "newest" },
+};
+const agentName = (id) => (state.agents.find((a) => a.id === id) || {}).name || id;
+const agentOptions = () => Object.fromEntries(state.agents.map((a) => [a.id, `${a.name} (דרג ${a.tier})`]));
+// Same basic checks as the server (backend/app/tickets.py)
+const PHONE_RE = /^[0-9+()\-. ]*$/;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s.]{2,}$/;
+function contactError(phone, email) {
+  const digits = (phone.match(/\d/g) || []).length;
+  if (phone && (!PHONE_RE.test(phone) || digits < 7 || digits > 15)) return "מספר הטלפון לא תקין (7 עד 15 ספרות)";
+  if (email && !EMAIL_RE.test(email)) return "כתובת המייל לא תקינה";
+  return "";
+}
 
 // ---------- helpers ----------
 
@@ -197,6 +212,7 @@ function kbResultsList(data, onInsert) {
 // ---------- views ----------
 
 async function viewInbox(root) {
+  await metaReady;
   const f = state.inboxFilters;
   const statsEl = h("div", { class: "stats" });
   const listEl = h("div", { class: "ticket-list" }, loading());
@@ -212,11 +228,13 @@ async function viewInbox(root) {
     modelNotice(),
     statsEl,
     h("div", { class: "filters" },
-      h("input", { type: "search", placeholder: "חיפוש בפניות (טקסט או מספר פנייה)", value: f.q,
+      h("input", { type: "search", placeholder: "חיפוש בפניות (טקסט, מספר פנייה, פונה, טלפון או מייל)", value: f.q,
         oninput: debounce((e) => { f.q = e.target.value.trim(); load(); }) }),
       select("status", L.status, "כל הסטטוסים"),
       select("urgency", L.urgency, "כל רמות הדחיפות"),
       select("category", L.category, "כל הקטגוריות"),
+      select("assigned_to", { none: "לא משויכות", ...agentOptions() }, "כל המטפלים"),
+      select("opened_by", agentOptions(), "נפתחה על ידי: כולם"),
       h("select", { "aria-label": "מיון", onchange: (e) => { f.sort = e.target.value; load(); } },
         h("option", { value: "newest", selected: f.sort === "newest" }, "החדשות קודם"),
         h("option", { value: "urgency", selected: f.sort === "urgency" }, "הדחופות קודם"))),
@@ -237,7 +255,8 @@ async function viewInbox(root) {
   }).catch(() => statsEl.replaceChildren());
 
   async function load() {
-    const qs = new URLSearchParams(Object.entries({ q: f.q, status: f.status, urgency: f.urgency, category: f.category }).filter(([, v]) => v));
+    const qs = new URLSearchParams(Object.entries({ q: f.q, status: f.status, urgency: f.urgency, category: f.category,
+      assigned_to: f.assigned_to, opened_by: f.opened_by }).filter(([, v]) => v));
     try {
       let items = await api(`/tickets?${qs}`);
       if (f.sort === "urgency") {
@@ -254,7 +273,11 @@ async function viewInbox(root) {
             h("div", { class: "row-meta" },
               badge("status", t.status), badge("category", t.category), t.urgency && badge("urgency", t.urgency),
               h("span", { class: "muted small" }, `${L.channel[t.channel]} · ${t.language === "he" ? "עברית" : "English"}`),
-              t.sample && h("span", { class: "muted small" }, "· פנייה לדוגמה"))),
+              t.requester && h("span", { class: "muted small", dir: "auto" }, `· ${t.requester}${t.requester_site ? `, ${t.requester_site}` : ""}`),
+              t.sample && h("span", { class: "muted small" }, "· פנייה לדוגמה")),
+            h("div", { class: "row-meta" },
+              h("span", { class: `agent ${t.assigned_to ? "" : "unassigned"}` }, t.assigned_to ? `מטפל/ת: ${agentName(t.assigned_to)}` : "לא משויכת"),
+              t.opened_by && h("span", { class: "muted small" }, `נפתחה על ידי ${agentName(t.opened_by)}`))),
           h("span", { class: "row-time muted small" }, timeAgo(t.created_at)))));
     } catch (e) {
       listEl.replaceChildren(errorBox(e, load));
@@ -267,6 +290,7 @@ async function viewTicket(root, id) {
   root.replaceChildren(loading());
   let t;
   try {
+    await metaReady;
     t = await api(`/tickets/${encodeURIComponent(id)}`);
   } catch (e) {
     root.replaceChildren(errorBox(e, () => viewTicket(root, id)));
@@ -323,9 +347,13 @@ async function viewTicket(root, id) {
         h("div", { class: "row-top" }, h("span", { class: "tid" }, t.id), badge("status", t.status), t.urgency && badge("urgency", t.urgency)),
         h("h1", { dir: "auto" }, t.subject),
         h("p", { class: "muted small" }, `התקבלה ${fmtTime(t.created_at)} · ${L.channel[t.channel]} · ${t.language === "he" ? "עברית" : "English"}`,
-          t.requester && ` · ${t.requester}`)),
+          t.requester && ` · ${t.requester}`, t.opened_by && ` · נפתחה על ידי ${agentName(t.opened_by)}`)),
       h("div", { class: "head-actions" },
         h("label", { class: "inline" }, "סטטוס ", selectField("status", L.status, t.status)),
+        h("label", { class: "inline" }, "מטפל/ת ",
+          h("select", { onchange: (e) => patch({ assigned_to: e.target.value }, e.target.value ? `שויכה ל${agentName(e.target.value)}` : "השיוך הוסר") },
+            h("option", { value: "", selected: !t.assigned_to }, "לא משויכת"),
+            Object.entries(agentOptions()).map(([v, txt]) => h("option", { value: v, selected: v === t.assigned_to }, txt)))),
         t.status !== "escalated" && h("button", { class: "btn warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2"),
         t.status !== "resolved" && h("button", { class: "btn good", onclick: () => patch({ status: "resolved" }, "הפנייה סומנה כנפתרה") }, "סימון כנפתרה"))),
     t.escalation && h("div", { class: "notice warn" },
@@ -335,6 +363,7 @@ async function viewTicket(root, id) {
     h("div", { class: "ticket-grid" },
       h("div", { class: "col" },
         h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text", dir: "auto" }, t.text)),
+        requesterCard(t, patch),
         h("section", { class: "card" },
           h("h2", {}, "ניתוח"),
           modelNotice(),
@@ -370,6 +399,45 @@ async function viewTicket(root, id) {
             ? "הקטעים שהמערכת שלפה מהמדריכים (חיפוש סמנטי וחיפוש מילים), והמודל ענה רק מהם."
             : "חיפוש אוטומטי לפי טקסט הפנייה."),
           kbSearch, relatedEl))));
+}
+
+// ---------- requester details on the ticket page (view, edit) ----------
+
+function requesterCard(t, patch) {
+  const card = h("section", { class: "card" });
+  const tel = (p) => "tel:" + p.replace(/[^0-9+]/g, "");
+  const row = (label, value, href) => h("div", { class: "kv" }, h("span", { class: "muted" }, label),
+    value ? (href ? h("a", { href, dir: "ltr" }, value) : h("span", { dir: "auto" }, value)) : h("span", { class: "muted" }, "לא נמסר"));
+  function show() {
+    mount(card,
+      h("div", { class: "card-head" }, h("h2", {}, "פרטי הפונה"), h("button", { class: "btn small", onclick: edit }, "עריכה")),
+      h("div", { class: "kv-grid" },
+        row("שם", t.requester),
+        row("בית חולים / אתר", t.requester_site),
+        row("טלפון", t.requester_phone, t.requester_phone && tel(t.requester_phone)),
+        row("מייל", t.requester_email, t.requester_email && `mailto:${t.requester_email}`)));
+  }
+  function edit() {
+    const inp = (value, attrs) => h("input", { value: value || "", ...attrs });
+    const name = inp(t.requester, { type: "text", maxlength: 120 });
+    const site = inp(t.requester_site, { type: "text", maxlength: 120 });
+    const phone = inp(t.requester_phone, { type: "tel", maxlength: 30, dir: "ltr" });
+    const email = inp(t.requester_email, { type: "email", maxlength: 254, dir: "ltr" });
+    const save = () => {
+      const err = contactError(phone.value.trim(), email.value.trim());
+      if (err) { toast(err, "err"); return; }
+      patch({ requester: name.value, requester_site: site.value, requester_phone: phone.value.trim(),
+        requester_email: email.value.trim() }, "פרטי הפונה נשמרו");
+    };
+    mount(card, h("h2", {}, "פרטי הפונה"),
+      h("div", { class: "fields" }, h("label", {}, "שם", name), h("label", {}, "בית חולים / אתר", site)),
+      h("div", { class: "fields" }, h("label", {}, "טלפון", phone), h("label", {}, "מייל", email)),
+      h("div", { class: "editor-actions" }, h("button", { class: "btn primary", onclick: save }, "שמירה"),
+        h("button", { class: "btn", onclick: show }, "ביטול")));
+    name.focus();
+  }
+  show();
+  return card;
 }
 
 const ANSWER_STATUS = {
@@ -410,11 +478,26 @@ function escalateDialog(t, done) {
   note.focus();
 }
 
-function viewNew(root) {
+async function viewNew(root) {
+  await metaReady;
   const text = h("textarea", { rows: 8, dir: "auto", required: true, minlength: 5, maxlength: 4000,
     placeholder: "לדוגמה: התמונות מהאנגיו לא מגיעות ל-ArteriQ מאז הבוקר" });
-  const requester = h("input", { type: "text", maxlength: 120, placeholder: "שם הפונה או האתר (לא חובה)" });
+  const requester = h("input", { type: "text", maxlength: 120, required: true, placeholder: "שם מלא" });
+  const site = h("input", { type: "text", maxlength: 120, placeholder: "למשל: מרכז רפואי הדרים, צנתורים" });
+  const phone = h("input", { type: "tel", maxlength: 30, dir: "ltr", placeholder: "03-000-1234" });
+  const email = h("input", { type: "email", maxlength: 254, dir: "ltr", placeholder: "name@hospital.org" });
   const channel = h("select", {}, Object.entries(L.channel).map(([v, txt]) => h("option", { value: v, selected: v === "phone" }, txt)));
+  // No login: the agent picks their name once, the browser remembers it for the next ticket.
+  const lastAgent = localStorage.getItem("agent") || "";
+  const openedBy = h("select", { required: true },
+    h("option", { value: "", selected: !lastAgent, disabled: true }, "בחירת נציג/ה"),
+    Object.entries(agentOptions()).map(([v, txt]) => h("option", { value: v, selected: v === lastAgent }, txt)));
+  const assigned = h("select", {},
+    h("option", { value: "" }, "לא משויכת"),
+    Object.entries(agentOptions()).map(([v, txt]) => h("option", { value: v, selected: v === lastAgent }, txt)));
+  let assignedTouched = false;
+  assigned.addEventListener("change", () => { assignedTouched = true; });
+  openedBy.addEventListener("change", () => { if (!assignedTouched) assigned.value = openedBy.value; });
   const suggest = h("div", {}, h("p", { class: "muted small" }, "תוך כדי הקלדה יופיעו כאן קטעים מהמאגר. אולי הפתרון כבר שם."));
   const counter = h("small", { class: "muted" }, "0 / 4000");
   const button = h("button", { class: "btn primary", type: "submit" }, "יצירת פנייה");
@@ -430,16 +513,29 @@ function viewNew(root) {
   const form = h("form", { class: "card form", onsubmit: async (e) => {
     e.preventDefault();
     if (text.value.trim().length < 5) { toast("הפנייה קצרה מדי", "err"); return; }
+    if (!requester.value.trim()) { toast("חסר שם הפונה", "err"); requester.focus(); return; }
+    if (!phone.value.trim() && !email.value.trim()) { toast("צריך טלפון או מייל של הפונה", "err"); phone.focus(); return; }
+    const err = contactError(phone.value.trim(), email.value.trim());
+    if (err) { toast(err, "err"); return; }
+    if (!openedBy.value) { toast("מי פותח/ת את הפנייה?", "err"); openedBy.focus(); return; }
+    localStorage.setItem("agent", openedBy.value);
     button.disabled = true;
     if (state.modelConnected) button.textContent = "מסווג ומנסח טיוטה...";
     try {
-      const t = await api("/tickets", { method: "POST", body: { text: text.value, requester: requester.value, channel: channel.value } });
+      const t = await api("/tickets", { method: "POST", body: { text: text.value, requester: requester.value,
+        requester_site: site.value, requester_phone: phone.value.trim(), requester_email: email.value.trim(),
+        channel: channel.value, opened_by: openedBy.value, assigned_to: assigned.value } });
       toast(`פנייה ${t.id} נוצרה`);
       location.hash = `#/ticket/${t.id}`;
     } catch (err) { toast(err.message, "err"); button.disabled = false; button.textContent = "יצירת פנייה"; }
   } },
+    h("fieldset", {}, h("legend", {}, "הפונה"),
+      h("div", { class: "fields" }, h("label", {}, "שם *", requester), h("label", {}, "בית חולים / אתר", site)),
+      h("div", { class: "fields" }, h("label", {}, "טלפון", phone), h("label", {}, "מייל", email)),
+      h("p", { class: "muted small" }, "צריך לפחות טלפון או מייל, כדי שאפשר יהיה לחזור לפונה.")),
     h("label", {}, "טקסט הפנייה", text, counter),
-    h("div", { class: "fields" }, h("label", {}, "פונה", requester), h("label", {}, "ערוץ", channel)),
+    h("div", { class: "fields three" }, h("label", {}, "ערוץ", channel), h("label", {}, "נפתחה על ידי *", openedBy),
+      h("label", {}, "שיוך לנציג/ה", assigned)),
     h("div", { class: "editor-actions" }, button));
 
   mount(root,
@@ -505,6 +601,9 @@ function route() {
   else viewInbox(root);
   window.scrollTo(0, 0);
 }
+
+// The support agents come from /meta (a fixed list, the app has no login). Views wait for it.
+const metaReady = api("/meta").then((m) => { state.agents = m.agents || []; }).catch(() => {});
 
 window.addEventListener("hashchange", route);
 route();

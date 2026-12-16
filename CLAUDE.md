@@ -19,7 +19,8 @@ Spec: docs/PRD.md. Decisions log: docs/wiki/decisions.md.
 - data/manuals/ the knowledge base: two PDFs about the FICTIONAL ArteriQ cath lab analysis software (see data/manuals/SOURCES.md)
 - data/tickets/sample_tickets.json 20 sample tickets with expected category, urgency, source pages (the evaluation set)
 - scripts/build_kb.py builds backend/app/kb/*.json and frontend/manuals/*.pdf from data/. Run it after any change in data/. Never edit the generated files by hand.
-- The expected answers in sample_tickets.json must never reach the app (seed_tickets.json keeps only id, language, text).
+- The expected answers in sample_tickets.json must never reach the app (seed_tickets.json keeps only id, language, text and the fictional requester and agents).
+- Support agents: fixed fictional list AGENTS in backend/app/tickets.py (no login). Changing the tickets table: see docs/wiki/database.md, dev schema first.
 
 ## Hard rules for the answers
 - Answer only from retrieved manual chunks. If nothing relevant is retrieved, say so and suggest escalation. Never invent steps.

@@ -6,7 +6,7 @@ Schema file: `backend/db/schema.sql` (applied as a Supabase migration, never by 
 ## Tables
 | Table | One row per | Notes |
 |---|---|---|
-| tickets | ticket | text, status, category, urgency, answer, answer status, sources / retrieved chunks / history as jsonb |
+| tickets | ticket | text, requester (name, site, phone, email), opened_by / assigned_to (agent ids), status, category, urgency, answer, answer status, sources / retrieved chunks / history as jsonb |
 | feedback | "helpful / not helpful" click | ticket_id, helpful, comment, created_at. The ticket shows the latest click. |
 | escalations | handoff to Tier 2 | ticket_id, tier, reason, note, created_at. The ticket shows the latest one. |
 
@@ -37,6 +37,12 @@ Free projects pause after about a week with no activity. A paused project = the 
 1. supabase.com/dashboard -> project support-ticket-assistant. If it says Paused, press Restore (a few minutes).
 2. Railway -> backend -> Restart, so it reconnects. `/health` should show `"storage": "database"`.
 Don't count on app traffic to keep it awake: open the dashboard on Jan 8-9 and restore it if needed.
+
+## Changing the tables
+schema.sql is written so it can run again on an existing database: new columns are added with
+`alter table ... add column if not exists`. Apply the change to schema `dev` first, and to `public` just before
+the merge to main. Add the columns before the new code starts, or its writes fail (they are logged on /health).
+Columns added on 2026-12-16: requester_phone, requester_email, requester_site, opened_by, assigned_to.
 
 ## Reset the demo data
 In the SQL editor: `truncate dev.tickets cascade;` (or `public.tickets` for main), then restart the backend:
