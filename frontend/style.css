@@ -141,6 +141,7 @@ legend { font-weight: 600; padding: 0 6px; }
 .stat.good strong { color: var(--good); }
 .stat.muted strong { color: var(--muted); }
 .stat:hover { border-color: var(--primary); }
+.stat.on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary) inset; }
 .filters { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
 .ticket-list { display: flex; flex-direction: column; gap: 8px; }
 .ticket-row { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; background: var(--surface);
