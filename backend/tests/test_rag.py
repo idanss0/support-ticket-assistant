@@ -1,5 +1,6 @@
 """The RAG wiring, with the fake model (no network, no key). Answer quality is measured
 separately by scripts/eval.py against the real model."""
+import re
 import pytest
 from fastapi.testclient import TestClient
 
@@ -269,52 +270,77 @@ def test_answer_step_gets_the_picked_section():
     assert "section 12.1 Before you contact support" in SeesPassages.seen
 
 
-class RefusesWithCovering(FakeProvider):
-    """Answer step that lists a covering passage but says "not in docs"; the retry answers if allowed."""
+class RefusesFirst(FakeProvider):
+    """Draft says "not in docs"; the second look marks passages as helping or not; the retry answers if allowed."""
 
-    def __init__(self, retry_answers: bool):
+    def __init__(self, helps: bool, retry_answers: bool = True, first_answers: bool = False):
         super().__init__()
-        self.retry_answers = retry_answers
-        self.answer_calls = 0
+        self.helps, self.retry_answers, self.first_answers = helps, retry_answers, first_answers
+        self.answer_calls = self.check_calls = 0
 
     def generate_json(self, system, user, schema):
-        out = super().generate_json(system, user, schema)
-        if "covering" in schema.get("properties", {}):
+        props = schema.get("properties", {})
+        if "passages" in props:
+            self.check_calls += 1
+            ids = re.findall(r"\[(c\d+)\]", user)
+            return {"passages": [{"id": i, "helps": self.helps and i == "c1", "part": "backup"} for i in ids]
+                    + [{"id": "c99", "helps": True, "part": "made up"}]}
+        if "status" in props:
             self.answer_calls += 1
+            if self.first_answers:
+                return {"status": "partial", "answer": "Run a backup by hand [c1].", "used_chunks": ["c1"]}
             if self.answer_calls == 1 or not self.retry_answers:
-                return {"covering": [{"id": "c1", "covers": "backup"}, {"id": "c99", "covers": "made up"}],
-                        "status": "not_in_docs", "answer": "Not in the documentation.", "used_chunks": []}
-            assert "c1" in user.split("<ticket>")[-1] and "c99" not in user.split("<ticket>")[-1]
-            return {"covering": [{"id": "c1", "covers": "backup"}], "status": "partial",
-                    "answer": "Run a backup by hand [c1].", "used_chunks": ["c1"]}
-        return out
+                return {"status": "not_in_docs", "answer": "Not in the documentation.", "used_chunks": []}
+            hint = user.split("</ticket>")[-1]
+            assert "[c1] backup" in hint and "c99" not in hint
+            return {"status": "partial", "answer": "Run a backup by hand [c1].", "used_chunks": ["c1"]}
+        return super().generate_json(system, user, schema)
 
 
-def test_not_in_docs_with_covering_passages_is_asked_again():
-    prov = RefusesWithCovering(retry_answers=True)
+def _backup_chunk(p):
+    return next(c for c in p.kb.chunks if c["section"].startswith("9.4"))
+
+
+def test_second_look_finds_a_passage_and_the_draft_is_asked_again():
+    prov = RefusesFirst(helps=True)
     p = Pipeline(prov)
-    chunk = next(c for c in p.kb.chunks if c["section"].startswith("9.4"))
-    out = p.draft_answer("our database backup failed last night", "en", [chunk])
-    assert prov.answer_calls == 2
-    assert out["status"] == "partial" and out["sources"][0]["page"] == chunk["page"]
+    out = p.draft_answer("our database backup failed last night", "en", [_backup_chunk(p)])
+    assert prov.check_calls == 1 and prov.answer_calls == 2
+    assert out["status"] == "partial" and out["sources"][0]["page"] == _backup_chunk(p)["page"]
 
 
 def test_retry_that_still_finds_nothing_keeps_not_in_docs():
-    prov = RefusesWithCovering(retry_answers=False)
-    out = Pipeline(prov).draft_answer("our database backup failed last night", "en",
-                                      [next(c for c in Pipeline(FakeProvider()).kb.chunks)])
+    prov = RefusesFirst(helps=True, retry_answers=False)
+    p = Pipeline(prov)
+    out = p.draft_answer("our database backup failed last night", "en", [_backup_chunk(p)])
     assert prov.answer_calls == 2 and out["status"] == "not_in_docs"
 
 
-def test_no_retry_when_nothing_covers_the_problem():
-    class Nothing(FakeProvider):
-        calls = 0
-
-        def generate_json(self, system, user, schema):
-            if "covering" in schema.get("properties", {}):
-                Nothing.calls += 1
-                return {"covering": [], "status": "not_in_docs", "answer": "Not covered.", "used_chunks": []}
-            return super().generate_json(system, user, schema)
-    p = Pipeline(Nothing())
+def test_no_retry_when_the_second_look_finds_nothing():
+    prov = RefusesFirst(helps=False)
+    p = Pipeline(prov)
     out = p.draft_answer("can the menus be in Hebrew", "en", [p.kb.chunks[0]])
-    assert Nothing.calls == 1 and out["status"] == "not_in_docs"
+    assert prov.check_calls == 1 and prov.answer_calls == 1 and out["status"] == "not_in_docs"
+
+
+def test_no_second_look_when_the_draft_answers():
+    prov = RefusesFirst(helps=True, first_answers=True)
+    p = Pipeline(prov)
+    out = p.draft_answer("our database backup failed last night", "en", [_backup_chunk(p)])
+    assert prov.check_calls == 0 and out["status"] == "partial"
+
+
+def test_second_look_also_checks_sections_triage_picked():
+    prov = RefusesFirst(helps=False)
+    p = Pipeline(prov)
+    seen = []
+    orig = prov.generate_json
+
+    def spy(system, user, schema):
+        if "passages" in schema.get("properties", {}):
+            seen.append(user)
+        return orig(system, user, schema)
+    prov.generate_json = spy
+    others = [c for c in p.kb.chunks if c["doc_id"] == "guide" and not c["section"].startswith(("9.4", "12.1"))][:3]
+    p.draft_answer("our database backup failed last night", "en", others, picked=["9.4"])
+    assert seen and "Database backup" in seen[0]
