@@ -84,7 +84,8 @@ def score(t: dict, got: dict) -> dict:
         if e["category"] == "clinical_question":
             r["routing_ok"] = got["answer_status"] == "clinical"
         else:
-            r["routing_ok"] = (got["answer_status"] in ANSWERED) == e["answerable_from_docs"]
+            r["routing_ok"] = (got["answer_status"] in e["acceptable_answer_status"] if "acceptable_answer_status" in e
+                               else (got["answer_status"] in ANSWERED) == e["answerable_from_docs"])
         if e["answerable_from_docs"] and exp_pages:
             r["citation_hit"] = bool(exp_pages & cited)
             r["citation_precision"] = round(len(exp_pages & cited) / len(cited), 3) if cited else 0.0
@@ -174,11 +175,13 @@ def run_api(tickets, base: str, gap: float):
 def run_from_log(tickets, path: Path, which: str = "samples"):
     """Last ANALYSIS_JSON line per ticket id wins (samples: "sample": true; holdout: "holdout": true)."""
     flag = "holdout" if which == "holdout" else "sample"
+    ids = {t["id"] for t in tickets}
     found = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if "ANALYSIS_JSON " in line:
             rec = json.loads(line.split("ANALYSIS_JSON ", 1)[1])
-            if rec.get(flag):
+            # held-out tickets can also be real tickets in the inbox ("sample": false) with the same id
+            if rec.get(flag) or (which == "holdout" and rec.get("sample") is False and rec["id"] in ids):
                 found[rec["id"]] = rec
     rows = [score(t, found.get(t["id"], {"error": "not in log"})) for t in tickets]
     model = next((r.get("model") for r in found.values()), "?")

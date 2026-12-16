@@ -57,16 +57,17 @@ def _warm_index() -> None:
 
 
 def _analyze_seeds(force: bool = False) -> None:
-    """Optional (ANALYZE_SEEDS_ON_START=1): classify the sample tickets after start, one by one, so the
-    inbox shows categories. "force" analyzes them again even if the database already has an analysis
-    (used for an evaluation run). Costs about 2 model calls per ticket on every server start."""
+    """Optional (ANALYZE_SEEDS_ON_START=1): after start, analyze every ticket that has no analysis yet
+    (sample tickets and tickets added straight to the database, for example a test set), one by one, so
+    the inbox shows categories. "force" also analyzes the sample tickets again even if they already have
+    an analysis (used for an evaluation run). Costs about 2 model calls per analyzed ticket."""
     import time
     gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
     for t in sorted(store.list(), key=lambda x: x.id):
-        if t.sample and (force or not t.analyzed_at):
-            analyze_ticket(t, force=force)
+        if not t.analyzed_at or (force and t.sample):
+            analyze_ticket(t, force=force and t.sample)
             time.sleep(gap)
-    log.info("sample tickets analyzed")
+    log.info("tickets without analysis analyzed")
 
 
 def _analyze_holdout() -> None:
