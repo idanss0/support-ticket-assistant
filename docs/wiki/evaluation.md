@@ -369,22 +369,28 @@ Problem: the answer step said "not in docs" (or only asked for details) although
 - Run 7 (d8caa2f): a separate call judges up to 4 passages (top 2 plus sections triage picked) and the draft is asked again with the ones that help. Fixed T35, H36, H41 (though the second look did not fire on those, so part of the change is the reworded rule or chance). New problems: T24 (export freeze) got steps for a live procedure; T30 and H44 came back "partial" with no source.
 - Run 8 (52b36d4): an answer with no source counts as "not in docs" and gets the second look; the check rejects passages for another situation. T24 fixed, but T30 and T25 came back as a bare request for details, and H36 went back to "not in docs".
 - Run 9 (f609e38): a bare request for details with no source also gets the second look.
+- Run 10 (5c9ec10): a section whose heading ends with "during a live procedure" (11.5) is left out of the answer passages when triage says no procedure is running. Kept when one is.
 
-| Set | Measure | Run 6 | Run 7 | Run 8 | Run 9 |
-|---|---|---|---|---|---|
-| Samples (20) | answer vs escalate | 20/20 | 19/20 | 19/20 | 19/20 |
-| Samples (20) | urgency exact | 19/20 | 19/20 | 19/20 | 19/20 |
-| Idan's 10 | answer vs escalate | 10/10 | 9/10 | 8/10 | 9/10 |
-| Idan's 10 | cites an expected page | 5/8 | 5/8 | 4/8 | 7/8 |
-| Blind 2 (5) | answer vs escalate | 4/5 | 5/5 | 5/5 | 5/5 |
-| Blind 3 (6) | answer vs escalate | 4/6 | 6/6 | 5/6 | 6/6 |
-| Blind 3 (6) | cites an expected page | 4/6 | 6/6 | 5/6 | 6/6 |
-| Blind 4 (6) | answer vs escalate | - | 6/6 | 6/6 | 6/6 |
+| Set | Measure | Run 6 | Run 7 | Run 8 | Run 9 | Run 10 |
+|---|---|---|---|---|---|---|
+| Samples (20) | answer vs escalate | 20/20 | 19/20 | 19/20 | 19/20 | 19/20 |
+| Samples (20) | urgency exact | 19/20 | 19/20 | 19/20 | 19/20 | 19/20 |
+| Idan's 10 | answer vs escalate | 10/10 | 9/10 | 8/10 | 9/10 | 10/10 |
+| Idan's 10 | cites an expected page | 5/8 | 5/8 | 4/8 | 7/8 | 8/8 |
+| Idan's 10 | urgency exact | 6/10 | 8/10 | 8/10 | 8/10 | 7/10 |
+| Blind 2 (5) | answer vs escalate | 4/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| Blind 3 (6) | answer vs escalate | 4/6 | 6/6 | 5/6 | 6/6 | 6/6 |
+| Blind 3 (6) | cites an expected page | 4/6 | 6/6 | 5/6 | 6/6 | 5/6 |
+| Blind 4 (6) | answer vs escalate | - | 6/6 | 6/6 | 6/6 | 6/6 |
 
 Read by hand in run 9: T30 (PACS) gives the remote node and AE title checks from p. 8; T25 lists the slowness causes from p. 14; H36 points to the account manager (p. 12); T35 gives the backup steps from p. 11.
 
+Run 10 by hand: T24 now says the manual doesn't cover an export freeze and asks for the error and version (expected). T13, the one sample with a procedure running, still opens with what to do for the procedure. No other answer brings up a running procedure.
+
 Still wrong or open:
-- T24 "freezes on export": in runs 7 and 9 the retry added steps for a live procedure, although triage says none is running and rule 5 forbids it. This is wrong advice, not a missing answer.
+- T24 was wrong in runs 7 and 9 (live-procedure steps for an export freeze); fixed in run 10 by leaving 11.5 out. If triage misses a procedure that is running, 11.5 is now left out too.
+- T35 in run 10 has one Arabic letter inside a Hebrew word; the language check caught it and the retry had the same problem, so the first draft was kept.
+- T25 in run 10 left the list of causes in English inside a Hebrew reply.
 - T16 (sample, LV module quote) is now answered from p. 12 while its label expects escalation. Arguably the label is wrong; not relabelled.
 - H42 urgency comes out critical (expected medium); 12.2 supports critical when measurements may be wrong. Urgency labels on the blind sets still wait for Idan.
 
