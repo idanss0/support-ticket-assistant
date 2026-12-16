@@ -609,8 +609,11 @@ function route() {
 }
 
 // The support agents come from /meta (a fixed list, the app has no login). Views wait for it.
-const metaReady = api("/meta").then((m) => { state.agents = m.agents || []; }).catch(() => {});
+// Views wait for both, so the "model not connected" notice never shows just because /health had not answered yet.
+const metaReady = Promise.all([
+  api("/meta").then((m) => { state.agents = m.agents || []; }).catch(() => {}),
+  api("/health").then((hl) => { state.modelConnected = !!hl.model_connected; }).catch(() => {}),
+]);
 
 window.addEventListener("hashchange", route);
 route();
-api("/health").then((hl) => { state.modelConnected = !!hl.model_connected; }).catch(() => {});
