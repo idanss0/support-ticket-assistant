@@ -470,3 +470,17 @@ def test_language_retries_are_capped():
     p = Pipeline(prov)
     p.draft_answer("הגיבוי נכשל", "he", [_backup_chunk(p)])
     assert prov.calls == 3
+
+
+def test_arabic_letters_inside_hebrew_words_are_replaced_as_a_last_resort():
+    from app.rag import _fix_arabic_in_hebrew_words
+    assert _fix_arabic_in_hebrew_words("פתחו Tools > Send Queue وبדקו קובץ גיبוי לשניצול") == \
+        "פתחו Tools > Send Queue ובדקו קובץ גיבוי לשניצול"
+    assert _fix_arabic_in_hebrew_words("ملف") == "ملف"  # a word with no Hebrew is left alone
+
+
+def test_stray_letter_fixed_when_retries_fail():
+    prov = StrayTwice(clean_on=99)
+    p = Pipeline(prov)
+    out = p.draft_answer("הגיבוי נכשל", "he", [_backup_chunk(p)])
+    assert "גיבוי" in out["answer"] and "ب" not in out["answer"]

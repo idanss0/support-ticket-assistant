@@ -303,6 +303,24 @@ def _words_with_other_letters(answer: str) -> list[str]:
 _ENGLISH_RUN = re.compile(r"[A-Za-z][A-Za-z'-]*(?:[ ,]+[A-Za-z][A-Za-z'-]*){6,}")
 
 
+# Arabic letters that flash-lite slips into Hebrew words (runs 10-11: "גיبוי", "وبדקו", "لשניצול"), mapped
+# to the Hebrew letter with the same sound. Used only after the retries fail, and only inside a word that
+# also has Hebrew letters.
+_ARABIC_TO_HEBREW = str.maketrans({
+    "ا": "א", "أ": "א", "إ": "א", "ب": "ב", "ت": "ת", "ث": "ת", "ج": "ג", "ح": "ח", "خ": "ח", "د": "ד",
+    "ذ": "ד", "ر": "ר", "ز": "ז", "س": "ס", "ش": "ש", "ص": "צ", "ض": "צ", "ط": "ט", "ظ": "ט", "ع": "ע",
+    "غ": "ג", "ف": "פ", "ق": "ק", "ك": "כ", "ل": "ל", "م": "מ", "ن": "נ", "ه": "ה", "ة": "ה", "و": "ו",
+    "ي": "י", "ى": "י", "ء": "",
+})
+
+
+def _fix_arabic_in_hebrew_words(answer: str) -> str:
+    def fix(m: re.Match) -> str:
+        w = m.group(0)
+        return w.translate(_ARABIC_TO_HEBREW) if re.search(r"[\u0590-\u05FF]", w) else w
+    return re.sub(r"[\u0590-\u05FF\u0600-\u06FF]+", fix, answer)
+
+
 def _language_problem(answer: str, language: str) -> str:
     """Checks a draft for failures seen on Gemini flash-lite: English replies to Hebrew tickets, English
     sentences left inside a Hebrew reply (run 10, T25), and stray characters from other scripts in the
@@ -505,7 +523,14 @@ class Pipeline:
             log.warning("draft rejected (%s), asking again", problem)
             out = self.provider.generate_json(
                 system, user + f"\n\nYour previous draft was rejected: {problem}. Write it again.", ANSWER_SCHEMA)
-        return out if not _language_problem(str(out.get("answer") or ""), language) else first
+        if not _language_problem(str(out.get("answer") or ""), language):
+            return out
+        # last resort for the most common slip: Arabic letters inside Hebrew words
+        fixed = dict(first, answer=_fix_arabic_in_hebrew_words(str(first.get("answer") or "")))
+        if not _language_problem(fixed["answer"], language):
+            log.warning("draft kept after replacing Arabic letters inside Hebrew words")
+            return fixed
+        return first
 
     def _finish(self, out: dict, refs: dict[str, dict]) -> dict:
         status = out.get("status") if out.get("status") in ANSWER_STATUSES else "partial"
