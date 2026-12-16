@@ -16,7 +16,7 @@ The manual index (embeddings) is not stored; it is rebuilt from the manuals on e
 | Railway environment | Schema | Role | Where to see it |
 |---|---|---|---|
 | dev | `dev` | `app_dev` | Table Editor, schema dropdown -> dev |
-| main | `public` | `app_main` (created when dev is merged to main) | Table Editor, schema public |
+| main | `public` | `app_main` | Table Editor, schema public |
 
 Each role can only read and write the three tables in its own schema (row level security on, one policy
 for that role). The public anon key reads and writes nothing (RLS on, no policy for anon).
