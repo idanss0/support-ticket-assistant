@@ -1,0 +1,450 @@
+[
+  {
+    "id": "T21",
+    "language": "he",
+    "text": "לא מצליח להכנס למערכת, משתמש נעול",
+    "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
+    "expected": {
+      "category": "access",
+      "acceptable_categories": [
+        "access"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 7
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        }
+      ],
+      "answer_should": "Account locked after 5 failed sign-ins (AQ-602): wait 15 minutes or an administrator unlocks it (Settings > Users > Unlock).",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "T22",
+    "language": "he",
+    "text": "מערכת נורא איטית",
+    "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 4
+        }
+      ],
+      "answer_should": "The 11.3 causes in order: antivirus scanning the cache, cache disk almost full, many open studies, too little memory, generic graphics driver (KI-4201). Collect diagnostics if unclear. Ask for version and whether a procedure is running.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "T23",
+    "language": "he",
+    "text": "מקבל הודעת error שאין מספיק זכרון",
+    "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash",
+        "other",
+        "dicom_images"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        }
+      ],
+      "answer_should": "Ask for the exact code. If it is the cache disk (AQ-901): free space or send pending reports, manual cleanup (9.1, 9.2). If it is RAM: 16 GB minimum, close open studies (3.1, 11.3).",
+      "labels": "draft by Claude, urgency to confirm by Idan",
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ]
+    }
+  },
+  {
+    "id": "T24",
+    "language": "he",
+    "text": "התוכנה קופאת שלוחצים על ליצא",
+    "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash",
+        "analysis_reports"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": false,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        }
+      ],
+      "answer_should": "The guide does not cover a freeze on export. Ask what is exported and to where, collect diagnostics right after the freeze (9.3), pass to Tier 2 as a suspected bug.",
+      "labels": "draft by Claude, urgency to confirm by Idan",
+      "acceptable_answer_status": [
+        "needs_more_info",
+        "not_in_docs"
+      ]
+    }
+  },
+  {
+    "id": "T25",
+    "language": "he",
+    "text": "לפתוח דוח לוקח הרבה זמן להטען",
+    "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash",
+        "analysis_reports"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        }
+      ],
+      "answer_should": "Slowness causes from 11.3 (antivirus, cache disk, open studies, memory, graphics driver); collect diagnostics if unclear.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "T26",
+    "language": "he",
+    "text": "התמונות יוצאות מפוקסלות ולא חלקות ומובנות",
+    "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images",
+        "performance_crash",
+        "other"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": false,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 4
+        }
+      ],
+      "answer_should": "The guide has no section on image quality. Ask where it shows (viewer, report, exported image). Possible: generic graphics driver (AQ-909, KI-4201) or display below spec. Otherwise Tier 2.",
+      "labels": "draft by Claude, urgency to confirm by Idan",
+      "acceptable_answer_status": [
+        "needs_more_info",
+        "not_in_docs",
+        "partial"
+      ]
+    }
+  },
+  {
+    "id": "T27",
+    "language": "he",
+    "text": "למה אני עף מהמערכת כל הזמן בלי סיבה?",
+    "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
+    "expected": {
+      "category": "access",
+      "acceptable_categories": [
+        "access",
+        "performance_crash"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 7
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 2
+        }
+      ],
+      "answer_should": "Automatic sign-out after 20 minutes without activity (changed from 60 in 4.2); an administrator can change it in Settings > Security (5 to 120). If the application actually closes, see 11.4.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "T28",
+    "language": "he",
+    "text": "המדידות נראות לא תקינות לעומת המדידות הידניות",
+    "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports"
+      ],
+      "urgency": "critical",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 15
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        }
+      ],
+      "answer_should": "11.8: check calibration and catheter size (8.3), end-diastolic frame, foreshortening, detected contours. What a measurement means for the patient is for the physician. Not a clinical routing.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "T29",
+    "language": "he",
+    "text": "כל פעם שמנסה לייצא תמונה מקבל הודעת שגיאה",
+    "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 2
+        }
+      ],
+      "answer_should": "Ask for the exact AQ code and where they export. AQ-5xx table (p. 13); CD/DVD export was removed in 4.2, use PACS or USB.",
+      "labels": "draft by Claude, urgency to confirm by Idan",
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ]
+    }
+  },
+  {
+    "id": "T30",
+    "language": "he",
+    "text": "אין תקשורת למערכת הPACS",
+    "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 8
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 12
+        }
+      ],
+      "answer_should": "11.2: check Send Queue and the error code, run Verify (C-ECHO, 7.4), AQ-101/102/104 causes; failed items retry every 5 minutes for 24 hours, then Resend.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "T31",
+    "language": "he",
+    "text": "היי, התוכנה מנתקת אותי כל כמה דקות. אני באמצע למדוד QCA וזה זורק אותי למסך התחברות ואני צריכה להתחיל מהתחלה. אפשר להאריך את הזמן?",
+    "author": "blind set 2: written by a separate Claude writer that never saw the prompt, the fixes or the failing tickets (Idan asked for them); expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "access",
+      "acceptable_categories": [
+        "access"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 7
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 2
+        }
+      ],
+      "answer_should": "Automatic sign-out after 20 minutes without activity (default changed from 60 in 4.2); the open analysis is saved as a draft; an administrator can set 5 to 120 minutes in Settings > Security.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "T32",
+    "language": "he",
+    "text": "יש משולש צהוב למטה ליד השעון מהבוקר, כתוב משהו על service. אפשר להמשיך לעבוד ככה? יש לנו עוד 3 צנתורים היום",
+    "author": "blind set 2: written by a separate Claude writer that never saw the prompt, the fixes or the failing tickets (Idan asked for them); expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash",
+        "dicom_images",
+        "other"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "needs_more_info",
+        "partial",
+        "not_in_docs"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        }
+      ],
+      "answer_should": "The manual does not describe a tray warning. Likely the ArteriQ Node service (AQ-903): check it is running in Windows Services or Tools > Service control and restart it (9.5); ask for the exact text and code.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "T33",
+    "language": "he",
+    "text": "שלום, אחד הרופאים החדשים שואל אם יש אפשרות להעביר את כל התפריטים לעברית או לפחות את הדוח. איפה משנים את זה?",
+    "author": "blind set 2: written by a separate Claude writer that never saw the prompt, the fixes or the failing tickets (Idan asked for them); expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "other",
+      "acceptable_categories": [
+        "other",
+        "analysis_reports"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "not_in_docs",
+        "needs_more_info"
+      ],
+      "sources": [],
+      "answer_should": "Interface and report language are not in the manual; say so and route to support, without inventing a setting.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "T34",
+    "language": "en",
+    "text": "Hi, cant do calibrtion on the catheter anymore, it just says invalid and wont let me go to QCA. did something change after the update?",
+    "author": "blind set 2: written by a separate Claude writer that never saw the prompt, the fixes or the failing tickets (Idan asked for them); expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports",
+        "installation_update"
+      ],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 3
+        }
+      ],
+      "answer_should": "Catheter calibration steps (mark the tip, enter the size in French, check the size); AQ-401 blocks QCA without calibration; 4.2.1 changed calibration to be kept per run; 'invalid' is not documented, so ask for the exact message, code and version.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "T35",
+    "language": "he",
+    "text": "היי קיבלנו מייל אוטומטי שהגיבוי של הדאטאבייס נכשל הלילה, זה משהו שלנו או שלכם? תודה רבב",
+    "author": "blind set 2: written by a separate Claude writer that never saw the prompt, the fixes or the failing tickets (Idan asked for them); expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "other",
+      "acceptable_categories": [
+        "other",
+        "installation_update",
+        "performance_crash"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        }
+      ],
+      "answer_should": "Backups are made by the site in Settings > Storage > Back up database to a chosen folder (weekly to a network share recommended); check the folder or share is reachable and run a backup by hand; logs are in C:\\ProgramData\\ArteriQ\\Logs; the e-mail itself is not described in the manual.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  }
+]

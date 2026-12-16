@@ -74,3 +74,76 @@ def test_stats_counts_unclassified():
     s = client.get("/stats").json()
     assert s["by_category"]["unclassified"] >= 20
     assert sum(s["by_status"].values()) == s["total"]
+
+
+# ---------- requester contact details and agents ----------
+
+NEW = {"text": "Verify to PACS fails with AQ-104", "requester": "  Karen Doyle ", "requester_phone": "+1 (617) 555-0142",
+       "requester_email": "K.Doyle@Riverside-Heart.example", "requester_site": "Riverside Heart Institute",
+       "channel": "phone", "opened_by": "dana", "assigned_to": "omer"}
+
+
+def test_meta_lists_agents():
+    agents = client.get("/meta").json()["agents"]
+    assert {a["id"] for a in agents} == {"dana", "yossi", "maya", "omer", "lior"}
+    assert all(a["name"] and a["tier"] in (1, 2) for a in agents)
+
+
+def test_create_with_requester_and_agents():
+    t = client.post("/tickets", json=NEW).json()
+    assert t["requester"] == "Karen Doyle" and t["requester_phone"] == "+1 (617) 555-0142"
+    assert t["requester_email"] == "k.doyle@riverside-heart.example"
+    assert t["requester_site"] == "Riverside Heart Institute"
+    assert t["opened_by"] == "dana" and t["assigned_to"] == "omer"
+    assert "דנה כהן" in t["events"][0]["text"]
+    row = next(r for r in client.get("/tickets").json() if r["id"] == t["id"])
+    assert row["opened_by"] == "dana" and row["assigned_to"] == "omer" and row["requester"] == "Karen Doyle"
+
+
+def test_create_without_people_still_works():
+    t = client.post("/tickets", json={"text": "ArteriQ is slow today"}).json()
+    assert t["requester"] == "" and t["opened_by"] == "" and t["assigned_to"] == ""
+
+
+def test_requester_validation():
+    for bad in ({"requester_phone": "abc123"}, {"requester_phone": "12345"}, {"requester_phone": "1" * 16},
+                {"requester_email": "not-an-email"}, {"requester_email": "a@b"}, {"requester_email": "a b@c.com"}, {"requester_email": "a@b.com?bcc=x@y.com"}, {"requester_email": "a@b..com"},
+                {"opened_by": "mallory"}, {"assigned_to": "root"}, {"requester": "x" * 121}):
+        assert client.post("/tickets", json={**NEW, **bad}).status_code == 422, bad
+    ok = client.post("/tickets", json={**NEW, "requester_phone": "050-000-1234", "requester_email": ""})
+    assert ok.status_code == 200
+
+
+def test_inbox_filters_by_agent_and_contact():
+    tid = client.post("/tickets", json={**NEW, "assigned_to": "lior", "opened_by": "maya"}).json()["id"]
+    by_lior = client.get("/tickets", params={"assigned_to": "lior"}).json()
+    assert tid in {r["id"] for r in by_lior} and all(r["assigned_to"] == "lior" for r in by_lior)
+    by_maya = client.get("/tickets", params={"opened_by": "maya"}).json()
+    assert tid in {r["id"] for r in by_maya} and all(r["opened_by"] == "maya" for r in by_maya)
+    unassigned = client.get("/tickets", params={"assigned_to": "none"}).json()
+    assert unassigned and all(r["assigned_to"] == "" for r in unassigned)
+    assert tid in {r["id"] for r in client.get("/tickets", params={"q": "555-0142"}).json()}
+    assert tid in {r["id"] for r in client.get("/tickets", params={"q": "k.doyle@"}).json()}
+
+
+def test_assign_and_edit_requester():
+    tid = client.post("/tickets", json={**NEW, "assigned_to": ""}).json()["id"]
+    t = client.patch(f"/tickets/{tid}", json={"assigned_to": "yossi"}).json()
+    assert t["assigned_to"] == "yossi" and "יוסי מזרחי" in t["events"][-1]["text"]
+    t = client.patch(f"/tickets/{tid}", json={"assigned_to": ""}).json()
+    assert t["assigned_to"] == "" and t["events"][-1]["type"] == "assigned"
+    t = client.patch(f"/tickets/{tid}", json={"requester_phone": "03-000-1111", "requester_email": "a.b@site.example"}).json()
+    assert t["requester_phone"] == "03-000-1111" and t["requester_email"] == "a.b@site.example"
+    assert t["requester"] == "Karen Doyle" and t["opened_by"] == "dana"  # untouched fields stay
+    assert client.patch(f"/tickets/{tid}", json={"assigned_to": "nobody"}).status_code == 422
+    assert client.patch(f"/tickets/{tid}", json={"requester_email": "bad"}).status_code == 422
+    assert client.patch(f"/tickets/{tid}", json={"opened_by": "maya"}).json()["opened_by"] == "dana"  # not editable
+
+
+def test_sample_tickets_have_people():
+    rows = {r["id"]: r for r in client.get("/tickets").json()}
+    samples = [rows[f"T{i:02d}"] for i in range(1, 21)]
+    assert all(r["requester"] and r["opened_by"] for r in samples)
+    assert any(r["assigned_to"] == "" for r in samples)  # some are still waiting for an agent
+    t01 = client.get("/tickets/T01").json()
+    assert t01["requester_phone"] and t01["requester_email"].endswith(".example")

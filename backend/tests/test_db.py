@@ -102,3 +102,35 @@ def test_unreachable_database_falls_back_to_memory():
     assert store.storage == "memory" and "unreachable" in store.db_error
     assert len(store.list()) == 20
     assert "x@" not in store.db_error  # no credentials in the error text
+
+
+def test_requester_and_agents_survive_restart(app_url):
+    s1 = _fresh_store(app_url)
+    t = s1.create("AQ-505 on every report", requester="Tamar", channel="phone", requester_phone="04-000-2245",
+                  requester_email="tamar@site.example", requester_site="Neve", opened_by="yossi", assigned_to="omer")
+    s2 = _fresh_store(app_url)
+    t2 = s2.get(t.id)
+    assert (t2.requester_phone, t2.requester_email, t2.requester_site, t2.opened_by, t2.assigned_to) == \
+        ("04-000-2245", "tamar@site.example", "Neve", "yossi", "omer")
+    assert s2.get("T01").opened_by and s2.get("T01").requester  # samples were saved with their people
+
+
+def test_old_sample_rows_get_backfilled(app_url):
+    """A database filled before the requester and agent columns existed: the samples get their details on
+    start, a ticket that isn't a sample is left alone, and the values are written back."""
+    import psycopg
+    _fresh_store(app_url)
+    with psycopg.connect(app_url, autocommit=True) as c:
+        c.execute("update tickets set requester = '', requester_phone = '', requester_email = '', "
+                  "requester_site = '', opened_by = '', assigned_to = ''")
+        c.execute("update tickets set requester = 'kept', requester_phone = '03-000-9999' where id = 'T02'")
+        c.execute("insert into tickets (id, subject, text, language) values ('T21', 's', 'not a sample', 'en')")
+    s = _fresh_store(app_url)
+    assert all(s.get(f"T{i:02d}").opened_by for i in range(1, 21))
+    assert s.get("T02").requester == "אבי טל"  # opened_by was empty, so the seed values win
+    assert s.get("T21").opened_by == "" and s.get("T21").requester == ""
+    with psycopg.connect(app_url) as c:
+        assert c.execute("select count(*) from tickets where opened_by = ''").fetchone()[0] == 1  # only T21
+    s.get("T05").requester = "edited later"
+    s.save(s.get("T05"))
+    assert _fresh_store(app_url).get("T05").requester == "edited later"  # a second start doesn't overwrite

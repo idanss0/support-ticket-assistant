@@ -20,8 +20,8 @@ from .db import open_database
 from .kb import get_kb, tokenize
 from .llm import ModelError, get_provider
 from .rag import Analysis, Pipeline
-from .tickets import (CATEGORIES, EscalateIn, FeedbackIn, RetrievedChunk, Source, Ticket, TicketCreate,
-                      TicketStore, TicketUpdate, now)
+from .tickets import (AGENT_NAMES, AGENTS, CATEGORIES, EscalateIn, FeedbackIn, RetrievedChunk, Source, Ticket,
+                      TicketCreate, TicketStore, TicketUpdate, now)
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -56,16 +56,51 @@ def _warm_index() -> None:
         log.warning("index warm-up failed, will retry on first use: %s", e)
 
 
-def _analyze_seeds() -> None:
-    """Optional (ANALYZE_SEEDS_ON_START=1): classify the sample tickets after start, one by one, so the
-    inbox shows categories. Costs about 2 model calls per ticket on every server start."""
+def _analyze_seeds(force: bool = False) -> None:
+    """Optional (ANALYZE_SEEDS_ON_START=1): after start, analyze every ticket that has no analysis yet
+    (sample tickets and tickets added straight to the database, for example a test set), one by one, so
+    the inbox shows categories. "force" also analyzes the sample tickets again even if they already have
+    an analysis (used for an evaluation run). Costs about 2 model calls per analyzed ticket."""
     import time
     gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
     for t in sorted(store.list(), key=lambda x: x.id):
-        if t.sample and not t.analyzed_at:
-            analyze_ticket(t)
+        if not t.analyzed_at or (force and t.sample):
+            analyze_ticket(t, force=force and t.sample)
             time.sleep(gap)
-    log.info("sample tickets analyzed")
+    log.info("tickets without analysis analyzed")
+
+
+def _analyze_holdout() -> None:
+    """Optional (ANALYZE_HOLDOUT_ON_START=1): run the held-out test tickets through the flow and log one
+    ANALYSIS_JSON line each, for scripts/eval.py --set holdout --from-log. They are not saved and never
+    appear in the inbox."""
+    import json
+    import time
+    path = Path(__file__).parent / "kb" / "holdout_tickets.json"
+    items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
+    for h in items:
+        try:
+            a = pipeline.analyze(h["text"], h["language"])
+            rec = {"id": h["id"], "holdout": True, "language": h["language"], "category": a.category,
+                   "urgency": a.urgency, "answer_status": a.answer_status, "search_query": a.search_query,
+                   "sources": a.sources, "retrieved": [{"doc": r["doc"], "page": r["page"], "title": r["title"][:60]}
+                                                       for r in a.retrieved],
+                   "semantic": any(r.get("cosine") for r in a.retrieved), "answer": a.answer, "model": a.model,
+                   "triage": a.triage, "reason": a.reason}
+            log.info("ANALYSIS_JSON %s", json.dumps(rec, ensure_ascii=False))
+        except ModelError as e:
+            log.warning("holdout %s failed: %s", h["id"], e)
+        time.sleep(gap)
+    log.info("held-out tickets analyzed: %d", len(items))
+
+
+def _startup_runs() -> None:
+    seeds = os.getenv("ANALYZE_SEEDS_ON_START", "")
+    if seeds in ("1", "force"):
+        _analyze_seeds(force=seeds == "force")
+    if os.getenv("ANALYZE_HOLDOUT_ON_START") == "1":
+        _analyze_holdout()
 
 
 @asynccontextmanager
@@ -73,8 +108,8 @@ async def lifespan(_app: FastAPI):
     if pipeline is not None:  # embed the manuals in the background, so the first ticket is fast
         log.info("model connected: %s", pipeline.provider.name)
         threading.Thread(target=_warm_index, daemon=True).start()
-        if os.getenv("ANALYZE_SEEDS_ON_START") == "1":
-            threading.Thread(target=_analyze_seeds, daemon=True).start()
+        if os.getenv("ANALYZE_SEEDS_ON_START") in ("1", "force") or os.getenv("ANALYZE_HOLDOUT_ON_START") == "1":
+            threading.Thread(target=_startup_runs, daemon=True).start()
     else:
         log.info("no GEMINI_API_KEY: running without a model (keyword search only)")
     yield
@@ -103,7 +138,7 @@ def _apply(t: Ticket, a: Analysis) -> None:
         t.answer, t.answer_by = a.answer, "model"
 
 
-def _log_analysis(t: Ticket) -> None:
+def _log_analysis(t: Ticket, triage: Optional[dict] = None) -> None:
     """One JSON line per analysis. scripts/eval.py --from-log scores these lines against the expected
     answers, which stay outside the app."""
     import json
@@ -112,7 +147,8 @@ def _log_analysis(t: Ticket) -> None:
            "sources": [s.model_dump() for s in t.sources],
            "retrieved": [{"doc": r.doc, "page": r.page, "title": r.title[:60]} for r in t.retrieved],
            "semantic": any(r.cosine for r in t.retrieved),
-           "answer": t.answer if t.answer_by == "model" else "", "model": t.model}
+           "answer": t.answer if t.answer_by == "model" else "", "model": t.model,
+           "triage": triage or {}, "reason": t.classification_reason}
     log.info("ANALYSIS_JSON %s", json.dumps(rec, ensure_ascii=False))
 
 
@@ -126,8 +162,9 @@ def analyze_ticket(t: Ticket, force: bool = False) -> Ticket:
         if t.analyzed_at and not force:
             return t
         try:
-            _apply(t, pipeline.analyze(t.text, t.language))
-            _log_analysis(t)
+            a = pipeline.analyze(t.text, t.language)
+            _apply(t, a)
+            _log_analysis(t, a.triage)
             note = f"סווג אוטומטית: {t.category}, {t.urgency}. {ANSWER_STATUS_HE.get(t.answer_status, '')}"
             store.touch(t, "analyzed", note)
         except ModelError as e:
@@ -170,14 +207,17 @@ def health() -> dict:
 @app.get("/meta")
 def meta() -> dict:
     return {"categories": CATEGORIES, "statuses": list(STATUS_HE), "model_connected": _model_connected(),
-            "answer_statuses": ANSWER_STATUS_HE}
+            "answer_statuses": ANSWER_STATUS_HE, "agents": AGENTS}
 
 
 # ---------- tickets ----------
 
 @app.get("/tickets")
 def list_tickets(status: Optional[str] = None, urgency: Optional[str] = None,
-                 category: Optional[str] = None, q: str = Query(default="", max_length=200)) -> list[dict]:
+                 category: Optional[str] = None, q: str = Query(default="", max_length=200),
+                 assigned_to: Optional[str] = Query(default=None, max_length=40),
+                 opened_by: Optional[str] = Query(default=None, max_length=40)) -> list[dict]:
+    """assigned_to: an agent id, or "none" for tickets nobody handles yet. opened_by: an agent id."""
     out = []
     for t in store.list():
         if status and t.status != status:
@@ -186,17 +226,25 @@ def list_tickets(status: Optional[str] = None, urgency: Optional[str] = None,
             continue
         if category and t.category != category:
             continue
-        if q and q.lower() not in (t.text + " " + t.id + " " + t.requester).lower():
+        if assigned_to and t.assigned_to != ("" if assigned_to == "none" else assigned_to):
             continue
-        out.append(t.model_dump(include={"id", "subject", "language", "requester", "channel", "sample", "status",
-                                         "category", "urgency", "created_at", "updated_at", "answer_by"}))
+        if opened_by and t.opened_by != opened_by:
+            continue
+        if q and q.lower() not in " ".join((t.text, t.id, t.requester, t.requester_phone, t.requester_email,
+                                            t.requester_site)).lower():
+            continue
+        out.append(t.model_dump(include={"id", "subject", "language", "requester", "requester_site", "channel",
+                                         "opened_by", "assigned_to", "sample", "status", "category", "urgency",
+                                         "created_at", "updated_at", "answer_by"}))
     return out
 
 
 @app.post("/tickets", response_model=Ticket)
 def create_ticket(body: TicketCreate) -> Ticket:
     try:
-        t = store.create(body.text, body.requester, body.channel)
+        t = store.create(body.text, body.requester, body.channel, requester_phone=body.requester_phone,
+                         requester_email=body.requester_email, requester_site=body.requester_site,
+                         opened_by=body.opened_by, assigned_to=body.assigned_to)
     except OverflowError:
         raise HTTPException(429, "too many tickets in this demo")
     return analyze_ticket(t)
@@ -234,6 +282,15 @@ def update_ticket(tid: str, body: TicketUpdate) -> Ticket:
     if body.status is not None and body.status != t.status:
         t.status = body.status
         store.touch(t, "status", f"סטטוס: {STATUS_HE[body.status]}")
+    if body.assigned_to is not None and body.assigned_to != t.assigned_to:
+        t.assigned_to = body.assigned_to
+        store.touch(t, "assigned", f"שויכה ל{AGENT_NAMES[t.assigned_to]}" if t.assigned_to else "השיוך לנציג הוסר")
+    contact = {f: getattr(body, f) for f in ("requester", "requester_phone", "requester_email", "requester_site")
+               if getattr(body, f) is not None and getattr(body, f) != getattr(t, f)}
+    if contact:
+        for f, v in contact.items():
+            setattr(t, f, v)
+        store.touch(t, "requester", "פרטי הפונה עודכנו")
     return t
 
 

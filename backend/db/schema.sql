@@ -9,8 +9,13 @@ create table if not exists tickets (
   subject               text not null,
   text                  text not null,
   language              text not null check (language in ('he', 'en')),
-  requester             text not null default '',
+  requester             text not null default '',          -- requester's name
+  requester_phone       text not null default '',
+  requester_email       text not null default '',
+  requester_site        text not null default '',          -- hospital / site
   channel               text not null default 'portal' check (channel in ('phone', 'email', 'portal')),
+  opened_by             text not null default '',          -- agent id (backend/app/tickets.py AGENTS)
+  assigned_to           text not null default '',          -- agent id, '' = not assigned
   sample                boolean not null default false,
   status                text not null default 'new'
                           check (status in ('new', 'open', 'pending', 'escalated', 'resolved')),
@@ -51,6 +56,13 @@ create table if not exists escalations (
   note       text not null default '',
   created_at timestamptz not null default now()
 );
+
+-- Added Dec 16 (requester contact details and agents). For a database made before that:
+alter table tickets add column if not exists requester_phone text not null default '';
+alter table tickets add column if not exists requester_email text not null default '';
+alter table tickets add column if not exists requester_site  text not null default '';
+alter table tickets add column if not exists opened_by       text not null default '';
+alter table tickets add column if not exists assigned_to     text not null default '';
 
 create index if not exists feedback_ticket_idx on feedback (ticket_id, created_at desc);
 create index if not exists escalations_ticket_idx on escalations (ticket_id, created_at desc);

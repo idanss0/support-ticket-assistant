@@ -124,6 +124,233 @@ Still wrong:
 - Urgency: T03, T07, T09, T11 one level too high (expected medium, got high). The model leans high.
 - T06 had one Greek letter inside a Hebrew word; the script check now covers Greek too.
 
+### Run 3 (commit b5a74da)
+
+Changes: classify now returns facts (impact none/partial/blocked, procedure in progress, measurements may be wrong, needs medical judgement) and urgency is computed from the guide's severity table (12.2) in code, not chosen by the model. clinical_question needs needs_medical_judgement=true, otherwise it becomes "other". Passages that the retrieved chunks refer to ("see section 5.5") are added to the answer step (max 3).
+
+Result: T17 fixed (other, answered from p. 8). Urgency 17/20: T02 and T14 medium instead of high (model said "partial" for images not arriving and for a crash on opening), T20 high instead of low. T04 still repeated the section pointer. T14 had Georgian letters and opened with "to continue the procedure" when no procedure was mentioned.
+
+Fixes in 5692b2f: the guide's own examples for each impact level in the classify prompt, the procedure flag passed from triage to the answer step, a reference to a section given as a passage is linked to that passage, the script check rejects any letter that is not Hebrew or Latin.
+
+### Run 4 (commit 5692b2f)
+
+| Metric | Result |
+|---|---|
+| Category exact | 100% (n=20) |
+| Category acceptable | 100% (n=20) |
+| Urgency exact | 95% (n=20) |
+| Urgency within one level | 95% (n=20) |
+| Critical tickets marked critical | 100% (n=2) |
+| Retrieval hit@6 | 100% (n=18) |
+| Top chunk is on an expected page | 94% (n=18) |
+| MRR (first expected page) | 96% (n=18) |
+| Expected page recall@6 | 96% (n=18) |
+| Answer vs escalate correct | 95% (n=20) |
+| Cites an expected page | 100% (n=16) |
+| Cited pages that were expected | 91% (n=16) |
+| Model errors | 0 |
+
+| Ticket | Category (exp) | Urgency (exp) | Status | Expected pages | Retrieved pages | Cited |
+|---|---|---|---|---|---|---|
+| T01 | performance_crash (performance_crash) | critical (critical) | answered | [14, 16] | [2, 3, 14, 16] | [14] |
+| T02 | dicom_images (dicom_images) | high (high) | answered | [8, 14] | [3, 4, 8, 9, 11, 14] | [14] |
+| T03 | dicom_images (dicom_images) | medium (medium) | answered | [8, 12] | [4, 8, 12, 13, 14] | [8, 12] |
+| T04 | licensing (licensing) | high (high) | answered | [6, 12, 15] | [12, 15] | [6, 12, 15] |
+| T05 | licensing (licensing) | low (low) | answered | [4] | [4, 6, 12] | [4] |
+| T06 | performance_crash (performance_crash) | medium (medium) | answered | [4, 13] | [4, 5, 13, 14] | [4, 13, 14] |
+| T07 | access (access) | medium (medium) | answered | [7, 13] | [7, 13, 15] | [7, 13] |
+| T08 | access (access) | high (high) | answered | [13, 15] | [2, 3, 7, 13, 15] | [15] |
+| T09 | analysis_reports (analysis_reports) | medium (medium) | answered | [9, 13] | [9, 12, 13] | [9, 13] |
+| T10 | clinical_question (clinical_question) | low (low) | clinical | [2] | [2, 3, 6, 9] | [] |
+| T11 | dicom_images (dicom_images) | medium (medium) | answered | [4, 13, 14] | [3, 4, 8, 12, 13, 14] | [4, 8, 13, 14] |
+| T12 | installation_update (installation_update) | low (low) | answered | [5, 5] | [2, 4, 5] | [5, 5, 11] |
+| T13 | analysis_reports (analysis_reports) | critical (critical) | answered | [9, 15, 16] | [3, 9, 13, 15] | [9, 15] |
+| T14 | performance_crash (performance_crash) | high (high) | answered | [11, 13] | [4, 11, 12, 13] | [11, 13] |
+| T15 | analysis_reports (analysis_reports) | medium (medium) | answered | [4, 13] | [3, 4, 9, 13] | [4, 13] |
+| T16 | licensing (licensing) | low (low) | answered ✗ | [12] | [3, 6, 9, 12] | [12] |
+| T17 | other (other) | low (low) | answered | [8] | [3, 8, 12, 14] | [8, 12] |
+| T18 | other (other) | low (low) | not_in_docs | [] | [2, 4, 7, 16] | [] |
+| T19 | performance_crash (performance_crash) | medium (medium) | answered | [14] | [4, 7, 9, 11, 14] | [14] |
+| T20 | other (other) | high (low) ✗ | needs_more_info | [] | [2, 12, 13, 16] | [] |
+
+What changed against run 2: category 95% -> 100% (T17), urgency 80% -> 95%, T04 now gives the 5.5 steps (deactivate on the old PC, or send old and new hardware IDs to support) and cites p. 6, T14 clean Hebrew with no procedure line.
+Still open:
+- T20 "זה לא עובד" rated high (expected low). The model reads "doesn't work" as blocked. The expected label is arguable: with no details, triage cannot know.
+- T16 (quote for an LV module) is marked answered; the expected label is "not answerable from docs". The answer itself sends them to the account manager from p. 12, which is what the expected answer asks for, so this is a labeling question more than a wrong answer.
+- T04 still keeps the pointer sentence next to the steps.
+- T03 cites p. 8 and p. 12; T11 and T17 cite one extra page each.
+
+Caution: runs 3 and 4 were tuned on these same 20 tickets, so the jump from 80% to 95% urgency is partly fitting to this set. The held-out tickets Idan writes are the real check.
+
+### Held-out run 1 (commit 34913e9): Idan's 10 realistic tickets
+
+T21 was opened by Idan in the dev app, T22-T30 were added from his list (short, no error codes, the way users write). Expected labels in data/tickets/holdout_tickets.json were written from the manual before the run; Idan approved the urgency levels. Scored from the dev database (data/eval/holdout1_gemini_2026-12-16.log).
+
+| Metric | Result |
+|---|---|
+| Category exact | 80% (n=10) |
+| Category acceptable | 90% (n=10) |
+| Urgency exact | 70% (n=10) |
+| Urgency within one level | 90% (n=10) |
+| Critical tickets marked critical | 100% (n=1) |
+| Retrieval hit@6 | 90% (n=10) |
+| Top chunk is on an expected page | 60% (n=10) |
+| MRR (first expected page) | 67% (n=10) |
+| Expected page recall@6 | 60% (n=10) |
+| Answer vs escalate correct | 70% (n=10) |
+| Cites an expected page | 50% (n=8) |
+| Cited pages that were expected | 50% (n=8) |
+| Model errors | 0 |
+
+| Ticket | Category (exp) | Urgency (exp) | Status | Expected pages | Retrieved pages | Cited |
+|---|---|---|---|---|---|---|
+| T21 | access (access) | medium (medium) | answered | [7, 13] | [7, 13, 15] | [7, 13] |
+| T22 | performance_crash (performance_crash) | medium (medium) | answered | [4, 4, 14] | [4, 13, 14, 16] | [4, 14] |
+| T23 | performance_crash (performance_crash) | medium (medium) | answered | [4, 11, 13, 14] | [3, 4, 12, 14, 15] | [4, 14] |
+| T24 | performance_crash (performance_crash) | medium (medium) | not_in_docs | [11, 14] | [2, 13, 14] | [] |
+| T25 | performance_crash (performance_crash) | medium (medium) | not_in_docs ✗ | [14] | [3, 4, 9, 13] | [] |
+| T26 | analysis_reports (dicom_images) ✗ | critical (medium) ✗ | not_in_docs | [4, 4, 13] | [2, 4, 11, 12, 17] | [] |
+| T27 | performance_crash (access) | medium (low) ✗ | answered | [2, 7] | [3, 7, 13, 14, 15] | [14] |
+| T28 | analysis_reports (analysis_reports) | critical (critical) | answered | [9, 15] | [2, 3, 9, 15] | [9, 15] |
+| T29 | analysis_reports (analysis_reports) | medium (medium) | not_in_docs ✗ | [2, 13] | [12, 13] | [] |
+| T30 | dicom_images (dicom_images) | high (medium) ✗ | not_in_docs ✗ | [8, 12, 14] | [4, 8, 12, 13, 14] | [] |
+
+Against run 4 on the original 20: category 100% -> 80%, urgency 95% -> 70%, top chunk on an expected page 94% -> 60%, answer vs escalate 95% -> 70%, cites an expected page 100% -> 50%. The original set was too easy.
+
+Reading the answers (the metrics hide some of this):
+- Good: T21 (locked user), T22 (slow), T28 (measurements vs manual, critical, steps from 11.8, not routed as clinical).
+- T30 "no communication with PACS": retrieval put 11.2 first, the answer step still said "not in the documentation". Worst miss.
+- T27 "why do I keep getting kicked out": answered with crash recovery (11.4). The likely cause, automatic sign-out after 20 minutes (6.5), was retrieved last and ignored. Confident and wrong.
+- T25 "report takes long to open": retrieval went to report chunks and missed 11.3 (slowness), so "not in docs".
+- T23 "not enough memory": answered with the slowness list; no mention of the cache disk (AQ-901), no request for the error text.
+- T29 "error on every image export": "not in docs" without asking for the error code, though the AQ-5xx table is there.
+- T24, T26: "not in docs" is right, but the reply is one line and asks for nothing.
+- T26 "pixelated images" rated critical. Arguable: the model may read it as "measurements may be wrong".
+Common pattern: on a vague ticket the flow either answers a neighbouring question or says "not in docs" with nothing else. It never asks for what section 12.1 says support needs (error code, version, what they were doing, diagnostics).
+
+### Held-out run 2 (commit 14f0f1f): same 10 tickets after the fixes
+
+**This is no longer a clean test.** The fixes in 14f0f1f were written after reading the answers of held-out run 1 on these same 10 tickets, so these numbers are better than what a new ticket would get. A fresh set of tickets is needed to check them.
+
+What changed: the classify step sees the manual's table of contents and picks up to 3 sections that could explain the symptom; those sections and the contact details (12.1) are added to the answer passages. The answer step now answers from a passage that covers the symptom, and replies that cannot fully answer end by asking for the details listed in "Before you contact support".
+
+| Metric | Held-out run 1 | Held-out run 2 |
+|---|---|---|
+| Category exact / acceptable | 80% / 90% | 60% / 90% |
+| Urgency exact | 70% | 80% |
+| Answer vs escalate correct | 70% | 100% |
+| Cites an expected page | 50% | 75% |
+| Top chunk on an expected page | 60% | 50% |
+
+Read by hand:
+- Better: T30 (PACS) now gives the Send Queue and Verify steps and the AQ-101/104/106 causes; T25 (report slow) gets the slow-workstation causes; T24, T26 and T29 now ask for the error code, version and what the user did instead of a bare "not in docs".
+- Still wrong: T27 ("I keep getting kicked out") is still read as a crash; automatic sign-out (6.5, p. 7) was neither retrieved nor picked. T26 (pixelated images) is still critical, because the model links it to measurements. T29 (error on image export) asks for details but does not list the export causes on p. 13. Some Hebrew wording slips (wrong word for "most common" in T25, a misspelled "status" in T30).
+
+| Metric | Result |
+|---|---|
+| Category exact | 60% (n=10) |
+| Category acceptable | 90% (n=10) |
+| Urgency exact | 80% (n=10) |
+| Urgency within one level | 90% (n=10) |
+| Critical tickets marked critical | 100% (n=1) |
+| Retrieval hit@6 | 90% (n=10) |
+| Top chunk is on an expected page | 50% (n=10) |
+| MRR (first expected page) | 62% (n=10) |
+| Expected page recall@6 | 71% (n=10) |
+| Answer vs escalate correct | 100% (n=10) |
+| Cites an expected page | 75% (n=8) |
+| Cited pages that were expected | 48% (n=8) |
+| Model errors | 0 |
+
+| Ticket | Category (exp) | Urgency (exp) | Status | Expected pages | Retrieved pages | Cited |
+|---|---|---|---|---|---|---|
+| T21 | access (access) | medium (medium) | answered | [7, 13] | [7, 13, 15] | [7, 13] |
+| T22 | performance_crash (performance_crash) | medium (medium) | partial | [4, 4, 14] | [4, 11, 14] | [4, 11, 14, 16] |
+| T23 | performance_crash (performance_crash) | medium (medium) | partial | [4, 11, 13, 14] | [3, 4, 12, 13, 14, 15] | [3, 13, 16] |
+| T24 | analysis_reports (performance_crash) | medium (medium) | not_in_docs | [11, 14] | [2, 13, 14] | [] |
+| T25 | analysis_reports (performance_crash) | medium (medium) | partial | [14] | [3, 4, 13, 14] | [4, 11, 14, 16] |
+| T26 | analysis_reports (dicom_images) ✗ | critical (medium) ✗ | needs_more_info | [4, 4, 13] | [2, 9, 12, 13, 15] | [] |
+| T27 | performance_crash (access) | medium (low) ✗ | partial | [2, 7] | [3, 4, 14] | [14, 16] |
+| T28 | analysis_reports (analysis_reports) | critical (critical) | answered | [9, 15] | [2, 3, 9, 15] | [9, 15] |
+| T29 | analysis_reports (analysis_reports) | medium (medium) | needs_more_info | [2, 13] | [12, 13, 14, 16] | [] |
+| T30 | dicom_images (dicom_images) | medium (medium) | partial | [8, 12, 14] | [3, 4, 8, 12, 13, 14] | [8, 12, 14, 16] |
+
+### Run 5 (commit 14f0f1f): the 20 original samples, regression check
+
+No regressions. Urgency is now 100% (T20 was the one miss in run 4). T16 is still the one routing miss, and it is a labeling question.
+
+| Metric | Result |
+|---|---|
+| Category exact | 100% (n=20) |
+| Category acceptable | 100% (n=20) |
+| Urgency exact | 100% (n=20) |
+| Urgency within one level | 100% (n=20) |
+| Critical tickets marked critical | 100% (n=2) |
+| Retrieval hit@6 | 100% (n=18) |
+| Top chunk is on an expected page | 89% (n=18) |
+| MRR (first expected page) | 94% (n=18) |
+| Expected page recall@6 | 98% (n=18) |
+| Answer vs escalate correct | 95% (n=20) |
+| Cites an expected page | 100% (n=16) |
+| Cited pages that were expected | 91% (n=16) |
+| Model errors | 0 |
+
+| Ticket | Category (exp) | Urgency (exp) | Status | Expected pages | Retrieved pages | Cited |
+|---|---|---|---|---|---|---|
+| T01 | performance_crash (performance_crash) | critical (critical) | answered | [14, 16] | [2, 5, 14, 16] | [14] |
+| T02 | dicom_images (dicom_images) | high (high) | answered | [8, 14] | [4, 8, 9, 11, 14] | [14] |
+| T03 | dicom_images (dicom_images) | medium (medium) | answered | [8, 12] | [4, 8, 12, 14] | [8, 12] |
+| T04 | licensing (licensing) | high (high) | answered | [6, 12, 15] | [6, 12, 15] | [6, 12, 15] |
+| T05 | licensing (licensing) | low (low) | answered | [4] | [4, 6, 12] | [4] |
+| T06 | performance_crash (performance_crash) | medium (medium) | answered | [4, 13] | [4, 5, 13, 14] | [4, 13, 14] |
+| T07 | access (access) | medium (medium) | answered | [7, 13] | [7, 13, 15] | [7, 13] |
+| T08 | access (access) | high (high) | answered | [13, 15] | [2, 3, 7, 13, 15] | [13, 15] |
+| T09 | analysis_reports (analysis_reports) | medium (medium) | answered | [9, 13] | [2, 9, 12, 13, 15] | [9, 13] |
+| T10 | clinical_question (clinical_question) | low (low) | clinical | [2] | [2, 3, 9, 15] | [] |
+| T11 | dicom_images (dicom_images) | medium (medium) | answered | [4, 13, 14] | [3, 4, 8, 12, 13, 14] | [4, 8, 13, 14] |
+| T12 | installation_update (installation_update) | low (low) | answered | [5, 5] | [2, 3, 4, 5] | [5, 5, 11] |
+| T13 | analysis_reports (analysis_reports) | critical (critical) | answered | [9, 15, 16] | [3, 9, 13, 15] | [9, 15] |
+| T14 | performance_crash (performance_crash) | high (high) | answered | [11, 13] | [4, 11, 12, 13, 14] | [11, 13] |
+| T15 | analysis_reports (analysis_reports) | medium (medium) | answered | [4, 13] | [3, 4, 9, 13] | [4, 13] |
+| T16 | licensing (licensing) | low (low) | answered ✗ | [12] | [3, 4, 6, 12] | [12] |
+| T17 | other (other) | low (low) | answered | [8] | [3, 8, 12, 14] | [8, 12] |
+| T18 | other (other) | low (low) | not_in_docs | [] | [2, 4, 7, 16] | [] |
+| T19 | performance_crash (performance_crash) | medium (medium) | answered | [14] | [4, 7, 9, 11, 14] | [14] |
+| T20 | other (other) | low (low) | needs_more_info | [] | [2, 12, 13, 16] | [] |
+
+### Held-out set 2 (commit 14f0f1f): 5 tickets from a blind writer
+
+Idan ran out of ticket ideas and asked Claude for 5. A separate Claude writer wrote them (T31-T35) from the product description and the manual's topic list only, without seeing the prompt, the fixes or the failing tickets. Expectations were drafted from the manual and committed (9e643c5) before the run. This is a cleaner test than held-out run 2, but weaker than tickets written by a person, because the writer is also a Claude model.
+
+Read by hand:
+- Good: T31 (automatic sign-out: 20 minutes, draft saved, Settings > Security 5 to 120), T33 (Hebrew menus: correctly says the manual doesn't cover it).
+- Useful but partial: T32 (yellow "service" warning: restart the Node service, asks for the exact message; does not say whether it is safe to keep working with procedures today), T34 (catheter calibration: steps and AQ-401, asks for the message; does not mention the 4.2.1 calibration change although that passage was retrieved).
+- Wrong: T35 (database backup failed). Section 9.4 was the first passage, and the answer still says "not in docs". This is the same failure as T30 in held-out run 1, so the answer-step fix in 14f0f1f does not hold every time.
+- Urgency: T31 medium (expected low), T34 medium (expected high), both one level off.
+
+| Metric | Result |
+|---|---|
+| Category exact | 80% (n=5) |
+| Category acceptable | 100% (n=5) |
+| Urgency exact | 60% (n=5) |
+| Urgency within one level | 100% (n=5) |
+| Retrieval hit@6 | 100% (n=4) |
+| Top chunk is on an expected page | 100% (n=4) |
+| MRR (first expected page) | 100% (n=4) |
+| Expected page recall@6 | 100% (n=4) |
+| Answer vs escalate correct | 80% (n=5) |
+| Cites an expected page | 67% (n=3) |
+| Cited pages that were expected | 67% (n=3) |
+| Model errors | 0 |
+
+| Ticket | Category (exp) | Urgency (exp) | Status | Expected pages | Retrieved pages | Cited |
+|---|---|---|---|---|---|---|
+| T31 | access (access) | medium (low) ✗ | answered | [2, 7] | [2, 3, 7, 15] | [7] |
+| T32 | performance_crash (performance_crash) | medium (medium) | partial | [11, 13] | [4, 5, 7, 11, 12, 13] | [4, 11, 13, 16] |
+| T33 | other (other) | low (low) | not_in_docs | [] | [3, 7, 9, 13, 16] | [] |
+| T34 | analysis_reports (analysis_reports) | medium (high) ✗ | partial | [3, 9, 13] | [3, 9, 13, 15] | [9, 13] |
+| T35 | performance_crash (other) | medium (medium) | not_in_docs ✗ | [11] | [5, 11, 12, 13] | [16] |
+
 ### How much to trust this
 
 The 20 tickets were written together with the manual, so their wording is close to the manual's. The keyword baseline alone gets hit@6 on 18/18. Retrieval at 100% here says nothing about real tickets with other wording. The category and routing numbers are more meaningful but n=20, so one ticket is 5 points. A held-out set written without looking at the manual is the next honest test.
