@@ -56,16 +56,50 @@ def _warm_index() -> None:
         log.warning("index warm-up failed, will retry on first use: %s", e)
 
 
-def _analyze_seeds() -> None:
+def _analyze_seeds(force: bool = False) -> None:
     """Optional (ANALYZE_SEEDS_ON_START=1): classify the sample tickets after start, one by one, so the
-    inbox shows categories. Costs about 2 model calls per ticket on every server start."""
+    inbox shows categories. "force" analyzes them again even if the database already has an analysis
+    (used for an evaluation run). Costs about 2 model calls per ticket on every server start."""
     import time
     gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
     for t in sorted(store.list(), key=lambda x: x.id):
-        if t.sample and not t.analyzed_at:
-            analyze_ticket(t)
+        if t.sample and (force or not t.analyzed_at):
+            analyze_ticket(t, force=force)
             time.sleep(gap)
     log.info("sample tickets analyzed")
+
+
+def _analyze_holdout() -> None:
+    """Optional (ANALYZE_HOLDOUT_ON_START=1): run the held-out test tickets through the flow and log one
+    ANALYSIS_JSON line each, for scripts/eval.py --set holdout --from-log. They are not saved and never
+    appear in the inbox."""
+    import json
+    import time
+    path = Path(__file__).parent / "kb" / "holdout_tickets.json"
+    items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
+    for h in items:
+        try:
+            a = pipeline.analyze(h["text"], h["language"])
+            rec = {"id": h["id"], "holdout": True, "language": h["language"], "category": a.category,
+                   "urgency": a.urgency, "answer_status": a.answer_status, "search_query": a.search_query,
+                   "sources": a.sources, "retrieved": [{"doc": r["doc"], "page": r["page"], "title": r["title"][:60]}
+                                                       for r in a.retrieved],
+                   "semantic": any(r.get("cosine") for r in a.retrieved), "answer": a.answer, "model": a.model,
+                   "triage": a.triage, "reason": a.reason}
+            log.info("ANALYSIS_JSON %s", json.dumps(rec, ensure_ascii=False))
+        except ModelError as e:
+            log.warning("holdout %s failed: %s", h["id"], e)
+        time.sleep(gap)
+    log.info("held-out tickets analyzed: %d", len(items))
+
+
+def _startup_runs() -> None:
+    seeds = os.getenv("ANALYZE_SEEDS_ON_START", "")
+    if seeds in ("1", "force"):
+        _analyze_seeds(force=seeds == "force")
+    if os.getenv("ANALYZE_HOLDOUT_ON_START") == "1":
+        _analyze_holdout()
 
 
 @asynccontextmanager
@@ -73,8 +107,8 @@ async def lifespan(_app: FastAPI):
     if pipeline is not None:  # embed the manuals in the background, so the first ticket is fast
         log.info("model connected: %s", pipeline.provider.name)
         threading.Thread(target=_warm_index, daemon=True).start()
-        if os.getenv("ANALYZE_SEEDS_ON_START") == "1":
-            threading.Thread(target=_analyze_seeds, daemon=True).start()
+        if os.getenv("ANALYZE_SEEDS_ON_START") in ("1", "force") or os.getenv("ANALYZE_HOLDOUT_ON_START") == "1":
+            threading.Thread(target=_startup_runs, daemon=True).start()
     else:
         log.info("no GEMINI_API_KEY: running without a model (keyword search only)")
     yield
@@ -103,7 +137,7 @@ def _apply(t: Ticket, a: Analysis) -> None:
         t.answer, t.answer_by = a.answer, "model"
 
 
-def _log_analysis(t: Ticket) -> None:
+def _log_analysis(t: Ticket, triage: Optional[dict] = None) -> None:
     """One JSON line per analysis. scripts/eval.py --from-log scores these lines against the expected
     answers, which stay outside the app."""
     import json
@@ -112,7 +146,8 @@ def _log_analysis(t: Ticket) -> None:
            "sources": [s.model_dump() for s in t.sources],
            "retrieved": [{"doc": r.doc, "page": r.page, "title": r.title[:60]} for r in t.retrieved],
            "semantic": any(r.cosine for r in t.retrieved),
-           "answer": t.answer if t.answer_by == "model" else "", "model": t.model}
+           "answer": t.answer if t.answer_by == "model" else "", "model": t.model,
+           "triage": triage or {}, "reason": t.classification_reason}
     log.info("ANALYSIS_JSON %s", json.dumps(rec, ensure_ascii=False))
 
 
@@ -126,8 +161,9 @@ def analyze_ticket(t: Ticket, force: bool = False) -> Ticket:
         if t.analyzed_at and not force:
             return t
         try:
-            _apply(t, pipeline.analyze(t.text, t.language))
-            _log_analysis(t)
+            a = pipeline.analyze(t.text, t.language)
+            _apply(t, a)
+            _log_analysis(t, a.triage)
             note = f"סווג אוטומטית: {t.category}, {t.urgency}. {ANSWER_STATUS_HE.get(t.answer_status, '')}"
             store.touch(t, "analyzed", note)
         except ModelError as e:

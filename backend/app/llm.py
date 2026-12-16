@@ -205,8 +205,10 @@ class FakeProvider:
         if "category" in props:
             text = user.lower()
             clinical = any(w in text for w in ("סטנט", "stent", "treat", "לטפל"))
-            return {"category": "clinical_question" if clinical else "other", "urgency": "low",
-                    "search_query": re.sub(r"\s+", " ", user)[:200], "reason": "fake"}
+            return {"reason": "fake", "needs_medical_judgement": clinical,
+                    "category": "clinical_question" if clinical else "other", "impact": "none",
+                    "procedure_in_progress": False, "measurements_may_be_wrong": False,
+                    "search_query": re.sub(r"\s+", " ", user)[:200]}
         ids = re.findall(r"\[(c\d+)\]", user)
         if not ids:
             return {"status": "not_in_docs", "answer": "No relevant passage.", "used_chunks": []}

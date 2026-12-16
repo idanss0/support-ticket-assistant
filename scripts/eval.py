@@ -7,7 +7,9 @@ Modes:
   python scripts/eval.py --local                   the full flow in-process (needs GEMINI_API_KEY in env)
   python scripts/eval.py --api https://<backend>   the full flow through a deployed backend (POST /tickets)
   python scripts/eval.py --from-log logs.txt       score the ANALYSIS_JSON lines a deployed backend logged
-                                                   (with ANALYZE_SEEDS_ON_START=1 it analyzes all 20 samples)
+                                                   (ANALYZE_SEEDS_ON_START=force analyzes all 20 samples again)
+  --set holdout                                    use the held-out set (data/tickets/holdout_tickets.json),
+                                                   analyzed on start with ANALYZE_HOLDOUT_ON_START=1
 Options:
   --judge      also ask the model to grade each answer against "answer_should" (local mode only, 20 more calls)
   --out FILE   write the per-ticket results as JSON
@@ -40,8 +42,14 @@ URG = ["low", "medium", "high", "critical"]
 ANSWERED = {"answered", "partial"}
 
 
-def load_tickets() -> list[dict]:
-    return json.loads((ROOT / "data" / "tickets" / "sample_tickets.json").read_text(encoding="utf-8"))
+SETS = {"samples": "sample_tickets.json", "holdout": "holdout_tickets.json"}
+
+
+def load_tickets(which: str = "samples") -> list[dict]:
+    path = ROOT / "data" / "tickets" / SETS[which]
+    if not path.exists():
+        sys.exit(f"{path} does not exist yet")
+    return json.loads(path.read_text(encoding="utf-8"))
 
 
 def pages(items) -> set[tuple[str, int]]:
@@ -163,13 +171,14 @@ def run_api(tickets, base: str, gap: float):
     return rows, health.get("model") or "?"
 
 
-def run_from_log(tickets, path: Path):
-    """Last ANALYSIS_JSON line per sample ticket id wins."""
+def run_from_log(tickets, path: Path, which: str = "samples"):
+    """Last ANALYSIS_JSON line per ticket id wins (samples: "sample": true; holdout: "holdout": true)."""
+    flag = "holdout" if which == "holdout" else "sample"
     found = {}
     for line in path.read_text(encoding="utf-8").splitlines():
         if "ANALYSIS_JSON " in line:
             rec = json.loads(line.split("ANALYSIS_JSON ", 1)[1])
-            if rec.get("sample"):
+            if rec.get(flag):
                 found[rec["id"]] = rec
     rows = [score(t, found.get(t["id"], {"error": "not in log"})) for t in tickets]
     model = next((r.get("model") for r in found.values()), "?")
@@ -212,13 +221,15 @@ def main():
     g.add_argument("--local", action="store_true")
     g.add_argument("--api")
     g.add_argument("--from-log")
+    ap.add_argument("--set", choices=list(SETS), default="samples",
+                    help="samples: the 20 sample tickets; holdout: the held-out set written by Idan")
     ap.add_argument("--judge", action="store_true")
     ap.add_argument("--gap", type=float, default=4.0, help="seconds between tickets (free tier)")
     ap.add_argument("--only", help="comma separated ticket ids")
     ap.add_argument("--out")
     ap.add_argument("--md")
     a = ap.parse_args()
-    tickets = load_tickets()
+    tickets = load_tickets(a.set)
     if a.only:
         ids = set(a.only.split(","))
         tickets = [t for t in tickets if t["id"] in ids]
@@ -228,7 +239,7 @@ def main():
         rows, model = run_local(tickets, a.judge, a.gap)
         title = f"Full flow, {model}"
     elif a.from_log:
-        rows, model = run_from_log(tickets, Path(a.from_log))
+        rows, model = run_from_log(tickets, Path(a.from_log), a.set)
         title = f"Full flow, deployed backend logs, {model}"
     else:
         rows, model = run_api(tickets, a.api.rstrip("/"), a.gap)

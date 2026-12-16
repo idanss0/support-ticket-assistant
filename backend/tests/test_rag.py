@@ -158,7 +158,9 @@ def test_english_draft_for_hebrew_ticket_is_asked_again(monkeypatch):
 
         def generate_json(self, system, user, schema):
             if "category" in schema.get("properties", {}):
-                return {"category": "performance_crash", "urgency": "medium", "search_query": "AQ-909", "reason": "x"}
+                return {"reason": "x", "needs_medical_judgement": False, "category": "performance_crash",
+                        "impact": "partial", "procedure_in_progress": False, "measurements_may_be_wrong": False,
+                        "search_query": "AQ-909"}
             EnglishFirst.calls += 1
             if EnglishFirst.calls == 1:
                 return {"status": "answered", "answer": "Reinstall the graphics driver [c1].", "used_chunks": ["c1"]}
@@ -171,3 +173,33 @@ def test_english_draft_for_hebrew_ticket_is_asked_again(monkeypatch):
 def test_language_check_catches_greek():
     from app.rag import _language_problem
     assert _language_problem("פתחו את הגραפי ולחצו שמירה", "Hebrew")
+
+
+def test_urgency_follows_the_severity_table():
+    from app.rag import urgency_from_facts as u
+    assert u("blocked", True, False) == "critical"   # frozen with a patient on the table
+    assert u("partial", False, True) == "critical"   # measurements may be wrong
+    assert u("blocked", False, False) == "high"      # images do not arrive, license blocks work
+    assert u("partial", False, False) == "medium"    # reports must be sent to PACS manually
+    assert u("none", False, False) == "low"          # a question
+    assert u("none", True, False) == "low"           # a question during a case is still a question
+
+
+def test_clinical_label_needs_medical_judgement(monkeypatch):
+    p = Pipeline(FakeProvider())
+    monkeypatch.setattr(p.provider, "generate_json", lambda *a, **k: {
+        "reason": "asks whether the product reads cardiac CT", "needs_medical_judgement": False,
+        "category": "clinical_question", "impact": "none", "procedure_in_progress": False,
+        "measurements_may_be_wrong": False, "search_query": "cardiac CT supported"})
+    out = p.classify("does it read cardiac CT?")
+    assert out["category"] == "other" and out["urgency"] == "low"
+
+
+def test_referenced_section_is_added_to_the_passages():
+    p = Pipeline(FakeProvider())
+    by_id = {c["id"]: c for c in p.kb.chunks}
+    pointer = by_id["guide-88"]  # 11.7: "Request a license transfer (section 5.5)"
+    extra = p.referenced_sections([pointer])
+    assert [c["section"].split(" ")[0] for c in extra] == ["5.5"]
+    # nothing is added when retrieval already brought the section
+    assert p.referenced_sections([pointer, extra[0]]) == []
