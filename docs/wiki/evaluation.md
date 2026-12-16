@@ -360,3 +360,42 @@ The 20 tickets were written together with the manual, so their wording is close 
 - Embeddings: each text in a batch counts as one request (about 100 a minute). The first deploy hit 429 and re-embedded everything on each retry. Now: paced at 90 texts a minute, finished batches kept, keyword-only search while embeddings are unavailable.
 - gemini-3.5-flash-lite often answered 503 (high demand) in run 1; one ticket took about 3 minutes. Now: on 503/500/504 it switches to gemini-3.1-flash-lite (GEMINI_FALLBACK_MODEL).
 - The index lives in memory, and the free Railway plan sleeps the app, so every wake re-embeds 113 chunks. With ANALYZE_SEEDS_ON_START=1 every wake also re-analyzes the 20 tickets (about 40-60 calls).
+
+## Runs 6-9: the "not in docs" fix (dev, 2026-12-16)
+
+Problem: the answer step said "not in docs" (or only asked for details) although a passage that answers part of the ticket was retrieved, sometimes first (T30, T35). Four attempts, each run on all 47 tickets: the 20 samples, Idan's 10 (T21-T30), and three blind sets written by a separate Claude writer (T31-T35, H36-H41, H42-H47). Expectations for each blind set were committed before it was first run.
+
+- Run 6 (7f1fbb5): the draft reports which parts the passages cover, and is asked again if it says "not in docs" but lists some. Never fired: the model left the list empty whenever it said "not in docs".
+- Run 7 (d8caa2f): a separate call judges up to 4 passages (top 2 plus sections triage picked) and the draft is asked again with the ones that help. Fixed T35, H36, H41 (though the second look did not fire on those, so part of the change is the reworded rule or chance). New problems: T24 (export freeze) got steps for a live procedure; T30 and H44 came back "partial" with no source.
+- Run 8 (52b36d4): an answer with no source counts as "not in docs" and gets the second look; the check rejects passages for another situation. T24 fixed, but T30 and T25 came back as a bare request for details, and H36 went back to "not in docs".
+- Run 9 (f609e38): a bare request for details with no source also gets the second look.
+- Run 11 (b2a0cde): the language check also flags 7+ English words in a row inside a Hebrew reply (no false positives on 191 earlier Hebrew answers), quotes the words it rejects, and asks up to twice. Then (not run in full yet): Arabic letters inside a Hebrew word are replaced with their Hebrew sound-alike when every retry fails.
+- Run 10 (5c9ec10): a section whose heading ends with "during a live procedure" (11.5) is left out of the answer passages when triage says no procedure is running. Kept when one is.
+
+| Set | Measure | Run 6 | Run 7 | Run 8 | Run 9 | Run 10 |
+|---|---|---|---|---|---|---|
+| Samples (20) | answer vs escalate | 20/20 | 19/20 | 19/20 | 19/20 | 19/20 |
+| Samples (20) | urgency exact | 19/20 | 19/20 | 19/20 | 19/20 | 19/20 |
+| Idan's 10 | answer vs escalate | 10/10 | 9/10 | 8/10 | 9/10 | 10/10 |
+| Idan's 10 | cites an expected page | 5/8 | 5/8 | 4/8 | 7/8 | 8/8 |
+| Idan's 10 | urgency exact | 6/10 | 8/10 | 8/10 | 8/10 | 7/10 |
+| Blind 2 (5) | answer vs escalate | 4/5 | 5/5 | 5/5 | 5/5 | 5/5 |
+| Blind 3 (6) | answer vs escalate | 4/6 | 6/6 | 5/6 | 6/6 | 6/6 |
+| Blind 3 (6) | cites an expected page | 4/6 | 6/6 | 5/6 | 6/6 | 5/6 |
+| Blind 4 (6) | answer vs escalate | - | 6/6 | 6/6 | 6/6 | 6/6 |
+
+Run 11 against run 10: samples 19/20 both; Idan's 10 answer vs escalate 10/10 both, cites an expected page 7/8 (was 8/8); blind 2 5/5 to 4/5 (T33 Hebrew menus got a filler sentence from the reports section); blind 4 6/6 to 5/6 (H45 merging patient records was "answered" with one line, don't merge studies of different patients). Neither change touches those paths, so this reads as run-to-run variance, but it shows the cost of the partial-answer rule: a ticket the manual doesn't cover can get a filler sentence.
+
+Language in run 11: 7 drafts were rejected (6 with an Arabic letter inside a Hebrew word, 1 with an English sentence). 6 came back clean on a retry; T11 still had "وبדקו" after both retries, which the last-resort replacement now turns into "ובדקו". The replacement maps by sound, so it fixes most words but not all ("פيروس" becomes "פירוס", not "וירוס").
+
+Read by hand in run 9: T30 (PACS) gives the remote node and AE title checks from p. 8; T25 lists the slowness causes from p. 14; H36 points to the account manager (p. 12); T35 gives the backup steps from p. 11.
+
+Run 10 by hand: T24 now says the manual doesn't cover an export freeze and asks for the error and version (expected). T13, the one sample with a procedure running, still opens with what to do for the procedure. No other answer brings up a running procedure.
+
+Still wrong or open:
+- T24 was wrong in runs 7 and 9 (live-procedure steps for an export freeze); fixed in run 10 by leaving 11.5 out. If triage misses a procedure that is running, 11.5 is now left out too.
+- T35 (stray Arabic letter) and T25 (English list) from run 10 came back clean in run 11.
+- T16 (sample, LV module quote) is now answered from p. 12 while its label expects escalation. Arguably the label is wrong; not relabelled.
+- H42 urgency comes out critical (expected medium); 12.2 supports critical when measurements may be wrong. Urgency labels on the blind sets still wait for Idan.
+
+How much to trust this: answers move between runs with no code change (5-8 tickets change status run to run), so a one-ticket difference is noise. T30, T35, H36 and H41 were looked at while fixing, so they no longer count as clean tests. Blind set 4 was seen before runs 8 and 9. No fully unseen set has been run on the final version.

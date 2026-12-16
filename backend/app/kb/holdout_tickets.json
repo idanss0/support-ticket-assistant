@@ -1,0 +1,137 @@
+[
+ {
+  "id": "T21",
+  "language": "he",
+  "text": "לא מצליח להכנס למערכת, משתמש נעול"
+ },
+ {
+  "id": "T22",
+  "language": "he",
+  "text": "מערכת נורא איטית"
+ },
+ {
+  "id": "T23",
+  "language": "he",
+  "text": "מקבל הודעת error שאין מספיק זכרון"
+ },
+ {
+  "id": "T24",
+  "language": "he",
+  "text": "התוכנה קופאת שלוחצים על ליצא"
+ },
+ {
+  "id": "T25",
+  "language": "he",
+  "text": "לפתוח דוח לוקח הרבה זמן להטען"
+ },
+ {
+  "id": "T26",
+  "language": "he",
+  "text": "התמונות יוצאות מפוקסלות ולא חלקות ומובנות"
+ },
+ {
+  "id": "T27",
+  "language": "he",
+  "text": "למה אני עף מהמערכת כל הזמן בלי סיבה?"
+ },
+ {
+  "id": "T28",
+  "language": "he",
+  "text": "המדידות נראות לא תקינות לעומת המדידות הידניות"
+ },
+ {
+  "id": "T29",
+  "language": "he",
+  "text": "כל פעם שמנסה לייצא תמונה מקבל הודעת שגיאה"
+ },
+ {
+  "id": "T30",
+  "language": "he",
+  "text": "אין תקשורת למערכת הPACS"
+ },
+ {
+  "id": "T31",
+  "language": "he",
+  "text": "היי, התוכנה מנתקת אותי כל כמה דקות. אני באמצע למדוד QCA וזה זורק אותי למסך התחברות ואני צריכה להתחיל מהתחלה. אפשר להאריך את הזמן?"
+ },
+ {
+  "id": "T32",
+  "language": "he",
+  "text": "יש משולש צהוב למטה ליד השעון מהבוקר, כתוב משהו על service. אפשר להמשיך לעבוד ככה? יש לנו עוד 3 צנתורים היום"
+ },
+ {
+  "id": "T33",
+  "language": "he",
+  "text": "שלום, אחד הרופאים החדשים שואל אם יש אפשרות להעביר את כל התפריטים לעברית או לפחות את הדוח. איפה משנים את זה?"
+ },
+ {
+  "id": "T34",
+  "language": "en",
+  "text": "Hi, cant do calibrtion on the catheter anymore, it just says invalid and wont let me go to QCA. did something change after the update?"
+ },
+ {
+  "id": "T35",
+  "language": "he",
+  "text": "היי קיבלנו מייל אוטומטי שהגיבוי של הדאטאבייס נכשל הלילה, זה משהו שלנו או שלכם? תודה רבב"
+ },
+ {
+  "id": "H36",
+  "language": "he",
+  "text": "קיבלנו הודעה שהרשיון של התוכנה נגמר בעוד 14 יום. מי אחראי לחדש את זה, אנחנו או אתם? לא ברור לי למי לפנות"
+ },
+ {
+  "id": "H37",
+  "language": "he",
+  "text": "היי, טכנאית חדשה מתחילה אצלנו ביום ראשון. איך פותחים לה משתמש? היא צריכה לעשות מדידות אבל בלי לאשר דוחות"
+ },
+ {
+  "id": "H38",
+  "language": "en",
+  "text": "Windows keeps popping up asking to install updates and restart on the cath lab PC. Is it safe to let it run, or could it break ArteriQ? Also, is there a newer version than 4.2?"
+ },
+ {
+  "id": "H39",
+  "language": "he",
+  "text": "חיברנו מכשיר אנגיו חדש בחדר 2 והגדרנו AE title ו-IP כמו שכתוב, אבל הבדיקה נכשלת ולא מראה כלום. מה עוד צריך להגדיר בצד שלכם?"
+ },
+ {
+  "id": "H40",
+  "language": "he",
+  "text": "מופיעה הודעה שהדיסק כמעט מלא. אפשר למחוק את התיקייה עם התמונות הישנות? לא רוצה למחוק משהו שצריך"
+ },
+ {
+  "id": "H41",
+  "language": "he",
+  "text": "בדוח יוצא השם של מי שמחובר למחשב ולא של הרופא שעשה את הצנתור. איפה משנים את זה? וגם אפשר להוסיף לוגו של המחלקה לדוח?"
+ },
+ {
+  "id": "H42",
+  "language": "he",
+  "text": "שלום,\nאישרתי אתמול דוח QCA של מטופל (ניתוח של ה-LAD) ורק אחרי זה ראיתי שבדוח כתוב 45% היצרות, ובפועל אחרי שמדדתי שוב יצא לי בערך 70%. הדוח כבר נשלח. איך מתקנים דוח אחרי שהוא אושר? אפשר לבטל את האישור, או שצריך ליצור דוח חדש? ומה קורה לדוח הישן שכבר נשלח?\nועוד שאלה, לא קשורה: יש לנו שני מתמחים חדשים במכון. אפשר לתת להם הרשאה לאשר דוחות לבד, או שרק רופא בכיר יכול לאשר? אם אפשר, אשמח לדעת איפה זה מוגדר.\nתודה,\nד\"ר אורן שגיא, קרדיולוגיה פולשנית"
+ },
+ {
+  "id": "H43",
+  "language": "en",
+  "text": "Hi,\nOur privacy office received a complaint from a patient who believes someone without a clinical reason opened their cath study from September. I've been asked to find out which users opened or viewed that study on the ArteriQ workstation, and when.\nA few questions:\n- Does ArteriQ keep an access/audit log per patient or per study, or only general application logs?\n- If it does, where is it stored and can it be exported (CSV or similar) without a support engineer connecting?\n- How far back do the logs go? Is the retention configurable?\nWe're running 4.2, one workstation in the control room of Cath Lab 2. We need an answer for the privacy office by end of next week.\nThanks,\nMichal R.\nIT Clinical Systems"
+ },
+ {
+  "id": "H44",
+  "language": "he",
+  "text": "היי בדוחות שיוצאים מהמערכת התאריך הפוך, רשום 03/12 במקום 12/03. הרופאים מתלוננים. דחוף בבקשה"
+ },
+ {
+  "id": "H45",
+  "language": "he",
+  "text": "שלום רב,\nבלילה הגיע מטופל דחוף (STEMI) בלי תעודה, אז רשמנו אותו כ\"לא ידוע\" עם מספר זמני כמו שעושים בדרך כלל. בבוקר עודכן במערכת של בית החולים לתעודת זהות אמיתית, ועכשיו בארטריק יש לו שתי רשומות. בראשונה כל התמונות מהצנתור של הלילה, ובשנייה רק כמה סדרות שנשלחו שוב בבוקר.\nהרופא רוצה לעשות QCA ודוח אחד מסודר על שם המטופל האמיתי. יש דרך לאחד את שתי הרשומות? או לשנות את הפרטים ברשומה הראשונה? אני מפחדת לעשות משהו ולמחוק את התמונות.\nתודה,\nנטע, אחות מכון צנתורים"
+ },
+ {
+  "id": "H46",
+  "language": "en",
+  "text": "hello, one of our cardiologists asked me to pull up a patient's study from april this year to compare with today's case. I searched in ArteriQ and it's not there at all, only studies from the last few months show up. Is the workstation deleting old studies automaticaly?? How long does it keep them and can we change it so it keeps them longer? We didn't delete anything ourselves.\nAlso, is there a way to get the april one back to the workstation or is it gone for good\nThanks\nSandra, cath lab nurse"
+ },
+ {
+  "id": "H47",
+  "language": "he",
+  "text": "שלום,\nאנחנו רוצים שהרופא יראה את מסך ה-QCA על המסך הגדול שתלוי בחדר הצנתורים בזמן הפרוצדורה, ולא רק בחדר הבקרה. היום הוא יוצא באמצע כדי לראות את המדידות וזה לא נוח.\nאפשר לחבר את תחנת ArteriQ למסך הזה (יש לנו מטריצת וידאו בחדר)? צריך כרטיס מסך נוסף או הגדרה מיוחדת בתוכנה? וזה בכלל נתמך מבחינתכם או שזה ישפיע על משהו?\nיוסי, טכנאי מכון צנתורים"
+ }
+]

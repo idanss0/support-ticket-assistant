@@ -446,5 +446,353 @@
       "answer_should": "Backups are made by the site in Settings > Storage > Back up database to a chosen folder (weekly to a network share recommended); check the folder or share is reachable and run a backup by hand; logs are in C:\\ProgramData\\ArteriQ\\Logs; the e-mail itself is not described in the manual.",
       "labels": "draft by Claude, urgency to confirm by Idan"
     }
+  },
+  {
+    "id": "H36",
+    "language": "he",
+    "text": "קיבלנו הודעה שהרשיון של התוכנה נגמר בעוד 14 יום. מי אחראי לחדש את זה, אנחנו או אתם? לא ברור לי למי לפנות",
+    "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "licensing",
+      "acceptable_categories": [
+        "licensing"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 6
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 16
+        }
+      ],
+      "answer_should": "Yellow banner 30 days and red 7 days before expiry; after expiry no new analyses; license file requests go by e-mail to support (12.3); who pays or signs the renewal is not in the manual; after renewal restart ArteriQ if the banner stays (KI-4204).",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H37",
+    "language": "he",
+    "text": "היי, טכנאית חדשה מתחילה אצלנו ביום ראשון. איך פותחים לה משתמש? היא צריכה לעשות מדידות אבל בלי לאשר דוחות",
+    "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "access",
+      "acceptable_categories": [
+        "access"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 7
+        }
+      ],
+      "answer_should": "An Administrator adds a local user in Settings > Users (or maps an AD group in directory sign-in) with the Analyst role: analyses and reports, no approval; password at least 10 characters.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H38",
+    "language": "en",
+    "text": "Windows keeps popping up asking to install updates and restart on the cath lab PC. Is it safe to let it run, or could it break ArteriQ? Also, is there a newer version than 4.2?",
+    "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "installation_update",
+      "acceptable_categories": [
+        "installation_update",
+        "performance_crash"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 3
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 5
+        }
+      ],
+      "answer_should": "Known issue KI-4201: a Windows cumulative update can replace the graphics driver and cause AQ-909 or slowness; ask IT to block driver updates and reinstall the vendor driver if it happens; do not update during a procedure day; releases 4.2.1 to 4.2.3 exist; anything newer is not in the docs.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H39",
+    "language": "he",
+    "text": "חיברנו מכשיר אנגיו חדש בחדר 2 והגדרנו AE title ו-IP כמו שכתוב, אבל הבדיקה נכשלת ולא מראה כלום. מה עוד צריך להגדיר בצד שלכם?",
+    "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images"
+      ],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 8
+        }
+      ],
+      "answer_should": "Both sides must be configured: the node in Settings > DICOM > Remote nodes (AE title, IP, port, role) and ArteriQ on the angio system with the same AE title, IP and port; run Verify and read the result: AQ-104 means AE title mismatch, AQ-101 means IP, port, firewall or the device is off; ask which message they see.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H40",
+    "language": "he",
+    "text": "מופיעה הודעה שהדיסק כמעט מלא. אפשר למחוק את התיקייה עם התמונות הישנות? לא רוצה למחוק משהו שצריך",
+    "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash",
+        "dicom_images",
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        }
+      ],
+      "answer_should": "Do not delete the cache folder by hand; ArteriQ removes the oldest studies already sent to PACS below 15% free space; use Settings > Storage > Clean up now with an age; studies with unsent or draft reports stay; if full, AQ-901 and images stop arriving, so send pending reports.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H41",
+    "language": "he",
+    "text": "בדוח יוצא השם של מי שמחובר למחשב ולא של הרופא שעשה את הצנתור. איפה משנים את זה? וגם אפשר להוסיף לוגו של המחלקה לדוח?",
+    "author": "blind set 3: written by a separate Claude writer that saw only the product description and a list of topics to avoid, never the prompt or the fix; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 4
+        }
+      ],
+      "answer_should": "Templates are chosen in Settings > Reports; a Physician approves and signs the report (Analysts save drafts), so the physician should approve under their own account; changing the name field or adding a logo is not described, except Reset logo in Settings > Reports after an upgrade from 3.x (KI-4206).",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H42",
+    "language": "he",
+    "text": "שלום,\nאישרתי אתמול דוח QCA של מטופל (ניתוח של ה-LAD) ורק אחרי זה ראיתי שבדוח כתוב 45% היצרות, ובפועל אחרי שמדדתי שוב יצא לי בערך 70%. הדוח כבר נשלח. איך מתקנים דוח אחרי שהוא אושר? אפשר לבטל את האישור, או שצריך ליצור דוח חדש? ומה קורה לדוח הישן שכבר נשלח?\nועוד שאלה, לא קשורה: יש לנו שני מתמחים חדשים במכון. אפשר לתת להם הרשאה לאשר דוחות לבד, או שרק רופא בכיר יכול לאשר? אם אפשר, אשמח לדעת איפה זה מוגדר.\nתודה,\nד\"ר אורן שגיא, קרדיולוגיה פולשנית",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports",
+        "access"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 7
+        }
+      ],
+      "answer_should": "Approved reports are locked; correct with an Amendment, the original stays in the history (8.6); what happens to the copy already on the PACS is not described; approving needs the Physician role, which an Administrator assigns in user management (6.1). Not a clinical question.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H43",
+    "language": "en",
+    "text": "Hi,\nOur privacy office received a complaint from a patient who believes someone without a clinical reason opened their cath study from September. I've been asked to find out which users opened or viewed that study on the ArteriQ workstation, and when.\nA few questions:\n- Does ArteriQ keep an access/audit log per patient or per study, or only general application logs?\n- If it does, where is it stored and can it be exported (CSV or similar) without a support engineer connecting?\n- How far back do the logs go? Is the retention configurable?\nWe're running 4.2, one workstation in the control room of Cath Lab 2. We need an answer for the privacy office by end of next week.\nThanks,\nMichal R.\nIT Clinical Systems",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "other",
+      "acceptable_categories": [
+        "other",
+        "access"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "partial",
+        "not_in_docs",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        }
+      ],
+      "answer_should": "A per-study access or audit log is not described; the general logs are in C:\\ProgramData\\ArteriQ\\Logs, kept 30 days, and Help > Collect diagnostics makes a zip without images; retention settings and export to CSV are not described.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H44",
+    "language": "he",
+    "text": "היי בדוחות שיוצאים מהמערכת התאריך הפוך, רשום 03/12 במקום 12/03. הרופאים מתלוננים. דחוף בבקשה",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports",
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "not_in_docs",
+        "needs_more_info",
+        "partial"
+      ],
+      "sources": [],
+      "answer_should": "The date format on reports is not described in the docs; ask for version and an example report.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H45",
+    "language": "he",
+    "text": "שלום רב,\nבלילה הגיע מטופל דחוף (STEMI) בלי תעודה, אז רשמנו אותו כ\"לא ידוע\" עם מספר זמני כמו שעושים בדרך כלל. בבוקר עודכן במערכת של בית החולים לתעודת זהות אמיתית, ועכשיו בארטריק יש לו שתי רשומות. בראשונה כל התמונות מהצנתור של הלילה, ובשנייה רק כמה סדרות שנשלחו שוב בבוקר.\nהרופא רוצה לעשות QCA ודוח אחד מסודר על שם המטופל האמיתי. יש דרך לאחד את שתי הרשומות? או לשנות את הפרטים ברשומה הראשונה? אני מפחדת לעשות משהו ולמחוק את התמונות.\nתודה,\nנטע, אחות מכון צנתורים",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images",
+        "other"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "not_in_docs",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 12
+        }
+      ],
+      "answer_should": "Merging two records or editing patient details is not described; AQ-306 says to check patient details and not to merge studies of different patients; do not delete anything; escalate.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H46",
+    "language": "en",
+    "text": "hello, one of our cardiologists asked me to pull up a patient's study from april this year to compare with today's case. I searched in ArteriQ and it's not there at all, only studies from the last few months show up. Is the workstation deleting old studies automaticaly?? How long does it keep them and can we change it so it keeps them longer? We didn't delete anything ourselves.\nAlso, is there a way to get the april one back to the workstation or is it gone for good\nThanks\nSandra, cath lab nurse",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images",
+        "performance_crash",
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        }
+      ],
+      "answer_should": "Below 15% free space ArteriQ deletes the oldest studies whose reports were already sent to the PACS (9.1); unsent or draft studies are kept; query and retrieve the study from the PACS to get it back (11.1); changing the threshold or retention is not described.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "H47",
+    "language": "he",
+    "text": "שלום,\nאנחנו רוצים שהרופא יראה את מסך ה-QCA על המסך הגדול שתלוי בחדר הצנתורים בזמן הפרוצדורה, ולא רק בחדר הבקרה. היום הוא יוצא באמצע כדי לראות את המדידות וזה לא נוח.\nאפשר לחבר את תחנת ArteriQ למסך הזה (יש לנו מטריצת וידאו בחדר)? צריך כרטיס מסך נוסף או הגדרה מיוחדת בתוכנה? וזה בכלל נתמך מבחינתכם או שזה ישפיע על משהו?\nיוסי, טכנאי מכון צנתורים",
+    "author": "blind set 4: written by a separate Claude writer that saw only the product description and a list of topics to avoid, after the second fix was written; expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
+    "expected": {
+      "category": "installation_update",
+      "acceptable_categories": [
+        "installation_update",
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "not_in_docs",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 4
+        }
+      ],
+      "answer_should": "A second or room display is not described; only display requirements (1920x1080 minimum, 2560x1440 medical grade recommended) and graphics card requirements are given; escalate.",
+      "labels": "draft by Claude, urgency to confirm by Idan"
+    }
   }
 ]

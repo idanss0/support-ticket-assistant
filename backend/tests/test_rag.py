@@ -1,5 +1,6 @@
 """The RAG wiring, with the fake model (no network, no key). Answer quality is measured
 separately by scripts/eval.py against the real model."""
+import re
 import pytest
 from fastapi.testclient import TestClient
 
@@ -267,3 +268,219 @@ def test_answer_step_gets_the_picked_section():
     p.draft_answer("why do I keep getting thrown out", "en", [by_id["guide-87"]], picked=["6.5"])
     assert "section 6.5 Automatic sign-out" in SeesPassages.seen
     assert "section 12.1 Before you contact support" in SeesPassages.seen
+
+
+class RefusesFirst(FakeProvider):
+    """Draft says "not in docs"; the second look marks passages as helping or not; the retry answers if allowed."""
+
+    def __init__(self, helps: bool, retry_answers: bool = True, first_answers: bool = False):
+        super().__init__()
+        self.helps, self.retry_answers, self.first_answers = helps, retry_answers, first_answers
+        self.answer_calls = self.check_calls = 0
+
+    def generate_json(self, system, user, schema):
+        props = schema.get("properties", {})
+        if "passages" in props:
+            self.check_calls += 1
+            ids = re.findall(r"\[(c\d+)\]", user)
+            return {"passages": [{"id": i, "helps": self.helps and i == "c1", "part": "backup"} for i in ids]
+                    + [{"id": "c99", "helps": True, "part": "made up"}]}
+        if "status" in props:
+            self.answer_calls += 1
+            if self.first_answers:
+                return {"status": "partial", "answer": "Run a backup by hand [c1].", "used_chunks": ["c1"]}
+            if self.answer_calls == 1 or not self.retry_answers:
+                return {"status": "not_in_docs", "answer": "Not in the documentation.", "used_chunks": []}
+            hint = user.split("</ticket>")[-1]
+            assert "[c1] backup" in hint and "c99" not in hint
+            return {"status": "partial", "answer": "Run a backup by hand [c1].", "used_chunks": ["c1"]}
+        return super().generate_json(system, user, schema)
+
+
+def _backup_chunk(p):
+    return next(c for c in p.kb.chunks if c["section"].startswith("9.4"))
+
+
+def test_second_look_finds_a_passage_and_the_draft_is_asked_again():
+    prov = RefusesFirst(helps=True)
+    p = Pipeline(prov)
+    out = p.draft_answer("our database backup failed last night", "en", [_backup_chunk(p)])
+    assert prov.check_calls == 1 and prov.answer_calls == 2
+    assert out["status"] == "partial" and out["sources"][0]["page"] == _backup_chunk(p)["page"]
+
+
+def test_retry_that_still_finds_nothing_keeps_not_in_docs():
+    prov = RefusesFirst(helps=True, retry_answers=False)
+    p = Pipeline(prov)
+    out = p.draft_answer("our database backup failed last night", "en", [_backup_chunk(p)])
+    assert prov.answer_calls == 2 and out["status"] == "not_in_docs"
+
+
+def test_no_retry_when_the_second_look_finds_nothing():
+    prov = RefusesFirst(helps=False)
+    p = Pipeline(prov)
+    out = p.draft_answer("can the menus be in Hebrew", "en", [p.kb.chunks[0]])
+    assert prov.check_calls == 1 and prov.answer_calls == 1 and out["status"] == "not_in_docs"
+
+
+def test_no_second_look_when_the_draft_answers():
+    prov = RefusesFirst(helps=True, first_answers=True)
+    p = Pipeline(prov)
+    out = p.draft_answer("our database backup failed last night", "en", [_backup_chunk(p)])
+    assert prov.check_calls == 0 and out["status"] == "partial"
+
+
+def test_second_look_also_checks_sections_triage_picked():
+    prov = RefusesFirst(helps=False)
+    p = Pipeline(prov)
+    seen = []
+    orig = prov.generate_json
+
+    def spy(system, user, schema):
+        if "passages" in schema.get("properties", {}):
+            seen.append(user)
+        return orig(system, user, schema)
+    prov.generate_json = spy
+    others = [c for c in p.kb.chunks if c["doc_id"] == "guide" and not c["section"].startswith(("9.4", "12.1"))][:3]
+    p.draft_answer("our database backup failed last night", "en", others, picked=["9.4"])
+    assert seen and "Database backup" in seen[0]
+
+
+class EmptyPartial(RefusesFirst):
+    """First draft says "partial" but cites nothing; that counts as not in docs and gets the second look."""
+
+    def generate_json(self, system, user, schema):
+        props = schema.get("properties", {})
+        if "status" in props and "passages" not in props and self.answer_calls == 0:
+            self.answer_calls += 1
+            return {"status": "partial", "answer": "The docs do not cover every case, send more details.",
+                    "used_chunks": []}
+        return super().generate_json(system, user, schema)
+
+
+def test_partial_with_no_sources_counts_as_not_in_docs_and_gets_a_second_look():
+    prov = EmptyPartial(helps=True)
+    p = Pipeline(prov)
+    out = p.draft_answer("our database backup failed last night", "en", [_backup_chunk(p)])
+    assert prov.check_calls == 1 and prov.answer_calls == 2
+    assert out["status"] == "partial" and out["sources"]
+
+
+def test_partial_with_no_sources_and_nothing_found_is_not_in_docs():
+    prov = EmptyPartial(helps=False)
+    p = Pipeline(prov)
+    out = p.draft_answer("can the menus be in Hebrew", "en", [p.kb.chunks[0]])
+    assert out["status"] == "not_in_docs" and not out["sources"]
+
+
+class BareRequest(RefusesFirst):
+    """First draft only asks for details and cites nothing."""
+
+    def generate_json(self, system, user, schema):
+        props = schema.get("properties", {})
+        if "status" in props and "passages" not in props and self.answer_calls == 0:
+            self.answer_calls += 1
+            return {"status": "needs_more_info", "answer": "Please send the exact error and the version.",
+                    "used_chunks": []}
+        return super().generate_json(system, user, schema)
+
+
+def test_bare_request_for_details_gets_a_second_look():
+    prov = BareRequest(helps=True)
+    p = Pipeline(prov)
+    out = p.draft_answer("our database backup failed last night", "en", [_backup_chunk(p)])
+    assert prov.check_calls == 1 and out["status"] == "partial" and out["sources"]
+
+
+def test_bare_request_stays_when_nothing_helps():
+    prov = BareRequest(helps=False)
+    p = Pipeline(prov)
+    out = p.draft_answer("it does not work", "en", [p.kb.chunks[0]])
+    assert prov.check_calls == 1 and out["status"] == "needs_more_info"
+
+
+class RecordsAnswerPrompt(FakeProvider):
+    def __init__(self):
+        super().__init__()
+        self.answer_users = []
+
+    def generate_json(self, system, user, schema):
+        if "status" in schema.get("properties", {}) and "passages" not in schema.get("properties", {}):
+            self.answer_users.append(user)
+        return super().generate_json(system, user, schema)
+
+
+def _live_chunk(p):
+    return next(c for c in p.kb.chunks if c["section"].startswith("11.5"))
+
+
+def test_live_procedure_section_left_out_when_no_procedure_runs():
+    prov = RecordsAnswerPrompt()
+    p = Pipeline(prov)
+    p.draft_answer("the software freezes when I export", "en", [_live_chunk(p), _backup_chunk(p)], False)
+    assert "section 11.5" not in prov.answer_users[0] and "section 9.4" in prov.answer_users[0]
+
+
+def test_live_procedure_section_kept_when_a_procedure_runs():
+    prov = RecordsAnswerPrompt()
+    p = Pipeline(prov)
+    p.draft_answer("frozen with a patient on the table", "en", [_live_chunk(p)], True)
+    assert "section 11.5" in prov.answer_users[0]
+
+
+def test_english_sentence_inside_hebrew_reply_is_a_problem():
+    from app.rag import _language_problem
+    p = _language_problem("הסיבות: 1. Cache disk almost full or on a mechanical disk. 2. אנטי וירוס", "he")
+    assert "still in English" in p and "Cache disk" in p
+    # menu paths, error codes and citations stay allowed
+    assert not _language_problem("פתחו את Settings > Storage > Back up database ובדקו AQ-901 "
+                                 "(User and Service Guide, p. 11).", "he")
+
+
+def test_stray_letter_problem_names_the_word():
+    from app.rag import _language_problem
+    assert '"גיبוי"' in _language_problem("יוצר קובץ גיبוי בתיקייה", "he")
+
+
+class StrayTwice(FakeProvider):
+    """Draft has a stray letter twice, then comes back clean."""
+
+    def __init__(self, clean_on: int):
+        super().__init__()
+        self.calls, self.clean_on = 0, clean_on
+
+    def generate_json(self, system, user, schema):
+        props = schema.get("properties", {})
+        if "status" in props and "passages" not in props:
+            self.calls += 1
+            text = "יוצר קובץ גיבוי [c1]" if self.calls >= self.clean_on else "יוצר קובץ גיبוי [c1]"
+            return {"status": "partial", "answer": text, "used_chunks": ["c1"]}
+        return super().generate_json(system, user, schema)
+
+
+def test_language_retry_gets_a_second_chance():
+    prov = StrayTwice(clean_on=3)
+    p = Pipeline(prov)
+    out = p.draft_answer("הגיבוי נכשל", "he", [_backup_chunk(p)])
+    assert prov.calls == 3 and "ب" not in out["answer"]
+
+
+def test_language_retries_are_capped():
+    prov = StrayTwice(clean_on=99)
+    p = Pipeline(prov)
+    p.draft_answer("הגיבוי נכשל", "he", [_backup_chunk(p)])
+    assert prov.calls == 3
+
+
+def test_arabic_letters_inside_hebrew_words_are_replaced_as_a_last_resort():
+    from app.rag import _fix_arabic_in_hebrew_words
+    assert _fix_arabic_in_hebrew_words("פתחו Tools > Send Queue وبדקו קובץ גיبוי לשניצול") == \
+        "פתחו Tools > Send Queue ובדקו קובץ גיבוי לשניצול"
+    assert _fix_arabic_in_hebrew_words("ملف") == "ملف"  # a word with no Hebrew is left alone
+
+
+def test_stray_letter_fixed_when_retries_fail():
+    prov = StrayTwice(clean_on=99)
+    p = Pipeline(prov)
+    out = p.draft_answer("הגיבוי נכשל", "he", [_backup_chunk(p)])
+    assert "גיבוי" in out["answer"] and "ب" not in out["answer"]
