@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .db import Database
 
@@ -339,8 +339,17 @@ class TicketCreate(_PeopleChecks):
     requester_email: str = Field(default="", max_length=254)
     requester_site: str = Field(default="", max_length=120)
     channel: Literal["phone", "email", "portal"] = "portal"
-    opened_by: str = Field(default="", max_length=40)
+    # every new ticket has an opener; with no handler picked, the opener handles it (same as the form)
+    opened_by: str = Field(max_length=40)
     assigned_to: str = Field(default="", max_length=40)
+
+    @model_validator(mode="after")
+    def _opener_and_handler(self):
+        if not self.opened_by:
+            raise ValueError("opened_by: required, one of the agents")
+        if not self.assigned_to:
+            self.assigned_to = self.opened_by
+        return self
 
 
 class TicketUpdate(_PeopleChecks):

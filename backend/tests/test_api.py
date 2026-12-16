@@ -21,7 +21,7 @@ def test_seeded_inbox():
 
 
 def test_create_ticket_shape():
-    r = client.post("/tickets", json={"text": "ArteriQ shows AQ-104 Association rejected", "channel": "email"})
+    r = client.post("/tickets", json={"text": "ArteriQ shows AQ-104 Association rejected", "channel": "email", "opened_by": "dana"})
     assert r.status_code == 200
     body = r.json()
     assert set(body) >= {"id", "category", "urgency", "answer", "sources", "status"}
@@ -35,7 +35,7 @@ def test_ticket_rejects_empty():
 
 
 def test_update_feedback_escalate():
-    tid = client.post("/tickets", json={"text": "האם התוכנה עומדת בדרישות GDPR?"}).json()["id"]
+    tid = client.post("/tickets", json={"text": "האם התוכנה עומדת בדרישות GDPR?", "opened_by": "dana"}).json()["id"]
     r = client.patch(f"/tickets/{tid}", json={"answer": "טיוטה", "status": "open"})
     assert r.json()["answer_by"] == "agent" and r.json()["status"] == "open"
     assert client.post(f"/tickets/{tid}/feedback", json={"helpful": False}).json()["feedback"]["helpful"] is False
@@ -100,9 +100,16 @@ def test_create_with_requester_and_agents():
     assert row["opened_by"] == "dana" and row["assigned_to"] == "omer" and row["requester"] == "Karen Doyle"
 
 
-def test_create_without_people_still_works():
-    t = client.post("/tickets", json={"text": "ArteriQ is slow today"}).json()
-    assert t["requester"] == "" and t["opened_by"] == "" and t["assigned_to"] == ""
+def test_create_requires_opener_and_defaults_handler():
+    for missing in ({}, {"opened_by": ""}, {"opened_by": "  "}, {"assigned_to": "omer"}):
+        r = client.post("/tickets", json={"text": "ArteriQ is slow today", **missing})
+        assert r.status_code == 422, missing
+    t = client.post("/tickets", json={"text": "ArteriQ is slow today", "opened_by": "yossi"}).json()
+    assert t["requester"] == "" and t["opened_by"] == "yossi" and t["assigned_to"] == "yossi"
+    t = client.post("/tickets", json={"text": "ArteriQ is slow today", "opened_by": "yossi", "assigned_to": ""}).json()
+    assert t["assigned_to"] == "yossi"
+    t = client.post("/tickets", json={"text": "ArteriQ is slow today", "opened_by": "yossi", "assigned_to": "lior"}).json()
+    assert t["assigned_to"] == "lior"
 
 
 def test_requester_validation():

@@ -73,8 +73,10 @@ Confirmed by Idan on 2026-12-16.
    last choice. A real system would take the agent from the sign-in; a login was not worth the time for the
    course demo. opened_by is set once; assigned_to can change on the ticket page (history event each time).
    Validation (server and form): phone = digits, spaces and + - ( ) . with 7 to 15 digits; email = one @ and a
-   dot in the domain, plain characters only (safe inside a mailto: link); agent ids from the list. The API keeps all of them optional (scripts/eval.py and old
-   clients post text only); the form requires a name, a phone or an email, and the opener.
+   dot in the domain, plain characters only (safe inside a mailto: link); agent ids from the list. The form requires a name, a phone or an email, and the opener.
+   Since 2026-12-17 the API also requires opened_by on a new ticket, and sets assigned_to to the opener when
+   none is given, as the form does (Idan asked that every ticket have both). Requester details stay optional
+   in the API. Existing tickets on main and dev were filled the same day (high and critical to Tier 2).
    Sample tickets: fictional requesters in data/tickets/sample_tickets.json (copied to seed_tickets.json, still
    without the expected answers). Email domains end in .example (reserved, never real); Israeli numbers use
    0-000-xxxx (no subscriber number starts with 0), US numbers 555-01xx (reserved for fiction).
