@@ -528,3 +528,61 @@ Read by hand in run 17:
 How much to trust this: V05 was clean in 2 of 3 runs, and only one run has the final wording. V01 and V05 were
 used to write these rules, so they no longer count as unseen tests. What the run does show is that the change
 didn't cost anything on the 27 held-out tickets.
+
+## Run 18: after the new documents (dev, 2026-12-17)
+
+Commit 84d2eca on dev: the IT and network guide, the knowledge articles and the five Hebrew customer guides
+are in the knowledge base (156 searchable chunks, Hebrew guides are not searched by the model), plus Idan's
+5 new tickets N48-N52. One startup run with ANALYZE_SEEDS_ON_START=force, ANALYZE_HOLDOUT_ON_START=1,
+HOLDOUT_VERSION=4.2.3; flags reset to 0 afterwards. Log: data/eval/run18_newdocs_gemini_2026-12-17.log
+(58 tickets: 20 samples, 32 held-out, 6 version tickets).
+
+| Set | Measure | Before | Run 18 |
+|---|---|---|---|
+| Samples (20) | answer vs escalate | 19/20 (run 5) | 19/20 |
+| Samples (20) | category / urgency exact | 20/20 / 20/20 | 20/20 / 19/20 |
+| Samples (18) | top chunk on expected page | 89% | 89% |
+| Samples (16) | cites an expected page | 16/16 | 16/16 |
+| Version tickets (6) | version rule | 6/6 (run 17) | 6/6 |
+| Held-out (27, same tickets as run 17) | answer vs escalate | 27/27 | 27/27 |
+| Held-out (25) | retrieval hit@6 | 22/25 | 23/25 |
+| Held-out (25) | top chunk on expected page | 64% | 44% |
+| Held-out (19) | cites an expected page | 18/19 | 13/19 |
+| N48-N52 (5) | answer vs escalate | - | 5/5 |
+
+The samples did not move (the T16 miss and its "partial" are as in run 5; T20 urgency high instead of low).
+
+The held-out drop in "cites an expected page" is mostly the score, not the answers. The expected pages were
+written before the new documents existed, so a reply that cites a new document counts as a miss. Read by hand:
+- H36 (who renews the license): cites IT guide 1.1 (hospital IT asks, Northwind issues). Correct, and more direct.
+- H38 (Windows updates on the cath lab PC): cites IT guide 5.1 (update policy). Better than before. It says
+  "answered" but leaves the second question (is there a newer version) unanswered.
+- H39 (new angio room, Verify fails): cites knowledge article 2.1, the exact procedure. Better.
+- H41 (wrong physician name in the report): cites article 4.1 (the field comes from the DICOM header). Better.
+- T29 (export error): lost the export codes page and now only gives the code ranges. A real, small loss.
+- H44 (date format, a "not in docs" ticket): was "not_in_docs", now "partial" from article 4.1, and stretches it:
+  the article says an empty field means the angiography system didn't send the value; the reply says "empty or
+  wrong". It does say the date format itself is not covered. The only one of the 12 "not in docs" tickets that
+  the new documents touched; the other 11 cite nothing new.
+- T26 went from "partial" to "needs_more_info", T35 the other way: both still route correctly.
+
+Idan's tickets N48-N52, read by hand. They are topic-aware, not blind: Idan wrote them after he was told which
+topics the new documents cover. Expected answers were drafted from the documents before the run.
+- N48 (account lockout): correct. 5 tries, 15 minutes, AQ-602, admin unlock under Settings > Users > Unlock,
+  guide 6.3. Leaves out that directory accounts are unlocked by hospital IT.
+- N49 (can't connect, firewall): weak. It reads the ticket as a sign-in problem, opens with the emergency local
+  account (the same pattern as V05) and the LDAPS port, and never asks what doesn't connect or mentions the
+  image port rule (IT guide 3.1). Urgency high (expected medium). One Hebrew typo in the reply.
+- N50 (new PC, can't get in): right sources (guide 5.5, article 1.2), but the reply stops mid-sentence after the
+  first step. The model returned valid JSON with a cut answer, so no check caught it. Seen once in this run.
+- N51 (first time use): weak. It cites the IT acceptance checklist (IT guide 7.1), which is for IT before go-live,
+  not for a new user, and ends with a request for an error code that doesn't fit. The workflow chapter and the
+  training studies article were not retrieved. It does say the rest is not covered.
+- N52 (update to the latest version): correct. Guide 4.3 steps, backup first (9.4), Verify after.
+
+Customer guides: N48, N49, N50 and N52 would show a Hebrew guide on the ticket (sign-in, sign-in, license,
+update). N51 shows none, which is right since nothing it cited is covered by a guide.
+
+How much to trust this: one run, and runs move a ticket or two with no code change. The new documents did not
+cost anything on routing (32/32 held-out, 19/20 samples). Two of Idan's five tickets get a weak answer, and one
+was cut off. Not fixed here: the cut answer would need a check that retries when the reply ends mid-word.
