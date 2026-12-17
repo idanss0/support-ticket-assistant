@@ -53,7 +53,8 @@ def test_version_is_cleaned_before_it_reaches_a_prompt(raw, ok):
 
 
 def test_answer_prompt_has_the_version_rule():
-    s = ANSWER_SYSTEM.format(language="Hebrew", procedure="no", version="4.2.1")
+    s = ANSWER_SYSTEM.format(language="Hebrew", procedure="no", version="4.2.1", version_detail="",
+                             version_known="")
     assert "Installed version, from the ticket form: 4.2.1" in s
     assert "Never say that a version fixes something unless a passage" in s
 
@@ -124,3 +125,17 @@ def test_ticket_version_reaches_the_pipeline(monkeypatch, tmp_path):
                                  "opened_by": "dana"}).json()
     assert t["analyzed_at"]
     assert any("<installed_version>4.2.0</installed_version>" in u for _, u, _ in Records.calls)
+
+
+def test_known_version_is_not_asked_for():
+    Records.calls = []
+    Pipeline(Records()).analyze("Node service stops, AQ-903", "en", "4.2.2")
+    system = next(s for s, u, sch in reversed(Records.calls) if "status" in sch.get("properties", {}))
+    assert "do not ask for the version" in system and "message, the version," not in system
+
+
+def test_unknown_version_may_be_asked_for():
+    Records.calls = []
+    Pipeline(Records()).analyze("Node service stops, AQ-903", "en", "")
+    system = next(s for s, u, sch in reversed(Records.calls) if "status" in sch.get("properties", {}))
+    assert "message, the version," in system and "already known from the form" not in system

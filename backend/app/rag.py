@@ -187,8 +187,8 @@ Rules:
    checks (most likely first) and set status "partial". If the ticket is too vague to act on at all (no
    error, no symptom), set status "needs_more_info". For "partial", "not_in_docs" and "needs_more_info",
    end with a short request for the details from the passage "Before you contact support" that the ticket
-   does not already give (for example the exact error code and message, the version, what the user was
-   doing). Ask only for what is missing and would help.
+   does not already give (for example the exact error code and message, {version_detail}what the user was
+   doing). Ask only for what is missing and would help.{version_known}
 5. Procedure in progress right now (from triage): {procedure}. Only if yes, start with what to do right now
    for the patient's procedure to continue. If no, do not mention a running procedure.
 6. Never give clinical advice (diagnosis, treatment, what a measurement means for a patient).
@@ -208,7 +208,9 @@ Rules:
    - Fixed in a newer version than the installed one, and it is the ticket's problem: say in which version it
      was fixed and recommend updating to that version or later, together with any steps or workaround the
      other passages give for now.
-   - The installed version already has the fix: do not say that updating would fix it.
+   - The installed version already has the fix for the ticket's problem: say that the installed version
+     already includes that fix and do not say that updating would fix it. Then give the steps from the other
+     passages.
    - Installed version unknown and a fixed issue is the ticket's problem: say in which version it was fixed
      and ask which version is installed (Help > About).
    - A known issue that affects the installed version and is the ticket's problem: say it is a known issue in
@@ -557,8 +559,13 @@ class Pipeline:
             + (f"\n{note}" if (note := version_check(c, version)) else "") for ref, c in refs.items())
         user = f"<passages>\n{passages}\n</passages>\n\n<ticket>\n{text}\n</ticket>"
         lang = "Hebrew" if language == "he" else "English"
-        system = ANSWER_SYSTEM.format(language=lang, procedure="yes" if procedure_in_progress else "no",
-                                      version=version or "unknown")
+        system = ANSWER_SYSTEM.format(
+            language=lang, procedure="yes" if procedure_in_progress else "no", version=version or "unknown",
+            # with the version in the prompt the model asked for it in most "partial" replies even when the
+            # form gave it (dev run 2026-12-17, 17 of 27), so the request for details leaves it out then
+            version_detail="" if version else "the version, ",
+            version_known=(f" The installed version ({version}) is already known from the form: do not ask"
+                           " for the version, even though the passage lists it.") if version else "")
         out = self._clean_draft(system, user, language)
         result = self._finish(out, refs)
         # "needs more info" with nothing from the manual is the same miss (run 8: T30 "no connection to PACS"
