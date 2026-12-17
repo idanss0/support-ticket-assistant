@@ -47,3 +47,12 @@ def test_no_native_dir_auto_left():
 def test_ltr_items_sit_on_the_right_edge():
     assert '#view [dir="ltr"], #modal-root [dir="ltr"] { text-align: right; }' in CSS
     assert "#view .prose[dir=\"ltr\"]" in CSS
+
+
+def test_answer_direction_ignores_hebrew_page_chips():
+    # An English answer with two "הערות גרסה · עמ' 4" chips came out RTL (".the banner stays" at the line start),
+    # because the chips' Hebrew counted toward the paragraph. The answer's direction comes from its own words.
+    body = re.search(r"function answerView\([\s\S]*?\n}\n", APP).group(0)
+    assert 'dir: "auto"' not in body
+    assert "bidiDir(String(text" in body and "CITE_RE.source" in body
+    assert 'class: "cite", type: "button", dir: "rtl"' in APP

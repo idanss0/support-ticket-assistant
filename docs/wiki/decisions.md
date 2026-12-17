@@ -182,10 +182,11 @@ Confirmed by Idan on 2026-12-16.
    stays as cards on a phone. Not taken: macros, tags, followers, custom fields, ticket merge: more screen than
    the course project needs.
 
-## Mixed Hebrew and English text (Dec 17)
-The browser's own `dir="auto"` looks at the first strong letter, so a Hebrew label that opens with an English word
-("DICOM ותמונות", "ArteriQ לא נפתח") turned left-to-right, and number-only text (versions) went to the left.
-The app decides the direction itself (`bidiDir` in app.js, Hebrew at a fifth of the letters is enough) and sets
-`dir` explicitly, so all engines (Chrome, Safari/WebKit on iPhone, Chrome on Android) get the same answer.
-Alignment rule: the UI is right to left, so short English items sit on the right edge with everything else;
-long English paragraphs keep the left edge, where English is read. One CSS block at the end of style.css.
+16. Mixed Hebrew and English text (2026-12-17, Idan's screenshots from desktop and phone). The browser's own
+   `dir="auto"` looks at the first strong letter, so a Hebrew label that opens with an English word ("DICOM
+   ותמונות", "ArteriQ לא נפתח") turned left-to-right, and number-only text (versions) went to the left. The app
+   decides the direction itself (`bidiDir` in app.js, Hebrew at a fifth of the letters is enough) and sets `dir`
+   explicitly, so all engines (Chrome, Safari/WebKit on iPhone, Chrome on Android) get the same answer. Alignment
+   rule: the UI is right to left, so short English items sit on the right edge with everything else; long English
+   paragraphs keep the left edge, where English is read. One CSS block at the end of style.css. The page chips
+   inside an answer are left out of the count, so an English answer with Hebrew chips stays left to right.
