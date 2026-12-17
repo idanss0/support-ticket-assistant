@@ -289,6 +289,24 @@ RESOLUTION_TEXT = {
 }
 
 
+# What usually closes a ticket of each category when the first line handled it (no escalation), so the demo
+# doesn't close a training request with "setting changed" or a login problem with a hardware swap.
+CLOSE_MIX = {
+    "dicom_images": {"docs_steps": 40, "config_change": 35, "no_fault_found": 10, "user_training": 5,
+                     "duplicate": 5, "no_response": 5},
+    "performance_crash": {"docs_steps": 30, "config_change": 30, "software_update": 15, "no_fault_found": 15,
+                          "duplicate": 5, "no_response": 5},
+    "analysis_reports": {"user_training": 35, "docs_steps": 35, "config_change": 20, "duplicate": 5,
+                         "no_response": 5},
+    "installation_update": {"docs_steps": 40, "software_update": 30, "config_change": 20, "duplicate": 5,
+                            "no_response": 5},
+    "access": {"config_change": 40, "docs_steps": 30, "user_training": 20, "duplicate": 5, "no_response": 5},
+    "licensing": {"docs_steps": 60, "config_change": 25, "duplicate": 10, "no_response": 5},
+    "other": {"user_training": 45, "docs_steps": 35, "config_change": 15, "no_response": 5},
+}
+HARDWARE = {"dicom_images", "performance_crash", "installation_update"}  # where a field visit makes sense
+
+
 def resolution_for(t: Ticket) -> tuple[str, str]:
     """A resolution code and canned text for a resolved demo ticket, the same for the same ticket id every time
     (its own random stream, so the rest of the demo history is unchanged)."""
@@ -296,15 +314,14 @@ def resolution_for(t: Ticket) -> tuple[str, str]:
     if t.category == "clinical_question" or t.answer_status == "clinical":
         code = "referred"
     elif t.escalation is not None:
-        code = _pick(rng, {"tier2_fix": 55, "software_update": 15, "field_service": 15, "config_change": 15}
-                     if t.escalation.reason == "bug_suspected" else
-                     {"tier2_fix": 45, "config_change": 30, "field_service": 15, "no_fault_found": 10})
-    elif t.answer_status == "needs_more_info":
-        code = _pick(rng, {"no_response": 35, "user_training": 25, "config_change": 20, "docs_steps": 20})
-    else:
-        w = {"docs_steps": 50, "config_change": 18, "user_training": 16, "no_fault_found": 6, "duplicate": 4,
-             "no_response": 6}
-        if t.category == "installation_update":
-            w["software_update"] = 25
+        w = ({"tier2_fix": 55, "software_update": 15, "field_service": 15, "config_change": 15}
+             if t.escalation.reason == "bug_suspected" else
+             {"tier2_fix": 45, "config_change": 30, "field_service": 15, "no_fault_found": 10})
+        if t.category not in HARDWARE:
+            w["tier2_fix"] += w.pop("field_service")
         code = _pick(rng, w)
+    elif t.answer_status == "needs_more_info":
+        code = _pick(rng, {"no_response": 40, "docs_steps": 30, "user_training": 30})
+    else:
+        code = _pick(rng, CLOSE_MIX.get(t.category, CLOSE_MIX["other"]))
     return code, RESOLUTION_TEXT[code][t.language]

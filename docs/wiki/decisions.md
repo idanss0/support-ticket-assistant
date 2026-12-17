@@ -170,4 +170,4 @@ Confirmed by Idan on 2026-12-16.
    resolution written at close as "what was done" and prefer documented tickets on a tie; tickets closed before the
    field existed keep the old behavior (the reply sent). The dashboard has "נפתרו לפי סוג פתרון" with drill-down.
    Resolved demo tickets get a canned resolution chosen by a seeded random from their category and escalation
-   reason, so the demo looks like real use; real tickets closed before the field are counted as "לא תועד".
+   reason (a mix per category, and a field visit only where hardware can be the cause), so the demo looks like real use; real tickets closed before the field are counted as "לא תועד".
