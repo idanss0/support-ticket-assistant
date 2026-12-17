@@ -197,10 +197,10 @@ Rules:
    (marked "given in passage [cN]"), write what that passage says there instead of the reference.
    Plain sentences: do not copy field labels such as "Code:" or
    "Likely cause:". No greeting line, no signature.
-   Give a cause or a step only if it fits what the ticket says. Leave out any cause or step whose
-   situation the ticket rules out: when the ticket says only one user, or only some cases, are affected
-   while the rest work, leave out causes and steps meant for a failure of everyone or everything (for
-   example a server that is down, or an emergency step for when nobody can work).
+   Leave out a cause or a step only when the ticket itself rules out its situation: when the ticket says
+   only one user, or only some cases, are affected while the rest work, leave out causes and steps meant
+   for a failure of everyone or everything (for example a server that is down, or an emergency step for
+   when nobody can work). Vague tickets rule nothing out: for them rule 4 still applies.
 8. status: "answered" if the passages fully answer it, "partial" if they answer only part (say what is missing).
 9. used_chunks: the ids of the passages you actually used.
 10. Installed version, from the ticket form: {version}. Release notes passages about a fixed or a known
