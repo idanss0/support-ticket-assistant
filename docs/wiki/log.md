@@ -60,3 +60,6 @@
 
 ### Ticket page keeps its place after a change (fix, dev)
 Found in the live check on dev: adding a note, a file or changing a field reloaded the whole ticket page and jumped back to the top, which is worse now that the activity stream sits in the middle of the page. `viewTicket` now refreshes in place (no loading line) and puts the page back at the same scroll position. If the agent left the ticket while it reloaded, the old page is not drawn over the new one. Frontend only, no API change. 296 tests pass.
+
+### SLA badge reads naturally (fix, dev)
+The compact SLA badge in the inbox said "חריגה 1 שע'". It now uses the Hebrew words for one and two (שעה, שעתיים, יום, יומיים), as the SLA box on the ticket already did. Frontend only.
