@@ -668,3 +668,18 @@ passages that main already has, so main has them too.
 
 What the new documents bring that main lacks: better answers on H36, H38, H39 and H41 (run 18), the Hebrew
 customer guides, and answers for Idan's N48 and N52.
+
+## Similar tickets: threshold (2026-12-17, dev, gemini-embedding-001 SEMANTIC_SIMILARITY)
+Scores read from GET /tickets/{id}/similar on dev with the floor at 0.5, on the 36 real tickets:
+| Ticket | Match | Score | Same problem? |
+|---|---|---|---|
+| T27 kicked out of the system | T19 app closes by itself | 1.00 | yes (triage read both as a crash) |
+| T36 images don't arrive | T02 images from the angio don't arrive | 0.959 | yes |
+| T21 user locked | T07 lockout AQ-602 | 0.897 | yes |
+| T27 | T23 memory error | 0.888 | no, same category |
+| T29 image export error | T24 freezes on export | 0.866 | related, not the same |
+| T36 | T11 reports don't reach PACS | 0.857 | no, same category |
+| T21 | T31 signed out every few minutes | 0.838 | no |
+| T33 Hebrew menus | best match T12 | 0.759 | no, other category |
+Floor set to 0.89, and a match more than 0.05 below the best one is dropped. The margin is thin (0.888 vs 0.897) and
+the sample small, so a different-problem ticket at 0.89+ can still show up. GAP_JOIN_SCORE uses the same 0.89.

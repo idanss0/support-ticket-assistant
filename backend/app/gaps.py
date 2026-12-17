@@ -64,9 +64,9 @@ STATUSES = {False: ("not_in_docs",), True: ("not_in_docs", "partial")}
 
 def join_score() -> float:
     try:
-        return float(os.getenv("GAP_JOIN_SCORE", "0.80"))
+        return float(os.getenv("GAP_JOIN_SCORE", "0.89"))
     except ValueError:
-        return 0.80
+        return 0.89
 
 
 def group_key(ids: list[str]) -> str:

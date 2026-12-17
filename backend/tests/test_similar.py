@@ -156,3 +156,17 @@ def test_endpoint_without_model(monkeypatch, tmp_path):
     monkeypatch.setattr(main, "ticket_vectors", None)
     d = TestClient(main.app).get("/tickets/T01/similar").json()
     assert d["items"] == [] and d["reason"] in ("model_off", "not_analyzed")
+
+
+def test_a_match_far_below_the_best_is_dropped(tmp_path, monkeypatch):
+    s = _store(tmp_path)
+    a = _analyzed(s, "T01", "PACS send fails association rejected")
+    _analyzed(s, "T02", "PACS send fails association rejected")
+    _analyzed(s, "T03", "PACS send slow")
+    monkeypatch.setenv("SIMILAR_MIN_SCORE", "0.1")
+    v = TicketVectors(FakeProvider())
+    vecs = v.ensure(s.list())
+    far = float(vecs["T03"] @ vecs["T01"])
+    assert far < 0.95  # T03 shares a word or two, T02 is the same text
+    ids = [x["id"] for x in similar_to(a, s.list(), v)["items"]]
+    assert ids[0] == "T02" and "T03" not in ids

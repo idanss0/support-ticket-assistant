@@ -56,8 +56,8 @@ the document list from `data/manuals/catalog.json`.
 | MAX_MODEL_CALLS_PER_DAY | 400 | cap on Gemini calls per server per day (public demo, no sign-in) |
 | ALLOWED_ORIGINS | * | frontend origins for CORS |
 | ADMIN_KEY | - | Admin code for saving in the admin screens (agents, SLA). 8+ characters; unset or shorter = saving is off (503). Viewing stays open. Set only in Railway, never in the repo. |
-| SIMILAR_MIN_SCORE | 0.80 | lowest similarity (cosine, 0-1) for a ticket to show under "פניות דומות" |
-| GAP_JOIN_SCORE | 0.80 | lowest similarity for a ticket to join a knowledge gap group |
+| SIMILAR_MIN_SCORE | 0.89 | lowest similarity (cosine, 0-1) for a ticket to show under "פניות דומות" |
+| GAP_JOIN_SCORE | 0.89 | lowest similarity for a ticket to join a knowledge gap group |
 | DATABASE_URL | - | Postgres connection (Supabase shared pooler). Without it tickets live in memory only. See [database.md](database.md). |
 
 ## Evaluation
