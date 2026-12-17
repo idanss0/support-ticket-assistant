@@ -1315,7 +1315,7 @@ function resolveDialog(t, done, cancelled) {
 // The note is optional and becomes a work note.
 function statusNoteDialog(t, to, label, placeholder, done, cancelled) {
   const note = h("textarea", { rows: 3, dir: "auto", maxlength: 2000, placeholder });
-  const btn = h("button", { class: "btn primary" }, `העברה ל${L.status[to]}`);
+  const btn = h("button", { class: "btn primary" }, t.status === "resolved" ? "פתיחה מחדש" : "עדכון הסטטוס");
   btn.addEventListener("click", async () => {
     btn.disabled = true;
     try {
