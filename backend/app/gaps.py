@@ -112,7 +112,7 @@ class GapAdvisor:
         self.provider = provider
         self._lock = threading.Lock()
         self._names: dict[str, dict] = {}
-        self._last_refresh = 0.0
+        self._last_refresh = -1e9   # far in the past, so the first refresh works right after boot
         self._last_call = -1e9
         self._failed_at: Optional[float] = None
         try:
