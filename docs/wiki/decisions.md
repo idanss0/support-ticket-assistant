@@ -64,7 +64,7 @@ Confirmed by Idan on 2026-12-16.
    in memory, and /health shows storage "memory" with the error. A failed write is logged and shown on /health;
    the request still succeeds.
 
-8. Requester contact details and agents (2026-12-16).
+8. Requester contact details and agents (2026-12-16). The agent list part is replaced by 9.
    Idan opened a ticket and found no place for the requester's phone or email, and no record of which support
    agent opened it. Added: requester (name), requester_site (hospital or site), requester_phone,
    requester_email, opened_by, assigned_to.
@@ -81,4 +81,19 @@ Confirmed by Idan on 2026-12-16.
    without the expected answers). Email domains end in .example (reserved, never real); Israeli numbers use
    0-000-xxxx (no subscriber number starts with 0), US numbers 555-01xx (reserved for fiction).
    Rows saved before the change get these values on start, only where opened_by is empty, so later edits stay.
+
+9. Agent management and settings (2026-12-17, Idan accepted the defaults).
+   Agents moved from a fixed list in code to the agents table: name, tier 1/2, email, active. An agent is
+   deactivated, never deleted, so tickets and the dashboard keep their history. Inactive agents are left out of
+   every "pick an agent" list (new ticket, assignment) but stay in the inbox and dashboard filters, marked.
+   The server refuses a new ticket or an assignment to an inactive agent, and refuses to deactivate the last
+   active one (409). Limit 50 agents.
+   Settings: SLA targets per urgency (response and resolution, 5 minutes to 30 days, response <= resolution).
+   A change applies to the whole history: the dashboard recalculates every ticket with the new targets. Categories
+   are not editable, because the classifier's enum and the evaluation depend on them.
+   Protection: no login in this app, so saving in the admin screens needs an admin code (ADMIN_KEY on the
+   server, sent in the X-Admin-Key header, compared with hmac.compare_digest). Reading stays open. Unset or
+   shorter than 8 characters = saving is off (503). 5 wrong codes from one caller in 10 minutes = 429 for 10
+   minutes (caller = last X-Forwarded-For entry, which Railway's proxy sets). The browser keeps the code in
+   sessionStorage for that tab only. This protects a public demo from casual edits; it is not user management.
 

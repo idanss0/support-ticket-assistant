@@ -29,7 +29,12 @@ const state = {
   dashFilters: { range: "30" },
 };
 const agentName = (id) => (state.agents.find((a) => a.id === id) || {}).name || id;
-const agentOptions = () => Object.fromEntries(state.agents.map((a) => [a.id, `${a.name} (דרג ${a.tier})`]));
+// For picking an opener or handler: active agents only (plus keep, the ticket's current agent, if inactive).
+// For filters over the history: every agent, inactive ones marked.
+const agentLabel = (a) => `${a.name} (דרג ${a.tier})${a.active === false ? " · לא פעיל/ה" : ""}`;
+const agentOptions = (keep = "") => Object.fromEntries(state.agents
+  .filter((a) => a.active !== false || a.id === keep).map((a) => [a.id, agentLabel(a)]));
+const allAgentOptions = () => Object.fromEntries(state.agents.map((a) => [a.id, agentLabel(a)]));
 // Same basic checks as the server (backend/app/tickets.py)
 const PHONE_RE = /^[0-9+()\-. ]*$/;
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
@@ -66,7 +71,7 @@ async function api(path, opts = {}) {
     const res = await fetch(API + path, {
       ...opts,
       signal: ctrl.signal,
-      headers: opts.body ? { "Content-Type": "application/json" } : undefined,
+      headers: { ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
     });
     setServerState("ok");
@@ -74,7 +79,18 @@ async function api(path, opts = {}) {
       let msg = `שגיאה מהשרת (${res.status})`;
       if (res.status === 404) msg = "לא נמצא";
       if (res.status === 422) msg = "הנתונים ששלחת לא תקינים";
-      throw new Error(msg);
+      const detail = res.status >= 400 && res.status !== 422 ? (await res.json().catch(() => ({}))).detail : "";
+      const known = {
+        "wrong admin code": "קוד המנהל שגוי",
+        "too many wrong admin codes, try again in 10 minutes": "יותר מדי קודים שגויים. נסו שוב בעוד 10 דקות.",
+        "admin code not set on the server (ADMIN_KEY, 8+ characters)": "קוד מנהל לא הוגדר בשרת (ADMIN_KEY)",
+        "at least one agent must stay active": "צריך להשאיר לפחות נציג/ה פעיל/ה אחד/ת",
+        "too many agents": "הגעתם למספר הנציגים המרבי (50)",
+      };
+      if (known[detail]) msg = known[detail];
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
     }
     return await res.json();
   } catch (e) {
@@ -283,8 +299,8 @@ async function viewInbox(root) {
         const closed = filtersEl.classList.toggle("closed");
         e.currentTarget.setAttribute("aria-expanded", closed ? "false" : "true");
       } }, hiddenOn ? `עוד מסננים (${hiddenOn})` : "עוד מסננים"),
-    select("assigned_to", { none: "לא משויכות", ...agentOptions() }, "כל המטפלים", "sec"),
-    select("opened_by", agentOptions(), "נפתחה על ידי: כולם", "sec"),
+    select("assigned_to", { none: "לא משויכות", ...allAgentOptions() }, "כל המטפלים", "sec"),
+    select("opened_by", allAgentOptions(), "נפתחה על ידי: כולם", "sec"),
     select("site", Object.fromEntries(state.sites.map((s) => [s, s])), "כל בתי החולים", "sec"),
     select("channel", L.channel, "כל הערוצים", "sec"),
     select("language", { he: "עברית", en: "English" }, "כל השפות", "sec"));
@@ -605,7 +621,8 @@ async function viewDashboard(root) {
           h("thead", {}, h("tr", {}, ["נציג/ה", "נפתחו בטווח", "פתוחות עכשיו", "נפתרו", "עמידה ב-SLA", "תגובה ראשונה"]
             .map((c) => h("th", {}, c)))),
           h("tbody", {}, agentRows.map((a) => h("tr", {},
-            h("td", {}, h("span", { class: "agent-name" }, a.name), h("span", { class: "muted small" }, ` דרג ${a.tier}`)),
+            h("td", {}, h("span", { class: "agent-name" }, a.name),
+              h("span", { class: "muted small" }, ` דרג ${a.tier}${a.active === false ? " · לא פעיל/ה" : ""}`)),
             countCell(a.total, a.drill_total), countCell(a.open_now, a.drill_open), countCell(a.resolved, a.drill_resolved),
             h("td", { class: a.sla_pct != null && a.sla_pct < 80 ? "bad" : "" }, pct(a.sla_pct)),
             h("td", {}, fmtMinutes(a.avg_first_response_min)))))))
@@ -710,7 +727,7 @@ async function viewTicket(root, id) {
         h("label", { class: "inline" }, "מטפל/ת ",
           h("select", { onchange: (e) => patch({ assigned_to: e.target.value }, e.target.value ? `שויכה ל${agentName(e.target.value)}` : "השיוך הוסר") },
             h("option", { value: "", selected: !t.assigned_to }, "לא משויכת"),
-            Object.entries(agentOptions()).map(([v, txt]) => h("option", { value: v, selected: v === t.assigned_to }, txt)))),
+            Object.entries(agentOptions(t.assigned_to)).map(([v, txt]) => h("option", { value: v, selected: v === t.assigned_to }, txt)))),
         t.status !== "escalated" && h("button", { class: "btn warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2"),
         t.status !== "resolved" && h("button", { class: "btn good", onclick: () => patch({ status: "resolved" }, "הפנייה סומנה כנפתרה") }, "סימון כנפתרה"))),
     t.escalation && h("div", { class: "notice warn" },
@@ -939,7 +956,8 @@ async function viewNew(root) {
   const email = h("input", { type: "email", maxlength: 254, dir: "ltr", placeholder: "name@hospital.org" });
   const channel = h("select", {}, Object.entries(L.channel).map(([v, txt]) => h("option", { value: v, selected: v === "phone" }, txt)));
   // No login: the agent picks their name once, the browser remembers it for the next ticket.
-  const lastAgent = localStorage.getItem("agent") || "";
+  const saved = localStorage.getItem("agent") || "";
+  const lastAgent = state.agents.some((a) => a.id === saved && a.active !== false) ? saved : "";
   const openedBy = h("select", { required: true },
     h("option", { value: "", selected: !lastAgent, disabled: true }, "בחירת נציג/ה"),
     Object.entries(agentOptions()).map(([v, txt]) => h("option", { value: v, selected: v === lastAgent }, txt)));
@@ -1037,6 +1055,185 @@ async function viewKb(root, initialQuery = "") {
   } catch (e) { docsEl.replaceChildren(errorBox(e)); }
 }
 
+
+// ---------- admin: agents and settings ----------
+// Viewing is open. Every change needs the admin code (ADMIN_KEY on the server). The code is asked once,
+// checked with /admin/check and kept for this browser tab only (sessionStorage).
+
+function askAdminKey() {
+  return new Promise((resolve) => {
+    const root = document.getElementById("modal-root");
+    const close = (v) => { root.replaceChildren(); resolve(v); };
+    const input = h("input", { type: "password", autocomplete: "current-password", dir: "ltr", maxlength: 200 });
+    const msg = h("p", { class: "muted small" }, "השמירה במסכי הניהול דורשת קוד מנהל. הקוד נשמר רק בלשונית הזו.");
+    const submit = async (e) => {
+      e.preventDefault();
+      const key = input.value.trim();
+      if (!key) { input.focus(); return; }
+      try {
+        await api("/admin/check", { method: "POST", headers: { "X-Admin-Key": key } });
+        sessionStorage.setItem("adminKey", key);
+        close(key);
+      } catch (err) { msg.textContent = err.message; msg.className = "small error-text"; input.select(); }
+    };
+    mount(root, h("div", { class: "overlay", onclick: (e) => { if (e.target === e.currentTarget) close(null); } },
+      h("form", { class: "modal small", role: "dialog", "aria-modal": "true", onsubmit: submit },
+        h("div", { class: "modal-head" }, h("h3", {}, "קוד מנהל"),
+          h("button", { type: "button", class: "icon-btn", onclick: () => close(null), "aria-label": "סגירה" }, "✕")),
+        h("div", { class: "modal-body form" }, h("label", {}, "קוד", input), msg,
+          h("div", { class: "modal-actions" }, h("button", { type: "button", class: "btn", onclick: () => close(null) }, "ביטול"),
+            h("button", { class: "btn primary", type: "submit" }, "אישור"))))));
+    input.focus();
+  });
+}
+
+async function adminApi(path, opts) {
+  const key = sessionStorage.getItem("adminKey") || await askAdminKey();
+  if (!key) return null;  // cancelled
+  try {
+    return await api(path, { ...opts, headers: { "X-Admin-Key": key } });
+  } catch (e) {
+    if (e.status === 401) sessionStorage.removeItem("adminKey");
+    throw e;
+  }
+}
+
+async function viewAdmin(root, tab) {
+  const body = h("div", {}, loading());
+  const tabLink = (id, text) => h("a", { class: `chip${tab === id ? " on" : ""}`, href: `#/admin/${id}`,
+    "aria-current": tab === id ? "page" : null }, text);
+  const lockBtn = sessionStorage.getItem("adminKey") && h("button", { class: "btn small", onclick: () => {
+    sessionStorage.removeItem("adminKey"); toast("יצאת ממצב מנהל"); viewAdmin(root, tab);
+  } }, "יציאה ממצב מנהל");
+  mount(root,
+    h("header", { class: "page-head" },
+      h("div", {}, h("h1", {}, "ניהול"), h("p", { class: "muted" }, "צפייה פתוחה לכולם. שמירת שינויים דורשת קוד מנהל.")),
+      h("div", { class: "head-actions" }, lockBtn)),
+    h("nav", { class: "chips admin-tabs", "aria-label": "מסכי ניהול" }, tabLink("agents", "נציגים"), tabLink("settings", "הגדרות")),
+    body);
+  const reload = () => viewAdmin(root, tab);
+  try {
+    if (tab === "settings") mount(body, settingsView(await api("/settings"), reload));
+    else mount(body, agentsView(await api("/agents"), reload));
+  } catch (e) { mount(body, errorBox(e, reload)); }
+}
+
+function agentsView(agents, reload) {
+  const name = h("input", { type: "text", maxlength: 60, required: true, placeholder: "שם מלא" });
+  const tier = h("select", {}, h("option", { value: "1" }, "דרג 1"), h("option", { value: "2" }, "דרג 2"));
+  const email = h("input", { type: "email", maxlength: 254, dir: "ltr", placeholder: "name@arteriq-support.example" });
+  const after = async (p, text) => {
+    try {
+      const out = await p;
+      if (out === null) return;
+      toast(text);
+      await loadMeta().catch(() => {});
+      reload();
+    } catch (e) { toast(e.message, "err"); }
+  };
+  const add = (e) => {
+    e.preventDefault();
+    if (name.value.trim().length < 2) { toast("חסר שם", "err"); name.focus(); return; }
+    if (email.value.trim() && !EMAIL_RE.test(email.value.trim())) { toast("כתובת המייל לא תקינה", "err"); return; }
+    after(adminApi("/agents", { method: "POST", body: { name: name.value, tier: Number(tier.value), email: email.value.trim() } }),
+      `${name.value.trim()} נוסף/ה`);
+  };
+  const toggle = (a) => {
+    if (a.active && a.open_tickets &&
+      !confirm(`ל${a.name} יש ${a.open_tickets} פניות פתוחות. הן יישארו משויכות. להשבית בכל זאת?`)) return;
+    after(adminApi(`/agents/${a.id}`, { method: "PATCH", body: { active: !a.active } }),
+      a.active ? `${a.name} הושבת/ה` : `${a.name} הופעל/ה`);
+  };
+  const active = agents.filter((a) => a.active).length;
+  return [
+    h("form", { class: "card form", onsubmit: add },
+      h("h2", {}, "הוספת נציג/ה"),
+      h("div", { class: "fields three" }, h("label", {}, "שם *", name), h("label", {}, "דרג", tier), h("label", {}, "מייל", email)),
+      h("div", { class: "editor-actions" }, h("button", { class: "btn primary", type: "submit" }, "הוספה"))),
+    h("section", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", {}, "הצוות"), h("span", { class: "muted small" }, `${active} פעילים מתוך ${agents.length}`)),
+      h("p", { class: "muted small" }, "נציג/ה לא נמחק/ת, רק מושבת/ת: הפניות וההיסטוריה בדשבורד נשארות. נציג/ה מושבת/ת לא מופיע/ה בבחירת נציג בפנייה חדשה."),
+      h("div", { class: "table-wrap" }, h("table", { class: "agents admin-table" },
+        h("thead", {}, h("tr", {}, ["שם", "דרג", "מייל", "פניות פתוחות", "מצב", ""].map((c) => h("th", {}, c)))),
+        h("tbody", {}, agents.map((a) => h("tr", { class: a.active ? "" : "inactive" },
+          h("td", {}, h("span", { class: "agent-name" }, a.name)),
+          h("td", {}, `דרג ${a.tier}`),
+          h("td", { dir: "ltr" }, a.email || "—"),
+          h("td", {}, String(a.open_tickets)),
+          h("td", {}, h("span", { class: `badge ${a.active ? "status-resolved" : "muted"}` }, a.active ? "פעיל/ה" : "מושבת/ת")),
+          h("td", { class: "row-actions" },
+            h("button", { class: "btn small", onclick: () => editAgentDialog(a, after) }, "עריכה"),
+            h("button", { class: `btn small ${a.active ? "warn" : "good"}`, onclick: () => toggle(a) }, a.active ? "השבתה" : "הפעלה")))))))),
+  ];
+}
+
+function editAgentDialog(a, after) {
+  const root = document.getElementById("modal-root");
+  const close = () => root.replaceChildren();
+  const name = h("input", { type: "text", maxlength: 60, value: a.name });
+  const tier = h("select", {}, [1, 2].map((n) => h("option", { value: String(n), selected: a.tier === n }, `דרג ${n}`)));
+  const email = h("input", { type: "email", maxlength: 254, dir: "ltr", value: a.email });
+  const submit = (e) => {
+    e.preventDefault();
+    if (name.value.trim().length < 2) { toast("חסר שם", "err"); return; }
+    if (email.value.trim() && !EMAIL_RE.test(email.value.trim())) { toast("כתובת המייל לא תקינה", "err"); return; }
+    close();
+    after(adminApi(`/agents/${a.id}`, { method: "PATCH", body: { name: name.value, tier: Number(tier.value), email: email.value.trim() } }),
+      "הפרטים נשמרו");
+  };
+  mount(root, h("div", { class: "overlay", onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h("form", { class: "modal small", role: "dialog", "aria-modal": "true", onsubmit: submit },
+      h("div", { class: "modal-head" }, h("h3", {}, `עריכת ${a.name}`),
+        h("button", { type: "button", class: "icon-btn", onclick: close, "aria-label": "סגירה" }, "✕")),
+      h("div", { class: "modal-body form" }, h("label", {}, "שם", name), h("label", {}, "דרג", tier), h("label", {}, "מייל", email),
+        h("div", { class: "modal-actions" }, h("button", { type: "button", class: "btn", onclick: close }, "ביטול"),
+          h("button", { class: "btn primary", type: "submit" }, "שמירה"))))));
+  name.focus();
+}
+
+const SLA_DEFAULTS = { critical: [60, 480], high: [240, 1440], medium: [480, 4320], low: [1440, 7200] };
+
+function settingsView(settings, reload) {
+  // shown in hours (quarter hours allowed), kept in minutes
+  const hours = (m) => String(Math.round(m / 15) / 4);
+  const inputs = {};
+  const rows = Object.keys(L.urgency).map((u) => {
+    const t = settings.sla[u];
+    const mk = (m) => h("input", { type: "number", min: "0.25", max: "720", step: "0.25", value: hours(m), dir: "ltr",
+      inputmode: "decimal", "aria-label": `${L.urgency[u]}` });
+    inputs[u] = [mk(t.response_min), mk(t.resolution_min)];
+    return h("tr", {}, h("td", {}, h("span", { class: `badge urgency-${u}` }, L.urgency[u])),
+      h("td", {}, inputs[u][0]), h("td", {}, inputs[u][1]));
+  });
+  const save = async (e) => {
+    e.preventDefault();
+    const sla = {};
+    for (const [u, [r, s]] of Object.entries(inputs)) {
+      const rm = Math.round(Number(r.value) * 60), sm = Math.round(Number(s.value) * 60);
+      if (!(rm >= 5 && sm >= 5 && rm <= 43200 && sm <= 43200)) { toast(`${L.urgency[u]}: בין 5 דקות ל-30 ימים`, "err"); r.focus(); return; }
+      if (rm > sm) { toast(`${L.urgency[u]}: זמן התגובה ארוך מזמן הפתרון`, "err"); r.focus(); return; }
+      sla[u] = { response_min: rm, resolution_min: sm };
+    }
+    try {
+      const out = await adminApi("/settings", { method: "PUT", body: { sla } });
+      if (out === null) return;
+      toast("יעדי ה-SLA נשמרו"); reload();
+    } catch (err) { toast(err.message, "err"); }
+  };
+  const defaults = () => {
+    for (const [u, [r, s]] of Object.entries(SLA_DEFAULTS)) { inputs[u][0].value = hours(r); inputs[u][1].value = hours(s); }
+  };
+  return h("form", { class: "card form", onsubmit: save },
+    h("h2", {}, "יעדי SLA"),
+    h("p", { class: "muted small" }, "בשעות, 24/7, בלי הזמן שהפנייה ממתינה ללקוח. שינוי חל גם על ההיסטוריה: הדשבורד מחשב מחדש את כל הפניות לפי היעדים החדשים."),
+    h("div", { class: "table-wrap" }, h("table", { class: "agents admin-table sla-table" },
+      h("thead", {}, h("tr", {}, ["דחיפות", "תגובה ראשונה (שעות)", "פתרון (שעות)"].map((c) => h("th", {}, c)))),
+      h("tbody", {}, rows))),
+    h("div", { class: "editor-actions" },
+      h("button", { class: "btn", type: "button", onclick: defaults }, "החזרת ברירת המחדל"),
+      h("button", { class: "btn primary", type: "submit" }, "שמירה")));
+}
+
 // ---------- router ----------
 
 function route() {
@@ -1049,6 +1246,7 @@ function route() {
   if (name === "ticket" && parts[1]) viewTicket(root, decodeURIComponent(parts[1]));
   else if (name === "new") viewNew(root);
   else if (name === "dashboard") viewDashboard(root);
+  else if (name === "admin") viewAdmin(root, parts[1] === "settings" ? "settings" : "agents");
   else if (name === "kb") viewKb(root, new URLSearchParams(query || "").get("q") || "");
   else viewInbox(root);
   window.scrollTo(0, 0);
@@ -1056,6 +1254,14 @@ function route() {
 
 // The support agents come from /meta (a fixed list, the app has no login). Views wait for it.
 // Views wait for both, so the "model not connected" notice never shows just because /health had not answered yet.
+function loadMeta() {
+  return api("/meta").then((m) => {
+    state.agents = m.agents || [];
+    state.sites = m.sites || [];
+    state.answerStatuses = m.answer_statuses || {};
+  });
+}
+
 const metaReady = Promise.all([
   api("/meta").then((m) => {
     state.agents = m.agents || [];

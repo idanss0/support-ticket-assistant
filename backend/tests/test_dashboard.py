@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 from app import main
 from app.dashboard import Filters, build, il_day, matches
 from app.demo import SITES, generate
-from app.tickets import AGENTS, MAX_TICKETS, Ticket, TicketStore
+from app.admin import DEFAULT_AGENTS as AGENTS
+from app.tickets import MAX_TICKETS, Ticket, TicketStore
 
 NOW = datetime(2026, 12, 17, 10, 0, tzinfo=timezone.utc)
 

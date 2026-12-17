@@ -16,7 +16,9 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from .admin import registry
 from .db import Database
+from .validate import clean_email, clean_phone  # noqa: F401 - used by the models below
 
 log = logging.getLogger("tickets")
 
@@ -27,45 +29,20 @@ CATEGORIES = ["dicom_images", "licensing", "installation_update", "performance_c
 MAX_TICKETS = 300
 HEB = re.compile(r"[֐-׿]")
 
-# The support agents. The app has no login, so the agent who opens a ticket picks their name from this
-# fixed list (fictional people). Tier 1 opens and answers tickets, Tier 2 gets the escalations.
-AGENTS = [
-    {"id": "dana", "name": "דנה כהן", "tier": 1},
-    {"id": "yossi", "name": "יוסי מזרחי", "tier": 1},
-    {"id": "maya", "name": "מאיה פרידמן", "tier": 1},
-    {"id": "omer", "name": "עומר בן דוד", "tier": 2},
-    {"id": "lior", "name": "ליאור אברהם", "tier": 2},
-]
-AGENT_IDS = {a["id"] for a in AGENTS}
-AGENT_NAMES = {a["id"]: a["name"] for a in AGENTS}
-PHONE_CHARS = re.compile(r"^[0-9+()\- .]*$")
-# plain characters only, so the address is safe inside a mailto: link (no ? & , ; quotes or spaces)
-EMAIL = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$")
-
-
-def clean_phone(v: str) -> str:
-    """Basic check: digits, spaces and + - ( ) . only, with 7 to 15 digits. Empty is allowed."""
-    v = (v or "").strip()
-    if not v:
-        return ""
-    digits = sum(c.isdigit() for c in v)
-    if not PHONE_CHARS.match(v) or not 7 <= digits <= 15:
-        raise ValueError("phone: digits, spaces and + - ( ) only, 7 to 15 digits")
-    return v
-
-
-def clean_email(v: str) -> str:
-    v = (v or "").strip()
-    if v and not EMAIL.match(v):
-        raise ValueError("email: not a valid address")
-    return v.lower()
+# The support agents live in app/admin.py (edited in the agents screen, kept in the database).
+# The app has no login, so the agent who opens a ticket picks their name from the active agents.
 
 
 def clean_agent(v: str) -> str:
+    """An agent id for a new opener or handler: must be an active agent. Empty is allowed."""
     v = (v or "").strip()
-    if v and v not in AGENT_IDS:
-        raise ValueError(f"agent: one of {sorted(AGENT_IDS)}")
+    if v and v not in registry.active_ids():
+        raise ValueError("agent: one of the active agents")
     return v
+
+
+def agent_name(aid: str) -> str:
+    return registry.name(aid) or aid
 
 
 def now() -> datetime:
@@ -265,7 +242,7 @@ class TicketStore:
         tid = tid or f"T{self._next:02d}"
         self._next += 1
         people = {k: (v or "").strip() for k, v in people.items()}
-        opener = AGENT_NAMES.get(people.get("opened_by", ""))
+        opener = registry.name(people.get("opened_by", ""))
         t = Ticket(id=tid, text=text.strip(), subject=make_subject(text), language="he" if HEB.search(text) else "en",
                    channel=channel, created_at=created, updated_at=created, **people,
                    events=[Event(at=created, type="created",
@@ -354,10 +331,10 @@ def _apply_seed_people(t: Ticket, s: dict) -> None:
     t.requester_phone = r.get("phone", "")
     t.requester_email = r.get("email", "")
     t.requester_site = r.get("site", "")
-    t.opened_by = s.get("opened_by", "") if s.get("opened_by") in AGENT_IDS else ""
-    t.assigned_to = s.get("assigned_to", "") if s.get("assigned_to") in AGENT_IDS else ""
+    t.opened_by = s.get("opened_by", "") if s.get("opened_by") in registry.ids() else ""
+    t.assigned_to = s.get("assigned_to", "") if s.get("assigned_to") in registry.ids() else ""
     if t.opened_by and t.events and t.events[0].type == "created":
-        t.events[0].text = f"הפנייה נפתחה על ידי {AGENT_NAMES[t.opened_by]}"
+        t.events[0].text = f"הפנייה נפתחה על ידי {agent_name(t.opened_by)}"
 
 
 def _short(e: Exception) -> str:

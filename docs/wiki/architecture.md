@@ -38,6 +38,7 @@ Chunks come from `scripts/build_kb.py` (one per manual section, one per table ro
 | SEED_GAP_SECONDS | 8 | pause between sample tickets |
 | MAX_MODEL_CALLS_PER_DAY | 400 | cap on Gemini calls per server per day (public demo, no sign-in) |
 | ALLOWED_ORIGINS | * | frontend origins for CORS |
+| ADMIN_KEY | - | Admin code for saving in the admin screens (agents, SLA). 8+ characters; unset or shorter = saving is off (503). Viewing stays open. Set only in Railway, never in the repo. |
 | DATABASE_URL | - | Postgres connection (Supabase shared pooler). Without it tickets live in memory only. See [database.md](database.md). |
 
 ## Evaluation
