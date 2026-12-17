@@ -15,6 +15,7 @@ from typing import Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Path as Path_
 from fastapi.middleware.cors import CORSMiddleware
 
 from .admin import AgentIn, AgentPatch, SettingsIn, gate, registry
@@ -24,6 +25,7 @@ from .kb import HEB, get_kb, tokenize
 from .llm import ModelError, get_provider
 from .rag import Analysis, Pipeline
 from .gaps import GapAdvisor, build as build_gaps
+from .reply_templates import TemplateFiller, TemplateIn, TemplatePatch, templates
 from .similar import TicketVectors, similar_to
 from .tickets import (CATEGORIES, EscalateIn, FeedbackIn, RetrievedChunk, Source, Ticket,
                       TicketCreate, TicketStore, TicketUpdate, agent_name, now)
@@ -37,11 +39,13 @@ _provider = get_provider()
 pipeline: Optional[Pipeline] = Pipeline(_provider) if _provider else None
 ticket_vectors: Optional[TicketVectors] = TicketVectors(_provider) if _provider else None  # similar tickets
 gap_advisor = GapAdvisor(_provider)  # names for the knowledge gap groups (app/gaps.py)
+template_filler = TemplateFiller(_provider)  # "insert template" on the ticket page (app/reply_templates.py)
 _analysis_locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 
 _db = open_database(os.getenv("DATABASE_URL", "").strip() or None)
 registry.load(_db)  # agents and settings first: the ticket store names agents when it seeds
+templates.load(_db)
 store = TicketStore(_db)
 store.load(Path(__file__).parent / "kb" / "seed_tickets.json")
 if _n := store.backfill_versions():  # tickets saved before the version field existed (app/versions.py)
@@ -243,7 +247,7 @@ def health() -> dict:
     return {"status": "ok", "version": app.version, "model_connected": _model_connected(),
             "model": pipeline.provider.name if pipeline else None,
             "index_ready": bool(pipeline and pipeline.index.matrix is not None),
-            "storage": store.storage, "storage_error": store.db_error or registry.db_error or None,
+            "storage": store.storage, "storage_error": store.db_error or registry.db_error or templates.db_error or None,
             "admin_key_set": bool(gate.key())}
 
 
@@ -508,6 +512,41 @@ def get_settings() -> dict:
 @app.put("/settings", dependencies=[Depends(require_admin)])
 def put_settings(body: SettingsIn) -> dict:
     return registry.update_settings(body)
+
+
+# ---------- reply templates (app/reply_templates.py) ----------
+
+@app.get("/templates")
+def list_templates() -> list[dict]:
+    return [t.model_dump() for t in templates.all()]
+
+
+@app.post("/templates", dependencies=[Depends(require_admin)])
+def add_template(body: TemplateIn) -> dict:
+    try:
+        return templates.add(body).model_dump()
+    except OverflowError:
+        raise HTTPException(429, "too many templates")
+
+
+@app.patch("/templates/{template_id}", dependencies=[Depends(require_admin)])
+def update_template(body: TemplatePatch, template_id: str = Path_(pattern=r"^t\d{2,3}$")) -> dict:
+    try:
+        return templates.update(template_id, body).model_dump()
+    except KeyError:
+        raise HTTPException(404, "template not found")
+
+
+@app.post("/tickets/{tid}/templates/{template_id}/fill")
+def fill_template(tid: str, template_id: str = Path_(pattern=r"^t\d{2,3}$")) -> dict:
+    """The template fitted to this ticket, for the editor. Nothing is saved: the agent edits and saves."""
+    t = _get(tid)
+    tpl = templates.get(template_id)
+    if tpl is None or not tpl.active:
+        raise HTTPException(404, "template not found")
+    kb = get_kb()
+    return template_filler.fill(tpl, t, registry.name(t.assigned_to or t.opened_by) or "",
+                                {c["id"]: c for c in kb.chunks})
 
 
 # ---------- knowledge base ----------

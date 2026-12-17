@@ -103,6 +103,7 @@ async function api(path, opts = {}) {
         "admin code not set on the server (ADMIN_KEY, 8+ characters)": "קוד מנהל לא הוגדר בשרת (ADMIN_KEY)",
         "at least one agent must stay active": "צריך להשאיר לפחות נציג/ה פעיל/ה אחד/ת",
         "too many agents": "הגעתם למספר הנציגים המרבי (50)",
+        "too many templates": "הגעתם למספר התבניות המרבי (30)",
       };
       if (known[detail]) msg = known[detail];
       const err = new Error(msg);
@@ -795,6 +796,22 @@ async function viewTicket(root, id) {
     toast("הקטע נוסף לטיוטה. לא לשכוח לשמור.");
   };
 
+  // "insert template": the server fits the template to this ticket; the agent edits and saves it
+  const undoBar = h("div", { class: "notice template-undo", hidden: true });
+  const putTemplate = (out, tpl) => {
+    const before = answer.value;
+    answer.value = out.text;
+    editing = true; showAnswer(); answer.focus();
+    const how = out.by === "model" ? "המודל התאים את התבנית לפנייה. כדאי לקרוא ולתקן לפני השמירה."
+      : TEMPLATE_CODE_NOTE[out.reason] || TEMPLATE_CODE_NOTE.model_off;
+    const parts = [h("span", {}, `נוספה התבנית "${tpl.title}". ${how}`)];
+    if (before.trim()) parts.push(h("button", { class: "link", type: "button", onclick: () => {
+      answer.value = before; showAnswer(); undoBar.hidden = true; toast("הטיוטה הקודמת הוחזרה");
+    } }, "החזרת הטיוטה הקודמת"));
+    undoBar.replaceChildren(...parts);
+    undoBar.hidden = false;
+  };
+
   const fb = t.feedback.helpful;
   const feedback = h("div", { class: "feedback" },
     h("span", { class: "muted" }, "ההצעות של המערכת עזרו?"),
@@ -855,6 +872,7 @@ async function viewTicket(root, id) {
           t.demo ? h("p", { class: "muted small" }, "תשובה שנכתבה מראש לנתוני הדמו, בלי מודל.")
             : t.answer_by === "model" && h("p", { class: "muted small" }, "כדאי לבדוק מול המקורות לפני שליחה. לחיצה על עמוד פותחת אותו."),
           answerStatusNotice(t),
+          undoBar,
           answerBox,
           t.sources.length > 0 && h("div", { class: "sources" }, h("span", { class: "muted small" }, "מקורות:"),
             t.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, terms),
@@ -863,6 +881,7 @@ async function viewTicket(root, id) {
           h("div", { class: "editor-actions" },
             h("button", { class: "btn primary", onclick: () => patch({ answer: answer.value }, "הטיוטה נשמרה") }, "שמירת טיוטה"),
             editBtn,
+            h("button", { class: "btn", type: "button", onclick: () => templateDialog(t, putTemplate) }, "הכנסת תבנית"),
             h("button", { class: "btn", onclick: async () => {
               try { await navigator.clipboard.writeText(answer.value); toast("התשובה הועתקה"); } catch { toast("ההעתקה לא הצליחה", "err"); }
             } }, "העתקה")),
@@ -919,6 +938,60 @@ const SIMILAR_EMPTY = {
   unavailable: "החיפוש לא זמין כרגע (מכסת המודל). אפשר לנסות שוב בעוד דקה.",
   model_off: "דורש חיבור למודל.",
 };
+
+// ---------- reply templates on the ticket page ----------
+const TEMPLATE_CODE_NOTE = {
+  demo: "בפניית דמו התבנית מולאה בלי מודל: מה שבסוגריים מרובעים צריך להשלים ידנית.",
+  model_off: "המודל לא מחובר, אז התבנית מולאה בלי מודל: מה שבסוגריים מרובעים צריך להשלים ידנית.",
+  busy: "היו הרבה בקשות בדקה האחרונה, אז התבנית מולאה בלי מודל: מה שבסוגריים מרובעים צריך להשלים ידנית.",
+  model_error: "המודל לא זמין כרגע, אז התבנית מולאה בלי מודל: מה שבסוגריים מרובעים צריך להשלים ידנית.",
+  model_bad: "התשובה של המודל לא עברה את הבדיקה, אז התבנית מולאה בלי מודל: מה שבסוגריים מרובעים צריך להשלים ידנית.",
+};
+
+async function templateDialog(t, onPick) {
+  const root = document.getElementById("modal-root");
+  const close = () => root.replaceChildren();
+  const list = h("div", { class: "template-pick" }, loading());
+  mount(root, h("div", { class: "overlay", onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "הכנסת תבנית" },
+      h("div", { class: "modal-head" }, h("h3", {}, "הכנסת תבנית"),
+        h("button", { type: "button", class: "icon-btn", onclick: close, "aria-label": "סגירה" }, "✕")),
+      h("div", { class: "modal-body" },
+        h("p", { class: "muted small" }, t.demo || !state.modelConnected
+          ? "התבנית תמולא בלי מודל: מה שהשרת לא יודע יופיע בסוגריים מרובעים להשלמה. היא תחליף את הטיוטה בעורך, ואפשר להחזיר את הקודמת."
+          : "המודל ממלא את שם הפונה, הנציג/ה, הגרסה ומספר הפנייה, ושלבים רק מהמקורות של הפנייה. התבנית תחליף את הטיוטה בעורך, ואפשר להחזיר את הקודמת."),
+        list))));
+  let items;
+  try { items = (await api("/templates")).filter((x) => x.active); }
+  catch (e) { mount(list, errorBox(e)); return; }
+  if (!items.length) { mount(list, h("p", { class: "muted" }, "אין תבניות פעילות. אפשר להוסיף בניהול > תבניות.")); return; }
+  // the ticket's language first; a template in the other language is translated when the model fills it
+  items.sort((a, b) => (a.language !== t.language) - (b.language !== t.language));
+  mount(list, items.map((x) => h("button", { class: "template-option", type: "button", onclick: async (e) => {
+    const btn = e.currentTarget;
+    list.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    btn.classList.add("busy");
+    btn.querySelector(".template-meta").textContent = "ממלא את התבנית...";
+    try {
+      const out = await api(`/tickets/${encodeURIComponent(t.id)}/templates/${encodeURIComponent(x.id)}/fill`, { method: "POST" });
+      close();
+      onPick(out, x);
+    } catch (err) {
+      toast(err.message, "err");
+      list.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+      btn.classList.remove("busy");
+      btn.querySelector(".template-meta").textContent = templateMeta(x, t);
+    }
+  } },
+    h("strong", { dir: "auto" }, x.title),
+    h("span", { class: "muted small template-meta" }, templateMeta(x, t)),
+    h("span", { class: "template-preview", dir: "auto" }, x.body.length > 140 ? x.body.slice(0, 139) + "…" : x.body))));
+}
+
+function templateMeta(x, t) {
+  const lang = x.language === "he" ? "עברית" : "English";
+  return x.language === t.language || t.demo || !state.modelConnected ? lang : `${lang} · יתורגם לשפת הפנייה`;
+}
 
 function similarCard(t, onUse) {
   if (t.demo) return null;
@@ -1377,7 +1450,7 @@ async function viewAdmin(root, tab) {
     h("header", { class: "page-head" },
       h("div", {}, h("h1", {}, "ניהול"), h("p", { class: "muted" }, "צפייה פתוחה לכולם. שמירת שינויים דורשת קוד מנהל.")),
       h("div", { class: "head-actions" }, h("div", { class: "theme-field" }, h("span", { class: "muted small" }, "מראה"), themeSwitch()), lockBtn)),
-    h("nav", { class: "chips admin-tabs", "aria-label": "מסכי ניהול" }, tabLink("agents", "נציגים"), tabLink("settings", "הגדרות")),
+    h("nav", { class: "chips admin-tabs", "aria-label": "מסכי ניהול" }, tabLink("agents", "נציגים"), tabLink("templates", "תבניות"), tabLink("settings", "הגדרות")),
     body);
   const reload = () => viewAdmin(root, tab);
   try {
@@ -1385,6 +1458,7 @@ async function viewAdmin(root, tab) {
       const settings = await api("/settings");
       mount(body, settingsView(settings, reload), versionsView(settings, reload));
     }
+    else if (tab === "templates") mount(body, templatesView(await api("/templates"), reload));
     else mount(body, agentsView(await api("/agents"), reload));
   } catch (e) { mount(body, errorBox(e, reload)); }
 }
@@ -1436,6 +1510,93 @@ function agentsView(agents, reload) {
             h("button", { class: "btn small", onclick: () => editAgentDialog(a, after) }, "עריכה"),
             h("button", { class: `btn small ${a.active ? "warn" : "good"}`, onclick: () => toggle(a) }, a.active ? "השבתה" : "הפעלה"))))))))),
   ];
+}
+
+const PLACEHOLDER_HELP = "אפשר לכתוב בתבנית: {requester} שם הפונה, {agent} הנציג/ה, {version} הגרסה, {ticket_id} מספר הפנייה, "
+  + "{steps} שלבים מהמדריך שהמודל כותב מהמקורות של הפנייה (פעם אחת לכל היותר).";
+const TEMPLATE_PLACEHOLDERS = ["requester", "agent", "version", "ticket_id", "steps"];
+
+function templateProblem(title, body) {
+  if (title.trim().length < 2) return "חסרה כותרת";
+  if (body.trim().length < 10) return "התבנית קצרה מדי";
+  const unknown = [...body.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((p) => !TEMPLATE_PLACEHOLDERS.includes(p));
+  if (unknown.length) return `שדה לא מוכר בתבנית: {${unknown[0]}}`;
+  if ((body.match(/\{steps\}/g) || []).length > 1) return "{steps} יכול להופיע פעם אחת";
+  return "";
+}
+
+function templateFields(x) {
+  const title = h("input", { type: "text", maxlength: 60, required: true, value: x ? x.title : "", placeholder: "למשל: אישור קבלת פנייה" });
+  const language = h("select", {}, [["he", "עברית"], ["en", "English"]].map(([v, txt]) =>
+    h("option", { value: v, selected: x ? x.language === v : v === "he" }, txt)));
+  const body = h("textarea", { rows: 9, maxlength: 2000, dir: "auto", required: true });
+  body.value = x ? x.body : "";
+  return { title, language, body };
+}
+
+function templatesView(items, reload) {
+  const f = templateFields(null);
+  const after = async (p, text) => {
+    try {
+      const out = await p;
+      if (out === null) return;
+      toast(text);
+      reload();
+    } catch (e) { toast(e.message, "err"); }
+  };
+  const add = (e) => {
+    e.preventDefault();
+    const problem = templateProblem(f.title.value, f.body.value);
+    if (problem) { toast(problem, "err"); return; }
+    after(adminApi("/templates", { method: "POST", body: { title: f.title.value, language: f.language.value, body: f.body.value } }),
+      "התבנית נוספה");
+  };
+  const toggle = (x) => after(adminApi(`/templates/${x.id}`, { method: "PATCH", body: { active: !x.active } }),
+    x.active ? "התבנית הושבתה" : "התבנית הופעלה");
+  const active = items.filter((x) => x.active).length;
+  return [
+    h("form", { class: "card form", onsubmit: add },
+      h("h2", {}, "הוספת תבנית"),
+      h("div", { class: "fields" }, h("label", {}, "כותרת *", f.title), h("label", {}, "שפה", f.language)),
+      h("label", {}, "נוסח *", f.body),
+      h("p", { class: "muted small", dir: "auto" }, PLACEHOLDER_HELP),
+      h("div", { class: "editor-actions" }, h("button", { class: "btn primary", type: "submit" }, "הוספה"))),
+    h("section", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", {}, "התבניות"), h("span", { class: "muted small" }, `${active} פעילות מתוך ${items.length}`)),
+      h("p", { class: "muted small" }, "תבנית לא נמחקת, רק מושבתת. תבנית מושבתת לא מופיעה בכפתור \"הכנסת תבנית\" בפנייה."),
+      h("div", { class: "template-list" }, items.map((x) => h("article", { class: `template-item${x.active ? "" : " inactive"}` },
+        h("div", { class: "template-head" },
+          h("strong", { dir: "auto" }, x.title),
+          h("span", { class: "badge" }, x.language === "he" ? "עברית" : "English"),
+          h("span", { class: `badge ${x.active ? "status-resolved" : "muted"}` }, x.active ? "פעילה" : "מושבתת")),
+        h("p", { class: "template-body", dir: "auto" }, x.body),
+        h("div", { class: "row-actions" },
+          h("button", { class: "btn small", onclick: () => editTemplateDialog(x, after) }, "עריכה"),
+          h("button", { class: `btn small ${x.active ? "warn" : "good"}`, onclick: () => toggle(x) }, x.active ? "השבתה" : "הפעלה")))))),
+  ];
+}
+
+function editTemplateDialog(x, after) {
+  const root = document.getElementById("modal-root");
+  const close = () => root.replaceChildren();
+  const f = templateFields(x);
+  const submit = (e) => {
+    e.preventDefault();
+    const problem = templateProblem(f.title.value, f.body.value);
+    if (problem) { toast(problem, "err"); return; }
+    close();
+    after(adminApi(`/templates/${x.id}`, { method: "PATCH", body: { title: f.title.value, language: f.language.value, body: f.body.value } }),
+      "התבנית נשמרה");
+  };
+  mount(root, h("div", { class: "overlay", onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h("form", { class: "modal", role: "dialog", "aria-modal": "true", onsubmit: submit },
+      h("div", { class: "modal-head" }, h("h3", { dir: "auto" }, `עריכת ${x.title}`),
+        h("button", { type: "button", class: "icon-btn", onclick: close, "aria-label": "סגירה" }, "✕")),
+      h("div", { class: "modal-body form" }, h("label", {}, "כותרת", f.title), h("label", {}, "שפה", f.language),
+        h("label", {}, "נוסח", f.body), h("p", { class: "muted small", dir: "auto" }, PLACEHOLDER_HELP),
+        h("div", { class: "modal-actions" }, h("button", { type: "button", class: "btn", onclick: close }, "ביטול"),
+          h("button", { class: "btn primary", type: "submit" }, "שמירה"))))));
+  f.title.focus();
 }
 
 function editAgentDialog(a, after) {
@@ -1552,7 +1713,7 @@ function route() {
   if (name === "ticket" && parts[1]) viewTicket(root, decodeURIComponent(parts[1]));
   else if (name === "new") viewNew(root);
   else if (name === "dashboard") viewDashboard(root);
-  else if (name === "admin") viewAdmin(root, parts[1] === "settings" ? "settings" : "agents");
+  else if (name === "admin") viewAdmin(root, ["settings", "templates"].includes(parts[1]) ? parts[1] : "agents");
   else if (name === "kb") viewKb(root, new URLSearchParams(query || "").get("q") || "");
   else viewInbox(root);
   window.scrollTo(0, 0);

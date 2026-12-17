@@ -472,3 +472,22 @@ table.agents.admin-table tbody tr:hover { background: transparent; }
 .gap-tickets ul { margin: 6px 0 0; padding-inline-start: 18px; }
 .gap-tickets li { overflow-wrap: anywhere; }
 @media (max-width: 720px) { .gaps-list { grid-template-columns: 1fr; } }
+
+/* reply templates: picker on the ticket page and the admin list */
+.template-undo { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 8px; font-size: .9rem; }
+.template-undo[hidden] { display: none; }
+.template-pick { display: grid; gap: 8px; margin-top: 10px; }
+.template-option { display: grid; gap: 3px; text-align: start; font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; cursor: pointer; min-width: 0; }
+.template-option:hover:not(:disabled) { border-color: var(--primary); }
+.template-option:disabled { cursor: default; opacity: .6; }
+.template-option.busy { opacity: 1; border-color: var(--primary); }
+.template-preview { color: var(--muted); font-size: .85rem; white-space: pre-line; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.template-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.template-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; align-content: start; }
+.template-item.inactive { color: var(--muted); }
+.template-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.template-head strong { margin-inline-end: auto; }
+.template-body { margin: 0; white-space: pre-line; font-size: .88rem; overflow-wrap: anywhere; max-height: 12em; overflow: auto; }
+@media (max-width: 720px) { .template-list { grid-template-columns: 1fr; } }

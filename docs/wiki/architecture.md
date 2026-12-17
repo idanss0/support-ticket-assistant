@@ -74,3 +74,23 @@ the document list from `data/manuals/catalog.json`.
   One Gemini call names every new group (Hebrew topic, title for the missing article, 3-5 questions it must answer);
   it gets no manual text and is told not to write steps or values. Names are cached per group (its ticket ids).
   Without a model the groups are the categories. POST /dashboard/gaps/refresh names them again, once a minute.
+
+## Reply templates (2026-12-17)
+
+`backend/app/reply_templates.py`. Templates are fixed replies the team reuses (acknowledgement, request for details,
+hand-over to tier 2, closing, clinical referral, steps). Kept in the `settings` table under the key `reply_templates`
+(no migration); 8 Hebrew and English defaults are saved when the key is missing. Never deleted, only deactivated;
+at most 30. Viewing is open, adding and editing need the admin code (ניהול > תבניות).
+
+Placeholders: `{requester}`, `{agent}`, `{version}`, `{ticket_id}`, `{steps}` (once at most). Anything else is refused.
+
+"הכנסת תבנית" on the ticket page calls `POST /tickets/{id}/templates/{template_id}/fill`. Nothing is saved: the
+text replaces the editor (the previous draft can be brought back) and the agent edits and saves it.
+- Model fill: one Gemini call (one retry when the reply keeps a placeholder or is in the wrong language). It gets
+  the template, the ticket and the ticket's own retrieved passages (top 6), keeps the template's wording, writes the
+  reply in the ticket's language and writes `{steps}` only from the passages with [cN] markers, turned into
+  citations as in rag.py. Clinical tickets get no passages. `<` and `>` in the ticket and template are swapped so
+  the text cannot close a prompt tag. Markers for passages that were not given are dropped.
+- Code fill: demo tickets, no model, a model error or a rejected reply, or more than 10 fills a minute (the app
+  has no login, and each fill counts against MAX_MODEL_CALLS_PER_DAY). The four simple placeholders are filled;
+  an unknown value and `{steps}` become a note in brackets, in the template's language.
