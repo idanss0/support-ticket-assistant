@@ -73,3 +73,4 @@ The compact SLA badge in the inbox said "חריגה 1 שע'". It now uses the He
 - Backend: the activity event now reads "הגרסה שונתה מ-X ל-Y" (or "הגרסה נקבעה: Y" when it was empty). The server still accepts only versions in the settings list.
 - Tests: 298 pass (new: set-on-empty event, empty/junk/too-long values rejected).
 - Security: the value is checked against the settings list on the server; the page builds the select with DOM text, no HTML.
+- Merged to main on Idan's OK (main c2018df, 298 tests). Checked live on main: wide and phone, light and dark; main's list includes 4.4.0. No ticket on main was changed by the check.
