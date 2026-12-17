@@ -125,3 +125,10 @@ Confirmed by Idan on 2026-12-16.
    was fixed in 4.2.2, which fixed a different memory problem), so only the top 6 go to the answer. The version is cleaned against the version pattern before it reaches a prompt,
    so a free-text value can't carry instructions. Changing a ticket's version does not re-run the analysis; the
    screen says the draft was written for the old version and offers a re-analysis.
+
+   Follow-up (2026-12-17, runs 15-17, Idan asked to fix V05 before main): two more answer rules. A cause or
+   step is left out when the ticket itself rules out its situation (one user or some cases affected while the
+   rest work), and vague tickets rule nothing out. After a fix in a newer version, a stopgap is added only if a
+   passage gives one for the same problem. Reason: V05 (one user, AQ-604) was given the emergency account
+   meant for when nobody can sign in. A broader first wording ("only if it fits the ticket") stripped the
+   checks from a vague ticket (T30), so it was narrowed.
