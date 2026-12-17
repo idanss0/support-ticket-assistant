@@ -170,3 +170,24 @@ def test_a_match_far_below_the_best_is_dropped(tmp_path, monkeypatch):
     assert far < 0.95  # T03 shares a word or two, T02 is the same text
     ids = [x["id"] for x in similar_to(a, s.list(), v)["items"]]
     assert ids[0] == "T02" and "T03" not in ids
+
+
+def test_page_request_does_not_wait_for_the_warm_up(tmp_path):
+    """Right after a restart the warm-up holds the lock while it waits for the embedding quota. A page request
+    must answer at once ("warming") instead of waiting and timing out in the browser."""
+    s = _store(tmp_path)
+    a = _analyzed(s, "T01", "pacs send fails")
+    _analyzed(s, "T02", "pacs send fails again")
+    p = CountingFake()
+    v = TicketVectors(p)
+    v._lock.acquire()  # the warm-up is embedding
+    try:
+        assert v.busy
+        out = similar_to(a, s.list(), v)
+    finally:
+        v._lock.release()
+    assert out["reason"] == "warming" and out["items"] == []
+    assert p.calls == []
+    assert not v.busy
+    out = similar_to(a, s.list(), v)  # once it is done, the same request embeds and answers
+    assert out["reason"] == "" and out["items"][0]["id"] == "T02"

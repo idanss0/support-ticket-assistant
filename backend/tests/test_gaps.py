@@ -179,3 +179,19 @@ def test_page_views_cannot_start_naming_calls_back_to_back(monkeypatch):
     out = build(s.list(), vec, adv, partial=False)
     assert out["names"] == "later" and len(p.prompts) == 1
     assert any(g["suggestion"] for g in out["groups"])  # the named groups keep their names
+
+
+def test_groups_are_not_named_while_the_vectors_are_built():
+    """During the start-up warm-up the groups are by category only, so no model call names them."""
+    s = _store()
+    _three_gaps(s)
+    p = CountingFake()
+    v = TicketVectors(FakeProvider())
+    v._lock.acquire()
+    try:
+        out = build(s.list(), v, GapAdvisor(p), partial=False)
+    finally:
+        v._lock.release()
+    assert out["names"] == "warming"
+    assert out["groups"] and all(g["suggestion"] is None for g in out["groups"])
+    assert p.prompts == []

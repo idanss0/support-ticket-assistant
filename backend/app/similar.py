@@ -86,11 +86,17 @@ class TicketVectors:
         except OSError:
             pass
 
-    def ensure(self, tickets: Iterable) -> dict[str, np.ndarray]:
+    def ensure(self, tickets: Iterable, wait: bool = True) -> dict[str, np.ndarray]:
         """Vectors for these tickets, embedding only the ones that are new or changed (one batch call).
-        After a quota error, returns what it already has and waits RETRY_AFTER seconds before trying again."""
+        After a quota error, returns what it already has and waits RETRY_AFTER seconds before trying again.
+        wait=False (a page request): if another call is embedding now, for example the start-up warm-up, which
+        can wait up to a minute for the embedding quota after the manuals are embedded, return the vectors
+        already held instead of waiting, so the page does not time out."""
         tickets = [t for t in tickets if not t.demo]
-        with self._lock:
+        wanted = {t.id: _digest(ticket_key_text(t)) for t in tickets}
+        if not self._lock.acquire(blocking=wait):
+            return {tid: v for tid, (h, v) in list(self._vecs.items()) if wanted.get(tid) == h}
+        try:
             todo = []
             for t in tickets:
                 text = ticket_key_text(t)
@@ -112,8 +118,14 @@ class TicketVectors:
                 except ModelError as e:
                     self._failed_at = time.monotonic()
                     log.warning("ticket embeddings unavailable: %s", e)
-            wanted = {t.id: _digest(ticket_key_text(t)) for t in tickets}
             return {tid: v for tid, (h, v) in self._vecs.items() if wanted.get(tid) == h}
+        finally:
+            self._lock.release()
+
+    @property
+    def busy(self) -> bool:
+        """Another call is embedding tickets now (the start-up warm-up, or a new ticket's vector)."""
+        return self._lock.locked()
 
     @property
     def unavailable(self) -> bool:
@@ -138,7 +150,7 @@ def resolution_of(t) -> dict:
 
 def similar_to(t, tickets: list, vectors: Optional[TicketVectors], limit: int = MAX_SIMILAR) -> dict:
     """Up to `limit` real tickets most similar to t, with a score from 0 to 1 and what was done in them.
-    reason explains an empty list: demo, not_analyzed, model_off, unavailable, none."""
+    reason explains an empty list: demo, not_analyzed, model_off, warming, unavailable, none."""
     if t.demo:
         return {"items": [], "reason": "demo", "min_score": min_score()}
     if vectors is None:
@@ -146,10 +158,10 @@ def similar_to(t, tickets: list, vectors: Optional[TicketVectors], limit: int = 
     if not (t.search_query or "").strip():
         return {"items": [], "reason": "not_analyzed", "min_score": min_score()}
     pool = [x for x in tickets if not x.demo]
-    vecs = vectors.ensure(pool)
+    vecs = vectors.ensure(pool, wait=False)
     me = vecs.get(t.id)
     if me is None:
-        return {"items": [], "reason": "unavailable", "min_score": min_score()}
+        return {"items": [], "reason": "warming" if vectors.busy else "unavailable", "min_score": min_score()}
     floor = min_score()
     scored = []
     for x in pool:

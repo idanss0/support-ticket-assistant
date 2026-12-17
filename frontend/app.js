@@ -696,6 +696,7 @@ const GAPS_NAMES = {
   model_off: "הצעות המאמר דורשות חיבור למודל. הקבוצות כאן לפי קטגוריה.",
   unavailable: "הצעות המאמר לא זמינות כרגע (מכסת המודל). אפשר לרענן בעוד דקה.",
   later: "לקבוצות חדשות עוד אין הצעה. הן יופיעו בטעינה הבאה, בעוד כחצי דקה.",
+  warming: "השרת עלה עכשיו ועוד בונה את ההשוואה בין הפניות, אז הקבוצות כאן לפי קטגוריה ובלי הצעת מאמר. בעוד דקה אפשר לרענן.",
 };
 
 function gapsCard(params, f) {
@@ -936,6 +937,7 @@ const SIMILAR_EMPTY = {
   none: "לא נמצאו פניות דומות מספיק.",
   not_analyzed: "יופיעו אחרי שהפנייה תנותח.",
   unavailable: "החיפוש לא זמין כרגע (מכסת המודל). אפשר לנסות שוב בעוד דקה.",
+  warming: "השרת עלה עכשיו ובונה את רשימת הפניות להשוואה. אפשר לנסות שוב בעוד דקה.",
   model_off: "דורש חיבור למודל.",
 };
 
@@ -1012,7 +1014,7 @@ function similarCard(t, onUse) {
       const d = await api(`/tickets/${encodeURIComponent(t.id)}/similar`);
       if (!d.items.length) {
         mount(list, h("p", { class: "muted small" }, SIMILAR_EMPTY[d.reason] || SIMILAR_EMPTY.none),
-          d.reason === "unavailable" && h("button", { class: "btn small", onclick: () => { mount(list, loading()); load(); } }, "ניסיון נוסף"));
+          (d.reason === "unavailable" || d.reason === "warming") && h("button", { class: "btn small", onclick: () => { mount(list, loading()); load(); } }, "ניסיון נוסף"));
         return;
       }
       mount(list, d.items.map((x) => similarItem(x, onUse)));
