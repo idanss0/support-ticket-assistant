@@ -220,6 +220,14 @@ class FakeProvider:
             return {"groups": [{"group": int(n), "topic": f"נושא {n}", "article_title": f"מאמר חסר {n}",
                                 "questions": ["מה הבעיה?", "איך פותרים אותה?", "למי פונים?"], "mixed": False}
                                for n in re.findall(r'<group n="(\d+)"', user)]}
+        if "reply" in props:  # reply template fitted to a ticket (app/reply_templates.py)
+            m = re.search(r"<template>\n(.*)\n</template>", user, re.S)
+            body = m.group(1) if m else ""
+            refs = re.findall(r"^\[(c\d+)\]", user, re.M)
+            steps = f"1. Fake step [{refs[0]}]" if refs else "[steps]"
+            body = body.replace("{steps}", steps)
+            body = re.sub(r"\{(requester|agent|version|ticket_id)\}", lambda x: f"<{x.group(1)}>", body)
+            return {"reply": body, "used_chunks": refs[:1]}
         ids = re.findall(r"\[(c\d+)\]", user)
         if "passages" in props:  # second look: the fake finds nothing new
             return {"passages": [{"id": i, "helps": False, "part": ""} for i in ids]}
