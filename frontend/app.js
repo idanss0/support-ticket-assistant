@@ -1514,7 +1514,7 @@ function withCitations(text, terms) {
     const refs = citeRefs(m[1]);
     if (!refs.length) continue;
     out.push(text.slice(last, m.index).replace(/\s+$/, ""));
-    out.push(...refs.map((r) => h("button", { class: "cite", type: "button", title: "הצגת העמוד במדריך",
+    out.push(...refs.map((r) => h("button", { class: "cite", type: "button", dir: "rtl", title: "הצגת העמוד במדריך",
       onclick: () => openPage(r.doc_id, r.page, terms) }, `${r.doc_id === "guide" ? "מדריך" : docLabel(r.doc_id)} · עמ' ${r.page}`)));
     last = m.index + m[0].length;
   }
@@ -1524,7 +1524,9 @@ function withCitations(text, terms) {
 
 function answerView(text, terms) {
   const segs = answerSegments(text);
-  return h("div", { class: "answer-view prose", dir: "auto" }, segs.map((sg) =>
+  // Direction from the answer's own words: the page chips are Hebrew labels and would tip an English answer to RTL.
+  const dir = bidiDir(String(text || "").replace(new RegExp(CITE_RE.source, "g"), " "));
+  return h("div", { class: "answer-view prose", dir }, segs.map((sg) =>
     sg.step
       ? h("div", { class: "answer-step" }, h("span", { class: "step-num" }, sg.step), h("p", {}, ...withCitations(sg.text, terms)))
       : h("p", {}, ...withCitations(sg.text, terms))));
