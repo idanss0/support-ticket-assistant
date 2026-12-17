@@ -103,6 +103,7 @@ async function api(path, opts = {}) {
         "admin code not set on the server (ADMIN_KEY, 8+ characters)": "קוד מנהל לא הוגדר בשרת (ADMIN_KEY)",
         "at least one agent must stay active": "צריך להשאיר לפחות נציג/ה פעיל/ה אחד/ת",
         "too many agents": "הגעתם למספר הנציגים המרבי (50)",
+        "too many templates": "הגעתם למספר התבניות המרבי (30)",
       };
       if (known[detail]) msg = known[detail];
       const err = new Error(msg);
@@ -627,13 +628,13 @@ async function viewDashboard(root) {
     rangeNote.textContent = `${fmtDay(range.from)} עד ${fmtDay(range.to)} · לפי שעון ישראל`;
     try {
       const d = await api(`/dashboard?${qs(params)}`);
-      render(d);
+      render(d, params);
     } catch (e) {
       body.replaceChildren(errorBox(e, load));
     }
   }
 
-  function render(d) {
+  function render(d, params) {
     const k = d.kpis;
     const kpi = (value, label, sub, onclick, cls = "") =>
       h("button", { class: `kpi ${cls}`, onclick }, h("span", { class: "kpi-label" }, label), h("strong", {}, value),
@@ -682,10 +683,74 @@ async function viewDashboard(root) {
           + `הועברה בלי המלצה: ${r.escalated_not_suggested}`),
         h("h3", { class: "sub-title" }, "קטגוריות עם הכי הרבה \"אין תשובה במסמכים\""),
         barList(ai.not_in_docs_by_category, { labels: { ...L.category, unclassified: "טרם סווג" }, cls: () => "warn",
-          empty: "אין פניות כאלה בטווח" })));
+          empty: "אין פניות כאלה בטווח" })),
+      gapsCard(params, f));
   }
 
   load();
+}
+
+// ---------- Knowledge gaps (app/gaps.py): what the manuals don't answer, grouped by topic ----------
+
+const GAPS_NAMES = {
+  model_off: "הצעות המאמר דורשות חיבור למודל. הקבוצות כאן לפי קטגוריה.",
+  unavailable: "הצעות המאמר לא זמינות כרגע (מכסת המודל). אפשר לרענן בעוד דקה.",
+  later: "לקבוצות חדשות עוד אין הצעה. הן יופיעו בטעינה הבאה, בעוד כחצי דקה.",
+  warming: "השרת עלה עכשיו ועוד בונה את ההשוואה בין הפניות, אז הקבוצות כאן לפי קטגוריה ובלי הצעת מאמר. בעוד דקה אפשר לרענן.",
+};
+
+function gapsCard(params, f) {
+  const list = h("div", { class: "gaps-list" }, loading());
+  const note = h("p", { class: "muted small" });
+  const partialBox = h("input", { type: "checkbox", checked: !!f.gapPartial,
+    onchange: (e) => { f.gapPartial = e.target.checked; load(); } });
+  const refreshBtn = h("button", { class: "btn small", type: "button", onclick: () => load(true) }, "רענון ההצעות");
+  const card = h("section", { class: "card dash-card gaps-card" },
+    h("div", { class: "dash-card-head" }, h("h2", {}, "פערי ידע"), h("span", { class: "badge ai" }, "AI")),
+    h("p", { class: "muted small" }, "פניות אמיתיות שלא קיבלו תשובה מהמסמכים, מקובצות לפי נושא, עם הצעה למאמר שחסר במאגר. ההצעה היא נקודת פתיחה לצוות המוצר: היא לא כוללת שלבים או ערכים."),
+    h("div", { class: "gaps-tools" },
+      h("label", { class: "switch" }, partialBox, h("span", {}, "לצרף גם פניות עם תשובה חלקית")),
+      refreshBtn),
+    note, list);
+  async function load(refresh = false) {
+    const q = qs({ ...params, partial: f.gapPartial ? "1" : "0" });
+    mount(list, loading());
+    try {
+      const d = refresh ? await api(`/dashboard/gaps/refresh?${q}`, { method: "POST" }) : await api(`/dashboard/gaps?${q}`);
+      refreshBtn.disabled = !d.can_refresh;
+      const parts = [`${d.total} פניות בטווח`];
+      if (d.shown < d.total) parts.push(`מוצגות ${d.shown} ב-${d.groups.length} הקבוצות הגדולות`);
+      if (d.demo_left_out) parts.push(`${d.demo_left_out} פניות דמו לא נכללות, כי הטקסט שלהן קבוע`);
+      note.textContent = [parts.join(" · "), GAPS_NAMES[d.names] || ""].filter(Boolean).join(". ");
+      if (!d.groups.length) { mount(list, h("p", { class: "muted small" }, "אין פערים בטווח הזה.")); return; }
+      mount(list, d.groups.map(gapItem));
+    } catch (e) {
+      list.replaceChildren(errorBox(e, () => load()));
+    }
+  }
+  load();
+  return card;
+}
+
+function gapItem(g) {
+  const s = g.suggestion;
+  const cats = g.categories.map((c) => L.category[c] || c).join(", ");
+  return h("article", { class: "gap-item" },
+    h("div", { class: "gap-head" },
+      h("strong", { dir: "auto" }, s ? s.topic : cats),
+      h("span", { class: "gap-count" }, g.count === 1 ? "פנייה אחת" : `${g.count} פניות`),
+      g.partial > 0 && h("span", { class: "muted small" }, g.count === 1 ? "עם תשובה חלקית" : `${g.partial} עם תשובה חלקית`)),
+    s && h("div", { class: "gap-article" },
+      h("span", { class: "res-label" }, "מאמר מוצע"),
+      h("p", { dir: "auto" }, s.article_title),
+      s.questions.length > 0 && h("ul", { class: "small" }, s.questions.map((x) => h("li", { dir: "auto" }, x))),
+      s.mixed && h("p", { class: "muted small" }, "הקבוצה כוללת כמה בעיות שונות. ההצעה מתייחסת לנפוצה שבהן.")),
+    h("details", { class: "gap-tickets" },
+      h("summary", { class: "small" }, `הפניות (${cats})`),
+      h("ul", {}, g.tickets.map((t) => h("li", {},
+        h("a", { href: `#/ticket/${t.id}` }, h("span", { class: "tid" }, t.id), " ",
+          h("span", { dir: "auto" }, t.subject)),
+        h("span", { class: "muted small" }, ` · ${timeAgo(t.created_at)}`))))));
 }
 
 async function viewTicket(root, id) {
@@ -730,6 +795,22 @@ async function viewTicket(root, id) {
     editing = true; showAnswer();
     answer.focus();
     toast("הקטע נוסף לטיוטה. לא לשכוח לשמור.");
+  };
+
+  // "insert template": the server fits the template to this ticket; the agent edits and saves it
+  const undoBar = h("div", { class: "notice template-undo", hidden: true });
+  const putTemplate = (out, tpl) => {
+    const before = answer.value;
+    answer.value = out.text;
+    editing = true; showAnswer(); answer.focus();
+    const how = out.by === "model" ? "המודל התאים את התבנית לפנייה. כדאי לקרוא ולתקן לפני השמירה."
+      : TEMPLATE_CODE_NOTE[out.reason] || TEMPLATE_CODE_NOTE.model_off;
+    const parts = [h("span", {}, `נוספה התבנית "${tpl.title}". ${how}`)];
+    if (before.trim()) parts.push(h("button", { class: "link", type: "button", onclick: () => {
+      answer.value = before; showAnswer(); undoBar.hidden = true; toast("הטיוטה הקודמת הוחזרה");
+    } }, "החזרת הטיוטה הקודמת"));
+    undoBar.replaceChildren(...parts);
+    undoBar.hidden = false;
   };
 
   const fb = t.feedback.helpful;
@@ -792,6 +873,7 @@ async function viewTicket(root, id) {
           t.demo ? h("p", { class: "muted small" }, "תשובה שנכתבה מראש לנתוני הדמו, בלי מודל.")
             : t.answer_by === "model" && h("p", { class: "muted small" }, "כדאי לבדוק מול המקורות לפני שליחה. לחיצה על עמוד פותחת אותו."),
           answerStatusNotice(t),
+          undoBar,
           answerBox,
           t.sources.length > 0 && h("div", { class: "sources" }, h("span", { class: "muted small" }, "מקורות:"),
             t.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, terms),
@@ -800,10 +882,16 @@ async function viewTicket(root, id) {
           h("div", { class: "editor-actions" },
             h("button", { class: "btn primary", onclick: () => patch({ answer: answer.value }, "הטיוטה נשמרה") }, "שמירת טיוטה"),
             editBtn,
+            h("button", { class: "btn", type: "button", onclick: () => templateDialog(t, putTemplate) }, "הכנסת תבנית"),
             h("button", { class: "btn", onclick: async () => {
               try { await navigator.clipboard.writeText(answer.value); toast("התשובה הועתקה"); } catch { toast("ההעתקה לא הצליחה", "err"); }
             } }, "העתקה")),
           feedback),
+        similarCard(t, (text) => {
+          answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + text;
+          editing = true; showAnswer(); answer.focus();
+          toast("התשובה מהפנייה הדומה נוספה לטיוטה. כדאי להתאים אותה לפנייה הזו ולשמור.");
+        }),
         requesterCard(t, patch),
         h("section", { class: "card" },
           h("h2", {}, "ניתוח"),
@@ -833,6 +921,137 @@ async function viewTicket(root, id) {
             ? "הקטעים שהמערכת שלפה מהמדריכים (חיפוש סמנטי וחיפוש מילים), והמודל ענה רק מהם."
             : "חיפוש אוטומטי לפי טקסט הפנייה."),
           kbSearch, relatedEl))));
+}
+
+
+// ---------- similar tickets (backend app/similar.py) ----------
+// Earlier real tickets about the same problem and what was done in them. Loaded after the ticket, so the ticket
+// opens at once. Demo tickets are left out: their answers were written in advance.
+const RESOLUTION_LABEL = {
+  resolved: "התשובה שנשלחה כשהפנייה נסגרה",
+  agent: "תשובה שכתב/ה נציג/ה",
+  draft: "טיוטה של ה-AI, עוד לא נשלחה",
+  none: "אין עדיין תשובה",
+};
+const SIMILAR_EMPTY = {
+  none: "לא נמצאו פניות דומות מספיק.",
+  not_analyzed: "יופיעו אחרי שהפנייה תנותח.",
+  unavailable: "החיפוש לא זמין כרגע (מכסת המודל). אפשר לנסות שוב בעוד דקה.",
+  warming: "השרת עלה עכשיו ובונה את רשימת הפניות להשוואה. אפשר לנסות שוב בעוד דקה.",
+  model_off: "דורש חיבור למודל.",
+};
+
+// ---------- reply templates on the ticket page ----------
+const TEMPLATE_CODE_NOTE = {
+  demo: "בפניית דמו התבנית מולאה בלי מודל: מה שבסוגריים מרובעים צריך להשלים ידנית.",
+  model_off: "המודל לא מחובר, אז התבנית מולאה בלי מודל: מה שבסוגריים מרובעים צריך להשלים ידנית.",
+  busy: "היו הרבה בקשות בדקה האחרונה, אז התבנית מולאה בלי מודל: מה שבסוגריים מרובעים צריך להשלים ידנית.",
+  model_error: "המודל לא זמין כרגע, אז התבנית מולאה בלי מודל: מה שבסוגריים מרובעים צריך להשלים ידנית.",
+  model_bad: "התשובה של המודל לא עברה את הבדיקה, אז התבנית מולאה בלי מודל: מה שבסוגריים מרובעים צריך להשלים ידנית.",
+};
+
+// The picker shows the body on one flowing line: its line breaks would use up the preview
+// with the greeting alone.
+function previewText(body) {
+  const flat = body.replace(/\s+/g, " ").trim();
+  return flat.length > 140 ? flat.slice(0, 139) + "…" : flat;
+}
+
+async function templateDialog(t, onPick) {
+  const root = document.getElementById("modal-root");
+  const close = () => root.replaceChildren();
+  const list = h("div", { class: "template-pick" }, loading());
+  mount(root, h("div", { class: "overlay", onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h("div", { class: "modal", role: "dialog", "aria-modal": "true", "aria-label": "הכנסת תבנית" },
+      h("div", { class: "modal-head" }, h("h3", {}, "הכנסת תבנית"),
+        h("button", { type: "button", class: "icon-btn", onclick: close, "aria-label": "סגירה" }, "✕")),
+      h("div", { class: "modal-body" },
+        h("p", { class: "muted small" }, t.demo || !state.modelConnected
+          ? "התבנית תמולא בלי מודל: מה שהשרת לא יודע יופיע בסוגריים מרובעים להשלמה. היא תחליף את הטיוטה בעורך, ואפשר להחזיר את הקודמת."
+          : "המודל ממלא את שם הפונה, הנציג/ה, הגרסה ומספר הפנייה, ושלבים רק מהמקורות של הפנייה. התבנית תחליף את הטיוטה בעורך, ואפשר להחזיר את הקודמת."),
+        list))));
+  let items;
+  try { items = (await api("/templates")).filter((x) => x.active); }
+  catch (e) { mount(list, errorBox(e)); return; }
+  if (!items.length) { mount(list, h("p", { class: "muted" }, "אין תבניות פעילות. אפשר להוסיף בניהול > תבניות.")); return; }
+  // the ticket's language first; a template in the other language is translated when the model fills it
+  items.sort((a, b) => (a.language !== t.language) - (b.language !== t.language));
+  mount(list, items.map((x) => h("button", { class: "template-option", type: "button", onclick: async (e) => {
+    const btn = e.currentTarget;
+    list.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    btn.classList.add("busy");
+    btn.querySelector(".template-meta").textContent = "ממלא את התבנית...";
+    try {
+      const out = await api(`/tickets/${encodeURIComponent(t.id)}/templates/${encodeURIComponent(x.id)}/fill`, { method: "POST" });
+      close();
+      onPick(out, x);
+    } catch (err) {
+      toast(err.message, "err");
+      list.querySelectorAll("button").forEach((b) => { b.disabled = false; });
+      btn.classList.remove("busy");
+      btn.querySelector(".template-meta").textContent = templateMeta(x, t);
+    }
+  } },
+    h("strong", { dir: "auto" }, x.title),
+    h("span", { class: "muted small template-meta" }, templateMeta(x, t)),
+    h("span", { class: "template-preview", dir: "auto" }, previewText(x.body)))));
+}
+
+function templateMeta(x, t) {
+  const lang = x.language === "he" ? "עברית" : "English";
+  return x.language === t.language || t.demo || !state.modelConnected ? lang : `${lang} · יתורגם לשפת הפנייה`;
+}
+
+function similarCard(t, onUse) {
+  if (t.demo) return null;
+  const list = h("div", { class: "similar-list" }, loading());
+  const card = h("section", { class: "card similar-card" },
+    h("div", { class: "card-head" }, h("h2", {}, "פניות דומות"), h("span", { class: "badge ai" }, "AI")),
+    h("p", { class: "muted small" }, "פניות אחרות על אותה בעיה, לפי משמעות ולא לפי מילים, גם בין עברית לאנגלית."),
+    list);
+  const load = async () => {
+    try {
+      const d = await api(`/tickets/${encodeURIComponent(t.id)}/similar`);
+      if (!d.items.length) {
+        mount(list, h("p", { class: "muted small" }, SIMILAR_EMPTY[d.reason] || SIMILAR_EMPTY.none),
+          (d.reason === "unavailable" || d.reason === "warming") && h("button", { class: "btn small", onclick: () => { mount(list, loading()); load(); } }, "ניסיון נוסף"));
+        return;
+      }
+      mount(list, d.items.map((x) => similarItem(x, onUse)));
+    } catch (e) {
+      list.replaceChildren(errorBox(e, load));
+    }
+  };
+  load();
+  return card;
+}
+
+function similarItem(x, onUse) {
+  const r = x.resolution;
+  return h("article", { class: `similar-item res-${r.kind}` },
+    h("a", { class: "similar-head", href: `#/ticket/${x.id}` },
+      h("span", { class: "tid" }, x.id),
+      h("span", { class: "subject", dir: "auto" }, x.subject),
+      h("span", { class: "sim-score", title: "מידת הדמיון בין הפניות" }, `${Math.round(x.score * 100)}% דמיון`)),
+    h("div", { class: "row-meta" },
+      badge("status", x.status),
+      x.category && badge("category", x.category),
+      x.product_version && h("span", { class: "muted small", dir: "ltr" }, x.product_version),
+      h("span", { class: "muted small" }, timeAgo(x.created_at)),
+      x.helpful === true && h("span", { class: "muted small" }, "· סומנה \"עזרה\""),
+      x.helpful === false && h("span", { class: "muted small" }, "· סומנה \"לא עזרה\"")),
+    h("div", { class: "similar-res" },
+      h("span", { class: "res-label" }, RESOLUTION_LABEL[r.kind] || ""),
+      r.text && h("p", { class: "small", dir: "auto" }, r.text),
+      (x.sources.length > 0 || (r.text && onUse)) && h("div", { class: "similar-actions" },
+        x.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, []),
+          title: s.section || "" }, h("span", { dir: "ltr" }, s.section || s.doc), ` · עמ' ${s.page}`)),
+        r.text && onUse && h("button", { class: "btn small", type: "button", onclick: async () => {
+          try {
+            const full = await api(`/tickets/${encodeURIComponent(x.id)}`);
+            onUse(full.answer || r.text);
+          } catch (e) { toast(e.message, "err"); }
+        } }, "שימוש בתשובה"))));
 }
 
 
@@ -1240,7 +1459,7 @@ async function viewAdmin(root, tab) {
     h("header", { class: "page-head" },
       h("div", {}, h("h1", {}, "ניהול"), h("p", { class: "muted" }, "צפייה פתוחה לכולם. שמירת שינויים דורשת קוד מנהל.")),
       h("div", { class: "head-actions" }, h("div", { class: "theme-field" }, h("span", { class: "muted small" }, "מראה"), themeSwitch()), lockBtn)),
-    h("nav", { class: "chips admin-tabs", "aria-label": "מסכי ניהול" }, tabLink("agents", "נציגים"), tabLink("settings", "הגדרות")),
+    h("nav", { class: "chips admin-tabs", "aria-label": "מסכי ניהול" }, tabLink("agents", "נציגים"), tabLink("templates", "תבניות"), tabLink("settings", "הגדרות")),
     body);
   const reload = () => viewAdmin(root, tab);
   try {
@@ -1248,6 +1467,7 @@ async function viewAdmin(root, tab) {
       const settings = await api("/settings");
       mount(body, settingsView(settings, reload), versionsView(settings, reload));
     }
+    else if (tab === "templates") mount(body, templatesView(await api("/templates"), reload));
     else mount(body, agentsView(await api("/agents"), reload));
   } catch (e) { mount(body, errorBox(e, reload)); }
 }
@@ -1299,6 +1519,93 @@ function agentsView(agents, reload) {
             h("button", { class: "btn small", onclick: () => editAgentDialog(a, after) }, "עריכה"),
             h("button", { class: `btn small ${a.active ? "warn" : "good"}`, onclick: () => toggle(a) }, a.active ? "השבתה" : "הפעלה"))))))))),
   ];
+}
+
+const PLACEHOLDER_HELP = "אפשר לכתוב בתבנית: {requester} שם הפונה, {agent} הנציג/ה, {version} הגרסה, {ticket_id} מספר הפנייה, "
+  + "{steps} שלבים מהמדריך שהמודל כותב מהמקורות של הפנייה (פעם אחת לכל היותר).";
+const TEMPLATE_PLACEHOLDERS = ["requester", "agent", "version", "ticket_id", "steps"];
+
+function templateProblem(title, body) {
+  if (title.trim().length < 2) return "חסרה כותרת";
+  if (body.trim().length < 10) return "התבנית קצרה מדי";
+  const unknown = [...body.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).filter((p) => !TEMPLATE_PLACEHOLDERS.includes(p));
+  if (unknown.length) return `שדה לא מוכר בתבנית: {${unknown[0]}}`;
+  if ((body.match(/\{steps\}/g) || []).length > 1) return "{steps} יכול להופיע פעם אחת";
+  return "";
+}
+
+function templateFields(x) {
+  const title = h("input", { type: "text", maxlength: 60, required: true, value: x ? x.title : "", placeholder: "למשל: אישור קבלת פנייה" });
+  const language = h("select", {}, [["he", "עברית"], ["en", "English"]].map(([v, txt]) =>
+    h("option", { value: v, selected: x ? x.language === v : v === "he" }, txt)));
+  const body = h("textarea", { rows: 9, maxlength: 2000, dir: "auto", required: true });
+  body.value = x ? x.body : "";
+  return { title, language, body };
+}
+
+function templatesView(items, reload) {
+  const f = templateFields(null);
+  const after = async (p, text) => {
+    try {
+      const out = await p;
+      if (out === null) return;
+      toast(text);
+      reload();
+    } catch (e) { toast(e.message, "err"); }
+  };
+  const add = (e) => {
+    e.preventDefault();
+    const problem = templateProblem(f.title.value, f.body.value);
+    if (problem) { toast(problem, "err"); return; }
+    after(adminApi("/templates", { method: "POST", body: { title: f.title.value, language: f.language.value, body: f.body.value } }),
+      "התבנית נוספה");
+  };
+  const toggle = (x) => after(adminApi(`/templates/${x.id}`, { method: "PATCH", body: { active: !x.active } }),
+    x.active ? "התבנית הושבתה" : "התבנית הופעלה");
+  const active = items.filter((x) => x.active).length;
+  return [
+    h("form", { class: "card form", onsubmit: add },
+      h("h2", {}, "הוספת תבנית"),
+      h("div", { class: "fields" }, h("label", {}, "כותרת *", f.title), h("label", {}, "שפה", f.language)),
+      h("label", {}, "נוסח *", f.body),
+      h("p", { class: "muted small", dir: "auto" }, PLACEHOLDER_HELP),
+      h("div", { class: "editor-actions" }, h("button", { class: "btn primary", type: "submit" }, "הוספה"))),
+    h("section", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", {}, "התבניות"), h("span", { class: "muted small" }, `${active} פעילות מתוך ${items.length}`)),
+      h("p", { class: "muted small" }, "תבנית לא נמחקת, רק מושבתת. תבנית מושבתת לא מופיעה בכפתור \"הכנסת תבנית\" בפנייה."),
+      h("div", { class: "template-list" }, items.map((x) => h("article", { class: `template-item${x.active ? "" : " inactive"}` },
+        h("div", { class: "template-head" },
+          h("strong", { dir: "auto" }, x.title),
+          h("span", { class: "badge" }, x.language === "he" ? "עברית" : "English"),
+          h("span", { class: `badge ${x.active ? "status-resolved" : "muted"}` }, x.active ? "פעילה" : "מושבתת")),
+        h("p", { class: "template-body", dir: "auto" }, x.body),
+        h("div", { class: "row-actions" },
+          h("button", { class: "btn small", onclick: () => editTemplateDialog(x, after) }, "עריכה"),
+          h("button", { class: `btn small ${x.active ? "warn" : "good"}`, onclick: () => toggle(x) }, x.active ? "השבתה" : "הפעלה")))))),
+  ];
+}
+
+function editTemplateDialog(x, after) {
+  const root = document.getElementById("modal-root");
+  const close = () => root.replaceChildren();
+  const f = templateFields(x);
+  const submit = (e) => {
+    e.preventDefault();
+    const problem = templateProblem(f.title.value, f.body.value);
+    if (problem) { toast(problem, "err"); return; }
+    close();
+    after(adminApi(`/templates/${x.id}`, { method: "PATCH", body: { title: f.title.value, language: f.language.value, body: f.body.value } }),
+      "התבנית נשמרה");
+  };
+  mount(root, h("div", { class: "overlay", onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h("form", { class: "modal", role: "dialog", "aria-modal": "true", onsubmit: submit },
+      h("div", { class: "modal-head" }, h("h3", { dir: "auto" }, `עריכת ${x.title}`),
+        h("button", { type: "button", class: "icon-btn", onclick: close, "aria-label": "סגירה" }, "✕")),
+      h("div", { class: "modal-body form" }, h("label", {}, "כותרת", f.title), h("label", {}, "שפה", f.language),
+        h("label", {}, "נוסח", f.body), h("p", { class: "muted small", dir: "auto" }, PLACEHOLDER_HELP),
+        h("div", { class: "modal-actions" }, h("button", { type: "button", class: "btn", onclick: close }, "ביטול"),
+          h("button", { class: "btn primary", type: "submit" }, "שמירה"))))));
+  f.title.focus();
 }
 
 function editAgentDialog(a, after) {
@@ -1415,7 +1722,7 @@ function route() {
   if (name === "ticket" && parts[1]) viewTicket(root, decodeURIComponent(parts[1]));
   else if (name === "new") viewNew(root);
   else if (name === "dashboard") viewDashboard(root);
-  else if (name === "admin") viewAdmin(root, parts[1] === "settings" ? "settings" : "agents");
+  else if (name === "admin") viewAdmin(root, ["settings", "templates"].includes(parts[1]) ? parts[1] : "agents");
   else if (name === "kb") viewKb(root, new URLSearchParams(query || "").get("q") || "");
   else viewInbox(root);
   window.scrollTo(0, 0);

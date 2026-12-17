@@ -56,7 +56,41 @@ the document list from `data/manuals/catalog.json`.
 | MAX_MODEL_CALLS_PER_DAY | 400 | cap on Gemini calls per server per day (public demo, no sign-in) |
 | ALLOWED_ORIGINS | * | frontend origins for CORS |
 | ADMIN_KEY | - | Admin code for saving in the admin screens (agents, SLA). 8+ characters; unset or shorter = saving is off (503). Viewing stays open. Set only in Railway, never in the repo. |
+| SIMILAR_MIN_SCORE | 0.89 | lowest similarity (cosine, 0-1) for a ticket to show under "פניות דומות" |
+| GAP_JOIN_SCORE | 0.89 | lowest similarity for a ticket to join a knowledge gap group |
 | DATABASE_URL | - | Postgres connection (Supabase shared pooler). Without it tickets live in memory only. See [database.md](database.md). |
 
 ## Evaluation
 `scripts/eval.py`, results in [evaluation.md](evaluation.md).
+
+## Similar tickets and knowledge gaps (2026-12-17)
+- app/similar.py: one vector per real ticket from its category and English search query (gemini-embedding-001,
+  SEMANTIC_SIMILARITY, 768 dims), embedded in one batch call, cached in /tmp by a hash of the text, so a ticket is
+  embedded again only when its query changes. GET /tickets/{id}/similar: up to 3 earlier real tickets at or above
+  SIMILAR_MIN_SCORE, resolved first on a tie, with what was done (the sent answer, an agent's edit or the AI draft)
+  and their citations. Demo tickets are left out on both sides: their texts and answers are canned.
+- app/gaps.py: GET /dashboard/gaps takes the dashboard's filters (last 30 days by default) and groups the real
+  "not in docs" tickets (partial=1 adds "partial") by the same vectors, greedy by closeness to a group's average.
+  One Gemini call names every new group (Hebrew topic, title for the missing article, 3-5 questions it must answer);
+  it gets no manual text and is told not to write steps or values. Names are cached per group (its ticket ids).
+  Without a model the groups are the categories. POST /dashboard/gaps/refresh names them again, once a minute.
+
+## Reply templates (2026-12-17)
+
+`backend/app/reply_templates.py`. Templates are fixed replies the team reuses (acknowledgement, request for details,
+hand-over to tier 2, closing, clinical referral, steps). Kept in the `settings` table under the key `reply_templates`
+(no migration); 8 Hebrew and English defaults are saved when the key is missing. Never deleted, only deactivated;
+at most 30. Viewing is open, adding and editing need the admin code (ניהול > תבניות).
+
+Placeholders: `{requester}`, `{agent}`, `{version}`, `{ticket_id}`, `{steps}` (once at most). Anything else is refused.
+
+"הכנסת תבנית" on the ticket page calls `POST /tickets/{id}/templates/{template_id}/fill`. Nothing is saved: the
+text replaces the editor (the previous draft can be brought back) and the agent edits and saves it.
+- Model fill: one Gemini call (one retry when the reply keeps a placeholder or is in the wrong language). It gets
+  the template, the ticket and the ticket's own retrieved passages (top 6), keeps the template's wording, writes the
+  reply in the ticket's language and writes `{steps}` only from the passages with [cN] markers, turned into
+  citations as in rag.py. Clinical tickets get no passages. `<` and `>` in the ticket and template are swapped so
+  the text cannot close a prompt tag. Markers for passages that were not given are dropped.
+- Code fill: demo tickets, no model, a model error or a rejected reply, or more than 10 fills a minute (the app
+  has no login, and each fill counts against MAX_MODEL_CALLS_PER_DAY). The four simple placeholders are filled;
+  an unknown value and `{steps}` become a note in brackets, in the template's language.

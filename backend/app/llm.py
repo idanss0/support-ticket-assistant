@@ -124,7 +124,8 @@ class GeminiProvider:
                 time.sleep(max(0.5, 60 - (now - min(e[0] for e in self._embed_log)) + 0.5))
 
     def embed(self, texts: list[str], kind: str) -> list[list[float]]:
-        task = "RETRIEVAL_DOCUMENT" if kind == "document" else "RETRIEVAL_QUERY"
+        # "similarity": ticket against ticket (app/similar.py), the same model in symmetric mode
+        task = {"document": "RETRIEVAL_DOCUMENT", "similarity": "SEMANTIC_SIMILARITY"}.get(kind, "RETRIEVAL_QUERY")
         out: list[list[float]] = []
         step = max(1, min(50, self.embed_per_minute))
         for i in range(0, len(texts), step):
@@ -215,6 +216,18 @@ class FakeProvider:
                     "category": "clinical_question" if clinical else "other", "impact": "none",
                     "procedure_in_progress": False, "measurements_may_be_wrong": False, "likely_sections": [],
                     "search_query": re.sub(r"\s+", " ", ticket)[:200]}
+        if "groups" in props:  # knowledge gaps (app/gaps.py): a plain name per group
+            return {"groups": [{"group": int(n), "topic": f"נושא {n}", "article_title": f"מאמר חסר {n}",
+                                "questions": ["מה הבעיה?", "איך פותרים אותה?", "למי פונים?"], "mixed": False}
+                               for n in re.findall(r'<group n="(\d+)"', user)]}
+        if "reply" in props:  # reply template fitted to a ticket (app/reply_templates.py)
+            m = re.search(r"<template>\n(.*)\n</template>", user, re.S)
+            body = m.group(1) if m else ""
+            refs = re.findall(r"^\[(c\d+)\]", user, re.M)
+            steps = f"1. Fake step [{refs[0]}]" if refs else "[steps]"
+            body = body.replace("{steps}", steps)
+            body = re.sub(r"\{(requester|agent|version|ticket_id)\}", lambda x: f"<{x.group(1)}>", body)
+            return {"reply": body, "used_chunks": refs[:1]}
         ids = re.findall(r"\[(c\d+)\]", user)
         if "passages" in props:  # second look: the fake finds nothing new
             return {"passages": [{"id": i, "helps": False, "part": ""} for i in ids]}

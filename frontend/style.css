@@ -439,3 +439,55 @@ table.agents.admin-table tbody tr:hover { background: transparent; }
 .chip-x:hover, .chip-x:focus-visible { color: var(--critical); }
 .add-version { display: flex; gap: 8px; max-width: 320px; }
 .add-version input { flex: 1; min-width: 0; }
+
+/* similar tickets (ticket screen) */
+.similar-list { display: flex; flex-direction: column; gap: 10px; }
+.similar-item { border: 1px solid var(--border); border-inline-start: 4px solid var(--border); border-radius: 10px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.similar-item.res-resolved { border-inline-start-color: var(--good); }
+.similar-item.res-agent { border-inline-start-color: var(--primary); }
+.similar-head { display: flex; align-items: baseline; gap: 8px; color: inherit; text-decoration: none; min-width: 0; }
+.similar-head:hover .subject, .similar-head:focus-visible .subject { text-decoration: underline; }
+.similar-head .subject { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-score { flex: none; font-size: .78rem; font-weight: 600; color: var(--primary); }
+.similar-res { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+.similar-res p { margin: 4px 0 0; white-space: pre-line; }
+.res-label { font-size: .78rem; font-weight: 600; color: var(--muted); }
+.similar-item.res-resolved .res-label { color: var(--good); }
+.similar-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+@media (max-width: 720px) {
+  .similar-head { flex-wrap: wrap; }
+  .similar-head .subject { white-space: normal; flex-basis: 100%; order: 3; }
+}
+
+/* ---------- knowledge gaps (dashboard) ---------- */
+.gaps-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 8px 0; }
+.gaps-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.gap-item { border: 1px solid var(--border); border-inline-start: 4px solid var(--warn, #d97706); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; min-width: 0; }
+.gap-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.gap-count { font-weight: 600; font-size: .9em; }
+.gap-article p { margin: 2px 0; }
+.gap-article ul { margin: 4px 0 0; padding-inline-start: 18px; }
+.gap-tickets summary { cursor: pointer; }
+.gap-tickets ul { margin: 6px 0 0; padding-inline-start: 18px; }
+.gap-tickets li { overflow-wrap: anywhere; }
+@media (max-width: 720px) { .gaps-list { grid-template-columns: 1fr; } }
+
+/* reply templates: picker on the ticket page and the admin list */
+.template-undo { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; margin-bottom: 8px; font-size: .9rem; }
+.template-undo[hidden] { display: none; }
+.template-pick { display: grid; gap: 8px; margin-top: 10px; }
+.template-option { display: grid; gap: 3px; text-align: start; font: inherit; color: var(--text); background: var(--surface);
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; cursor: pointer; min-width: 0; }
+.template-option:hover:not(:disabled) { border-color: var(--primary); }
+.template-option:disabled { cursor: default; opacity: .6; }
+.template-option.busy { opacity: 1; border-color: var(--primary); }
+.template-preview { color: var(--muted); font-size: .85rem; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.template-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.template-item { border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; min-width: 0; align-content: start; }
+.template-item.inactive { color: var(--muted); }
+.template-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.template-head strong { margin-inline-end: auto; }
+.template-body { margin: 0; white-space: pre-line; font-size: .88rem; overflow-wrap: anywhere; max-height: 12em; overflow: auto; }
+@media (max-width: 720px) { .template-list { grid-template-columns: 1fr; } }

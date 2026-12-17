@@ -10,19 +10,23 @@ from contextlib import asynccontextmanager
 import os
 import threading
 from pathlib import Path
-from datetime import date
+from datetime import date, timedelta
 from typing import Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Path as Path_
 from fastapi.middleware.cors import CORSMiddleware
 
 from .admin import AgentIn, AgentPatch, SettingsIn, gate, registry
-from .dashboard import Filters, build as build_dashboard, matches, with_ as with_filters
+from .dashboard import Filters, build as build_dashboard, il_day, matches, with_ as with_filters
 from .db import open_database
 from .kb import HEB, get_kb, tokenize
 from .llm import ModelError, get_provider
 from .rag import Analysis, Pipeline
+from .gaps import GapAdvisor, build as build_gaps
+from .reply_templates import TemplateFiller, TemplateIn, TemplatePatch, templates
+from .similar import TicketVectors, similar_to
 from .tickets import (CATEGORIES, EscalateIn, FeedbackIn, RetrievedChunk, Source, Ticket,
                       TicketCreate, TicketStore, TicketUpdate, agent_name, now)
 
@@ -33,11 +37,15 @@ log = logging.getLogger("api")
 
 _provider = get_provider()
 pipeline: Optional[Pipeline] = Pipeline(_provider) if _provider else None
+ticket_vectors: Optional[TicketVectors] = TicketVectors(_provider) if _provider else None  # similar tickets
+gap_advisor = GapAdvisor(_provider)  # names for the knowledge gap groups (app/gaps.py)
+template_filler = TemplateFiller(_provider)  # "insert template" on the ticket page (app/reply_templates.py)
 _analysis_locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 
 _db = open_database(os.getenv("DATABASE_URL", "").strip() or None)
 registry.load(_db)  # agents and settings first: the ticket store names agents when it seeds
+templates.load(_db)
 store = TicketStore(_db)
 store.load(Path(__file__).parent / "kb" / "seed_tickets.json")
 if _n := store.backfill_versions():  # tickets saved before the version field existed (app/versions.py)
@@ -65,6 +73,8 @@ def _warm_index() -> None:
         pipeline.index.ensure()
     except ModelError as e:
         log.warning("index warm-up failed, will retry on first use: %s", e)
+    if ticket_vectors is not None:  # one batch call: the real tickets' vectors for "similar tickets"
+        ticket_vectors.ensure(store.list())
 
 
 def _analyze_seeds(force: bool = False) -> None:
@@ -237,7 +247,7 @@ def health() -> dict:
     return {"status": "ok", "version": app.version, "model_connected": _model_connected(),
             "model": pipeline.provider.name if pipeline else None,
             "index_ready": bool(pipeline and pipeline.index.matrix is not None),
-            "storage": store.storage, "storage_error": store.db_error or registry.db_error or None,
+            "storage": store.storage, "storage_error": store.db_error or registry.db_error or templates.db_error or None,
             "admin_key_set": bool(gate.key())}
 
 
@@ -309,6 +319,30 @@ def dashboard(p: _FilterParams = Depends()) -> dict:
     return build_dashboard(store.list(), p.filters, now(), _agents_out())
 
 
+def _gap_pool(f: Filters) -> list:
+    """The tickets in the dashboard's range and filters (last 30 days by default), any answer status."""
+    today = il_day(now())
+    f = with_filters(f, date_from=f.date_from or today - timedelta(days=29), date_to=f.date_to or today,
+                     answer_status=None)
+    t_now = now()
+    return [t for t in store.list() if matches(t, f, t_now)]
+
+
+@app.get("/dashboard/gaps")
+def knowledge_gaps(p: _FilterParams = Depends(), partial: str = Query(default="0", pattern="^[01]$")) -> dict:
+    """Knowledge gaps: real tickets the manuals could not answer, grouped by topic, with a suggested article
+    for each group (app/gaps.py). partial=1 adds the tickets that got a partial answer."""
+    return build_gaps(_gap_pool(p.filters), ticket_vectors, gap_advisor, partial == "1")
+
+
+@app.post("/dashboard/gaps/refresh")
+def refresh_knowledge_gaps(p: _FilterParams = Depends(), partial: str = Query(default="0", pattern="^[01]$")) -> dict:
+    """Name every group again (one model call). At most once a minute."""
+    if not gap_advisor.can_refresh():
+        raise HTTPException(429, "refreshed less than a minute ago")
+    return build_gaps(_gap_pool(p.filters), ticket_vectors, gap_advisor, partial == "1", refresh=True)
+
+
 @app.post("/tickets", response_model=Ticket)
 def create_ticket(body: TicketCreate) -> Ticket:
     try:
@@ -327,6 +361,14 @@ def get_ticket(tid: str) -> dict:
         analyze_ticket(t)  # sample tickets are analyzed the first time they are opened
     related = _related_from(t) if t.retrieved else get_kb().search(t.text, limit=5)
     return {**t.model_dump(mode="json"), "related": related, "customer_docs": customer_docs(t.sources)}
+
+
+@app.get("/tickets/{tid}/similar")
+def similar_tickets(tid: str) -> dict:
+    """Up to 3 earlier real tickets about the same problem, with what was done in them (app/similar.py).
+    Kept apart from GET /tickets/{tid}, so the ticket opens at once even when a vector has to be made."""
+    t = _get(tid)
+    return similar_to(t, store.list(), ticket_vectors)
 
 
 @app.post("/tickets/{tid}/analyze", response_model=Ticket)
@@ -470,6 +512,41 @@ def get_settings() -> dict:
 @app.put("/settings", dependencies=[Depends(require_admin)])
 def put_settings(body: SettingsIn) -> dict:
     return registry.update_settings(body)
+
+
+# ---------- reply templates (app/reply_templates.py) ----------
+
+@app.get("/templates")
+def list_templates() -> list[dict]:
+    return [t.model_dump() for t in templates.all()]
+
+
+@app.post("/templates", dependencies=[Depends(require_admin)])
+def add_template(body: TemplateIn) -> dict:
+    try:
+        return templates.add(body).model_dump()
+    except OverflowError:
+        raise HTTPException(429, "too many templates")
+
+
+@app.patch("/templates/{template_id}", dependencies=[Depends(require_admin)])
+def update_template(body: TemplatePatch, template_id: str = Path_(pattern=r"^t\d{2,3}$")) -> dict:
+    try:
+        return templates.update(template_id, body).model_dump()
+    except KeyError:
+        raise HTTPException(404, "template not found")
+
+
+@app.post("/tickets/{tid}/templates/{template_id}/fill")
+def fill_template(tid: str, template_id: str = Path_(pattern=r"^t\d{2,3}$")) -> dict:
+    """The template fitted to this ticket, for the editor. Nothing is saved: the agent edits and saves."""
+    t = _get(tid)
+    tpl = templates.get(template_id)
+    if tpl is None or not tpl.active:
+        raise HTTPException(404, "template not found")
+    kb = get_kb()
+    return template_filler.fill(tpl, t, registry.name(t.assigned_to or t.opened_by) or "",
+                                {c["id"]: c for c in kb.chunks})
 
 
 # ---------- knowledge base ----------
