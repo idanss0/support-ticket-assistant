@@ -10,6 +10,9 @@ Modes:
                                                    (ANALYZE_SEEDS_ON_START=force analyzes all 20 samples again)
   --set holdout                                    use the held-out set (data/tickets/holdout_tickets.json),
                                                    analyzed on start with ANALYZE_HOLDOUT_ON_START=1
+  --set versions                                   the version-aware set V01-V06 (data/tickets/version_tickets.json):
+                                                   pairs of one symptom before and after its fix, each with its
+                                                   installed version; runs on start together with the held-out set
 Options:
   --judge      also ask the model to grade each answer against "answer_should" (local mode only, 20 more calls)
   --out FILE   write the per-ticket results as JSON
@@ -25,12 +28,15 @@ Metrics (per ticket, then averaged):
   citation        at least one expected page is among the pages the answer cites (answerable tickets)
   routing         answerable tickets get answered/partial; the others get not_in_docs, needs_more_info
                   or clinical (i.e. not a confident answer)
+  version rule    (version set only) the reply names what it must (the fix version, a workaround) and names
+                  no version newer than the installed one when no newer version fixes the problem
 """
 from __future__ import annotations
 
 import argparse
 import json
 import os
+import re
 import sys
 import time
 from pathlib import Path
@@ -42,7 +48,7 @@ URG = ["low", "medium", "high", "critical"]
 ANSWERED = {"answered", "partial"}
 
 
-SETS = {"samples": "sample_tickets.json", "holdout": "holdout_tickets.json"}
+SETS = {"samples": "sample_tickets.json", "holdout": "holdout_tickets.json", "versions": "version_tickets.json"}
 
 
 def load_tickets(which: str = "samples") -> list[dict]:
@@ -50,6 +56,25 @@ def load_tickets(which: str = "samples") -> list[dict]:
     if not path.exists():
         sys.exit(f"{path} does not exist yet")
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+# a product version in a reply ("4.2.2", "4.3"), but not a section number ("section 4.3", "סעיף 4.3")
+_VERSION_IN_TEXT = re.compile(r"(?<![\d.])(?<!section )(?<!סעיף )([34]\.\d{1,2}(?:\.\d{1,2})?)(?![\d.]*\d)")
+
+
+def _vkey(v: str) -> tuple:
+    return tuple(int(x) for x in v.split(".")) + (0,) * (3 - v.count(".") - 1)
+
+
+def version_rule_ok(answer: str, rule: dict) -> bool:
+    """must_mention: strings the reply has to contain. no_newer_than: the reply may not name a version newer
+    than this one (that would be a fix the release notes do not give)."""
+    if any(m not in answer for m in rule.get("must_mention", [])):
+        return False
+    top = rule.get("no_newer_than")
+    if top and any(_vkey(v) > _vkey(top) for v in _VERSION_IN_TEXT.findall(answer)):
+        return False
+    return True
 
 
 def pages(items) -> set[tuple[str, int]]:
@@ -90,6 +115,8 @@ def score(t: dict, got: dict) -> dict:
             r["citation_hit"] = bool(exp_pages & cited)
             r["citation_precision"] = round(len(exp_pages & cited) / len(cited), 3) if cited else 0.0
     if "answer" in got:
+        if "version_rule" in e and got.get("answer_status") != "clinical":
+            r["version_rule_ok"] = version_rule_ok(got["answer"], e["version_rule"])
         r["answer"] = got["answer"]
         r["answer_should"] = e["answer_should"]
     if "judge" in got:
@@ -103,7 +130,8 @@ def summary(rows: list[dict]) -> dict:
         return (round(sum(map(float, vals)) / len(vals), 3), len(vals)) if vals else (None, 0)
     crit = [r for r in rows if r["expected_urgency"] == "critical" and r.get("urgency")]
     out = {k: mean(k) for k in ("category_ok", "category_acceptable", "urgency_ok", "urgency_within_1",
-                                "retrieval_hit", "hit_at_1", "mrr", "page_recall", "routing_ok", "citation_hit", "citation_precision")}
+                                "retrieval_hit", "hit_at_1", "mrr", "page_recall", "routing_ok", "citation_hit", "citation_precision",
+                                "version_rule_ok")}
     out["critical_recall"] = (round(sum(r["urgency"] == "critical" for r in crit) / len(crit), 3), len(crit)) if crit else (None, 0)
     out["errors"] = sum(1 for r in rows if r["error"])
     js = [r["judge"]["score"] for r in rows if isinstance(r.get("judge"), dict) and "score" in r["judge"]]
@@ -142,7 +170,7 @@ def run_local(tickets, judge: bool, gap: float):
     for t in tickets:
         t0 = time.time()
         try:
-            a = p.analyze(t["text"], t["language"])
+            a = p.analyze(t["text"], t["language"], t.get("version", ""))
             got = {**a.__dict__, "seconds": round(time.time() - t0, 1)}
             if judge and a.answer_status != "clinical":
                 got["judge"] = p.provider.generate_json(
@@ -163,7 +191,8 @@ def run_api(tickets, base: str, gap: float):
     with httpx.Client(timeout=120) as c:
         health = c.get(f"{base}/health").json()
         for t in tickets:
-            r = c.post(f"{base}/tickets", json={"text": t["text"], "channel": "portal", "requester": "eval", "opened_by": "dana"})
+            r = c.post(f"{base}/tickets", json={"text": t["text"], "channel": "portal", "requester": "eval", "opened_by": "dana",
+                                                 "product_version": t.get("version") or "4.2.3"})
             got = r.json() if r.status_code == 200 else {"error": f"HTTP {r.status_code}"}
             rows.append(score(t, got))
             print(f"{t['id']}: {rows[-1].get('category')} {rows[-1].get('urgency')} {rows[-1].get('answer_status')} "
@@ -174,7 +203,7 @@ def run_api(tickets, base: str, gap: float):
 
 def run_from_log(tickets, path: Path, which: str = "samples"):
     """Last ANALYSIS_JSON line per ticket id wins (samples: "sample": true; holdout: "holdout": true)."""
-    flag = "holdout" if which == "holdout" else "sample"
+    flag = "holdout" if which in ("holdout", "versions") else "sample"
     ids = {t["id"] for t in tickets}
     found = {}
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -199,7 +228,8 @@ def markdown(rows, summ, title) -> str:
              "critical_recall": "Critical tickets marked critical", "retrieval_hit": "Retrieval hit@6",
              "hit_at_1": "Top chunk is on an expected page",
              "mrr": "MRR (first expected page)", "page_recall": "Expected page recall@6", "routing_ok": "Answer vs escalate correct",
-             "citation_hit": "Cites an expected page", "citation_precision": "Cited pages that were expected"}
+             "citation_hit": "Cites an expected page", "citation_precision": "Cited pages that were expected",
+             "version_rule_ok": "Version rule (fix named, no invented fix)"}
     for k, n in names.items():
         if summ.get(k, (None, 0))[0] is not None:
             lines.append(f"| {n} | {pct(summ[k])} |")
@@ -225,7 +255,7 @@ def main():
     g.add_argument("--api")
     g.add_argument("--from-log")
     ap.add_argument("--set", choices=list(SETS), default="samples",
-                    help="samples: the 20 sample tickets; holdout: the held-out set written by Idan")
+                    help="samples: the 20 sample tickets; holdout: the held-out set; versions: V01-V06")
     ap.add_argument("--judge", action="store_true")
     ap.add_argument("--gap", type=float, default=4.0, help="seconds between tickets (free tier)")
     ap.add_argument("--only", help="comma separated ticket ids")

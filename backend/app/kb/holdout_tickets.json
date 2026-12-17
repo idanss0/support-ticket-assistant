@@ -133,5 +133,41 @@
   "id": "H47",
   "language": "he",
   "text": "שלום,\nאנחנו רוצים שהרופא יראה את מסך ה-QCA על המסך הגדול שתלוי בחדר הצנתורים בזמן הפרוצדורה, ולא רק בחדר הבקרה. היום הוא יוצא באמצע כדי לראות את המדידות וזה לא נוח.\nאפשר לחבר את תחנת ArteriQ למסך הזה (יש לנו מטריצת וידאו בחדר)? צריך כרטיס מסך נוסף או הגדרה מיוחדת בתוכנה? וזה בכלל נתמך מבחינתכם או שזה ישפיע על משהו?\nיוסי, טכנאי מכון צנתורים"
+ },
+ {
+  "id": "V01",
+  "language": "he",
+  "text": "רשימת העבודה (Worklist) לא נטענת כשיש בה מטופל עם שם בעברית, ומופיעה הודעה AQ-108. כשכל השמות באנגלית היא נטענת רגיל.",
+  "version": "4.2.0"
+ },
+ {
+  "id": "V02",
+  "language": "en",
+  "text": "The worklist fails to load when a patient name is written in Hebrew letters, we get AQ-108. Names in English load fine.",
+  "version": "4.2.3"
+ },
+ {
+  "id": "V03",
+  "language": "en",
+  "text": "The Node service stops every time the angio system sends a long run, more than 2000 frames. After that no images arrive until we restart it. The log shows AQ-903.",
+  "version": "4.2.1"
+ },
+ {
+  "id": "V04",
+  "language": "he",
+  "text": "שירות ה-Node נעצר כל פעם שמגיעה סדרה ארוכה מהאנגיו, מעל 2000 פריימים, ואז לא מגיעות תמונות עד שמפעילים אותו מחדש. בלוג יש AQ-903.",
+  "version": "4.2.2"
+ },
+ {
+  "id": "V05",
+  "language": "he",
+  "text": "משתמש אחד עם שם משתמש ארוך (24 תווים) לא מצליח להתחבר עם Directory sign-in ומקבל AQ-604. כל שאר המשתמשים מתחברים בלי בעיה.",
+  "version": "4.2.2"
+ },
+ {
+  "id": "V06",
+  "language": "en",
+  "text": "LV analysis will not start on our ventriculograms, it shows AQ-405. These runs are recorded at 7.5 frames per second.",
+  "version": "4.2.3"
  }
 ]
