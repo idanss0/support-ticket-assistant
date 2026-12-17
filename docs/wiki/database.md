@@ -10,6 +10,7 @@ Schema file: `backend/db/schema.sql` (applied as a Supabase migration, never by 
 | feedback | "helpful / not helpful" click | ticket_id, helpful, comment, created_at. The ticket shows the latest click. |
 | escalations | handoff to Tier 2 | ticket_id, tier, reason, note, created_at. The ticket shows the latest one. |
 | agents | support agent | id (a01...), name, tier 1/2, email, active. Never deleted, only deactivated. Empty table -> the 5 default agents are saved on start. |
+| attachments | file attached to a ticket | id (f + 20 hex), ticket_id (cascade delete), name, mime, size (up to 10MB), data bytea, created_at. The ticket's `attachments` jsonb lists the same files without the bytes. |
 | settings | setting | key, value jsonb. Now: `sla` (response and resolution minutes per urgency) and `versions` (the product versions a new ticket can pick). Empty -> the defaults. |
 
 The manual index (embeddings) is not stored; it is rebuilt from the manuals on every start.
@@ -62,6 +63,12 @@ public_resolution_and_notes_not_null):
 tickets.notes (jsonb not null default '[]'), resolution (text not null default ''), resolution_code (text, null
 until a ticket is closed with a code) and resolved_by (text not null default ''). Resolved demo tickets saved before them get a resolution on start (backend/app/demo.py,
 the same one every time), written back once.
+
+Added on 2026-12-17 for attachments, first on `dev` (migration dev_ticket_attachments): tickets.attachments
+(jsonb not null default '[]') and table attachments (bytes as bytea, RLS on, GRANT to app_dev, policy backend_all
+for app_dev). Add both to `public` the same way, with app_main, just before the merge to main. Why bytea and not
+Supabase Storage: Storage needs the service key, which only Idan can copy, and the files are small and few
+(10MB each, 10 a ticket, 100MB a schema; the whole database was 15MB of the free 500MB when this was added).
 
 ## Reset the demo data
 In the SQL editor: `truncate dev.tickets cascade;` (or `public.tickets` for main), then restart the backend:

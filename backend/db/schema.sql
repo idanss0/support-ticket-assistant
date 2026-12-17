@@ -110,3 +110,21 @@ alter table tickets add column if not exists notes           jsonb not null defa
 alter table tickets add column if not exists resolution      text not null default '';
 alter table tickets add column if not exists resolution_code text;
 alter table tickets add column if not exists resolved_by     text not null default '';
+
+-- Added Dec 17 (attachments and subject, docs/wiki/decisions.md 15): the file list on the ticket
+-- [{id, name, size, type, kind, by, at}], and the bytes in their own table (never sent to the model).
+-- Limits in backend/app/attachments.py: 10MB a file, 10 files a ticket, 100MB a schema.
+alter table tickets add column if not exists attachments jsonb not null default '[]'::jsonb;
+create table if not exists attachments (
+  id         text primary key,
+  ticket_id  text not null references tickets(id) on delete cascade,
+  name       text not null,
+  mime       text not null,
+  size       integer not null check (size > 0 and size <= 10485760),
+  data       bytea not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists attachments_ticket_idx on attachments(ticket_id);
+alter table attachments enable row level security;
+-- then, per schema: grant select, insert, update, delete on attachments to app_dev (or app_main),
+-- and create policy backend_all on attachments for all to app_dev using (true) with check (true).

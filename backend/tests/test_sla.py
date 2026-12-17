@@ -64,3 +64,23 @@ def test_open_ticket_waiting_does_not_breach():
 
 def test_no_urgency_is_not_counted():
     assert ticket_sla(None, h(0), None, None, hist(("new", h(0))), now=h(1))["overall"] == "n/a"
+
+
+def test_ticket_clock_counts_down_and_pauses():
+    from datetime import datetime, timedelta, timezone
+    from app.sla import ticket_clock
+    t0 = datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc)
+    hist = [{"status": "new", "at": t0}]
+    c = ticket_clock("critical", t0, None, None, hist, t0 + timedelta(minutes=20), "new")
+    assert c["next"] == "response" and c["left_min"] == 40 and c["overall"] == "running"
+    c = ticket_clock("critical", t0, None, None, hist, t0 + timedelta(minutes=75), "new")
+    assert c["left_min"] == -15 and c["response"]["state"] == "breached"
+    # answered after 30 min, then waited on the customer for 2 hours: those 2 hours don't count
+    hist = [{"status": "new", "at": t0}, {"status": "open", "at": t0 + timedelta(minutes=30)},
+            {"status": "pending", "at": t0 + timedelta(minutes=60)}]
+    c = ticket_clock("critical", t0, t0 + timedelta(minutes=30), None, hist, t0 + timedelta(minutes=180), "pending")
+    assert c["next"] == "resolution" and c["paused"] and c["left_min"] == 480 - 60
+    assert c["response"]["state"] == "met"
+    assert ticket_clock(None, t0, None, None, hist, t0, "new") is None
+    done = ticket_clock("low", t0, t0 + timedelta(hours=1), t0 + timedelta(hours=2), hist, t0 + timedelta(days=9), "resolved")
+    assert done["next"] is None and done["left_min"] is None and done["overall"] == "met"
