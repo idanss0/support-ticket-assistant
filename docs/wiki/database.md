@@ -52,6 +52,10 @@ and /health shows the error.
 Column added on 2026-12-17: tickets.product_version (text not null default ''), on `dev` only (migration
 dev_ticket_product_version). Add it to `public` just before the merge to main. Rows saved before it get a
 version on start (backend/app/versions.py), written back once.
+On 2026-12-17, before the merge to main, all three were added to `public` in one migration
+(public_agents_settings_product_version): agents and settings with RLS on, GRANT to app_main and policy
+backend_all for app_main, plus tickets.product_version. Checked after: app_dev has no access to them, and on
+main the 436 tickets got versions (T12 stays unknown), 5 agents and 2 settings rows were saved on start.
 
 ## Reset the demo data
 In the SQL editor: `truncate dev.tickets cascade;` (or `public.tickets` for main), then restart the backend:

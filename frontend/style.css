@@ -114,7 +114,8 @@ legend { font-weight: 600; padding: 0 6px; }
 /* requester details and agents */
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
-.kv { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kv { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
+.kv > * { max-width: 100%; }
 .kv a, .kv span:last-child { overflow-wrap: anywhere; }
 .agent { font-size: .8rem; font-weight: 600; color: var(--primary); }
 .agent.unassigned { color: var(--high); }
