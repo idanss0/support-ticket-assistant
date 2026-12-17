@@ -23,6 +23,8 @@ DASHBOARDS = [
     {"from": "2026-09-01", "to": "2026-12-17", "status": "new"},
     {"from": "2026-09-01", "to": "2026-12-17", "channel": "phone", "language": "he"},
     {"from": "2026-11-18", "to": "2026-12-17", "category": "performance"},
+    {"from": "2026-06-20", "to": "2026-12-17", "version": "4.2.1"},
+    {"from": "2026-06-20", "to": "2026-12-17", "version": "unknown"},
 ]
 
 
@@ -46,7 +48,7 @@ def _numbers(d: dict):
     for p in d["series"]["points"]:
         yield f"opened {p['start']}", p["opened"], p["drill_opened"]
         yield f"resolved {p['start']}", p["resolved"], p["drill_resolved"]
-    for group in ("by_urgency", "by_category", "top_sites"):
+    for group in ("by_urgency", "by_category", "top_sites", "by_version"):
         for i in d[group]:
             yield f"{group} {i['key']}", i["count"], i["drill"]
     for a in d["agents"]:

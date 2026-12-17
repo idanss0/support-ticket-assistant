@@ -18,7 +18,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .admin import registry
 from .db import Database
-from .validate import clean_email, clean_phone  # noqa: F401 - used by the models below
+from .validate import clean_email, clean_phone
+from .versions import guess_version  # noqa: F401 - used by the models below
 
 log = logging.getLogger("tickets")
 
@@ -101,6 +102,7 @@ class Ticket(BaseModel):
     requester_phone: str = ""
     requester_email: str = ""
     requester_site: str = ""     # hospital / site
+    product_version: str = ""    # ArteriQ version installed at the site (app/versions.py), "" = not known
     channel: Literal["phone", "email", "portal"] = "portal"
     opened_by: str = ""          # agent id (AGENTS) who opened the ticket
     assigned_to: str = ""        # agent id who handles it, "" = not assigned
@@ -220,6 +222,31 @@ class TicketStore:
             self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
         return len(changed)
 
+    def backfill_versions(self) -> int:
+        """Tickets saved before the version field existed get the version their site ran that day
+        (app/versions.py). Tickets that say the site is still on 3.x stay without one. Returns how many changed."""
+        changed = []
+        for t in self._tickets.values():
+            if t.product_version:
+                continue
+            v = guess_version(t.requester_site, t.text, t.created_at)
+            if v:
+                t.product_version = v
+                changed.append(t)
+        if changed:
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+        return len(changed)
+
+    def site_versions(self) -> dict[str, str]:
+        """The version on each site's newest ticket that has one (the new-ticket form fills it in)."""
+        out: dict[str, tuple] = {}
+        for t in self._tickets.values():
+            if t.requester_site and t.product_version:
+                cur = out.get(t.requester_site)
+                if cur is None or t.created_at > cur[0]:
+                    out[t.requester_site] = (t.created_at, t.product_version)
+        return {k: v for k, (_, v) in sorted(out.items())}
+
     def add_demo(self, tickets: list[Ticket]) -> int:
         """Add the generated demo history (app/demo.py) once: skipped if demo tickets already exist."""
         with self._lock:
@@ -262,7 +289,8 @@ class TicketStore:
     # ---------- writes (memory first, then the database) ----------
 
     def create(self, text: str, requester: str = "", channel: str = "portal", **people: str) -> Ticket:
-        """people: requester_phone, requester_email, requester_site, opened_by, assigned_to (checked by TicketCreate)."""
+        """people: requester_phone, requester_email, requester_site, product_version, opened_by, assigned_to
+        (checked by TicketCreate)."""
         with self._lock:
             if sum(1 for x in self._tickets.values() if not x.demo) >= MAX_TICKETS:
                 raise OverflowError("store full")
@@ -360,6 +388,16 @@ class _PeopleChecks(BaseModel):
     def _agent(cls, v):
         return None if v is None else clean_agent(v)
 
+    @field_validator("product_version", check_fields=False)
+    @classmethod
+    def _version(cls, v):
+        if v is None:
+            return v
+        v = v.strip()
+        if v not in registry.versions():
+            raise ValueError("product_version: one of the versions in the settings")
+        return v
+
     @field_validator("requester", "requester_site", check_fields=False)
     @classmethod
     def _strip(cls, v):
@@ -372,6 +410,7 @@ class TicketCreate(_PeopleChecks):
     requester_phone: str = Field(default="", max_length=30)
     requester_email: str = Field(default="", max_length=254)
     requester_site: str = Field(default="", max_length=120)
+    product_version: str = Field(max_length=20)  # required: the version installed at the site
     channel: Literal["phone", "email", "portal"] = "portal"
     # every new ticket has an opener; with no handler picked, the opener handles it (same as the form)
     opened_by: str = Field(max_length=40)
@@ -396,6 +435,7 @@ class TicketUpdate(_PeopleChecks):
     requester_phone: Optional[str] = Field(default=None, max_length=30)
     requester_email: Optional[str] = Field(default=None, max_length=254)
     requester_site: Optional[str] = Field(default=None, max_length=120)
+    product_version: Optional[str] = Field(default=None, max_length=20)
     assigned_to: Optional[str] = Field(default=None, max_length=40)
 
 

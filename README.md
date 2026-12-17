@@ -77,12 +77,14 @@ flowchart LR
 | Endpoint | מה |
 |---|---|
 | `GET /health` | מצב השרת, האם יש מודל, האם האינדקס מוכן, איפה נשמר (מסד או זיכרון) |
-| `GET /meta` | נציגים, בתי חולים ומצבי תשובה לממשק |
+| `GET /meta` | נציגים, בתי חולים, גרסאות המוצר (והגרסה האחרונה של כל בית חולים) ומצבי תשובה לממשק |
 | `GET /tickets`, `POST /tickets` | רשימה עם סינון; פנייה חדשה (מריצה את זרימת ה-AI) |
-| `GET /tickets/{id}`, `PATCH /tickets/{id}` | קריאה; עדכון סטטוס, סיווג, תשובה, נציג מטפל |
+| `GET /tickets/{id}`, `PATCH /tickets/{id}` | קריאה; עדכון סטטוס, סיווג, תשובה, נציג מטפל, גרסה מותקנת |
 | `POST /tickets/{id}/analyze` | הרצה או הרצה חוזרת של זרימת ה-AI |
 | `POST /tickets/{id}/feedback`, `POST /tickets/{id}/escalate` | עזר / לא עזר; העברה לדרג 2 |
 | `GET /dashboard`, `GET /stats` | מספרי הדשבורד; כרטיסי הספירה בתיבת הפניות |
+| `GET /agents`, `POST /agents`, `PATCH /agents/{id}` | נציגים: רשימה, הוספה, עריכה והשבתה (שמירה דורשת קוד מנהל) |
+| `GET /settings`, `PUT /settings` | יעדי SLA ורשימת גרסאות המוצר (שמירה דורשת קוד מנהל) |
 | `GET /kb/search`, `GET /kb/docs`, `GET /kb/pages/{doc}/{page}` | חיפוש במאגר, רשימת מסמכים, עמוד מלא |
 
 ## טכנולוגיות

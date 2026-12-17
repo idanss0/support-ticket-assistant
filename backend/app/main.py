@@ -40,6 +40,8 @@ _db = open_database(os.getenv("DATABASE_URL", "").strip() or None)
 registry.load(_db)  # agents and settings first: the ticket store names agents when it seeds
 store = TicketStore(_db)
 store.load(Path(__file__).parent / "kb" / "seed_tickets.json")
+if _n := store.backfill_versions():  # tickets saved before the version field existed (app/versions.py)
+    log.info("set the product version on %d tickets", _n)
 if os.getenv("SEED_DEMO_TICKETS") == "1":  # dev only: the dashboard's demo history (app/demo.py, no model calls)
     from .demo import generate as _demo_tickets
     if _n := store.add_demo(_demo_tickets(now())):
@@ -224,15 +226,17 @@ def _agents_out() -> list[dict]:
 def meta() -> dict:
     return {"categories": CATEGORIES, "statuses": list(STATUS_HE), "model_connected": _model_connected(),
             "answer_statuses": ANSWER_STATUS_HE, "agents": _agents_out(),
-            "sites": sorted({t.requester_site for t in store.list() if t.requester_site})}
+            "sites": sorted({t.requester_site for t in store.list() if t.requester_site}),
+            "versions": registry.versions(), "site_versions": store.site_versions()}
 
 
 # ---------- tickets ----------
 
-def _filters(status, urgency, category, q, assigned_to, opened_by, site, channel, language, answer_status,
+def _filters(status, urgency, category, q, assigned_to, opened_by, site, version, channel, language, answer_status,
              escalated, sla, date_from, date_to, resolved_from, resolved_to, demo) -> Filters:
     return Filters(status=status or None, urgency=urgency or None, category=category or None, q=q,
                    assigned_to=assigned_to or None, opened_by=opened_by or None, site=site or None,
+                   version=version or None,
                    channel=channel or None, language=language or None, answer_status=answer_status or None,
                    escalated={"1": True, "0": False}.get(escalated or ""), sla=sla or None,
                    date_from=date_from, date_to=date_to, resolved_from=resolved_from, resolved_to=resolved_to,
@@ -249,6 +253,7 @@ class _FilterParams:
                  assigned_to: Optional[str] = Query(default=None, max_length=40),
                  opened_by: Optional[str] = Query(default=None, max_length=40),
                  site: Optional[str] = Query(default=None, max_length=120),
+                 version: Optional[str] = Query(default=None, max_length=20),
                  channel: Optional[str] = Query(default=None, max_length=20),
                  language: Optional[str] = Query(default=None, max_length=5),
                  answer_status: Optional[str] = Query(default=None, max_length=30),
@@ -258,11 +263,11 @@ class _FilterParams:
                  date_to: Optional[date] = Query(default=None, alias="to"),
                  resolved_from: Optional[date] = None, resolved_to: Optional[date] = None,
                  demo: Optional[str] = Query(default="1", pattern="^[01]?$")) -> None:
-        self.filters = _filters(status, urgency, category, q, assigned_to, opened_by, site, channel, language,
+        self.filters = _filters(status, urgency, category, q, assigned_to, opened_by, site, version, channel, language,
                                 answer_status, escalated, sla, date_from, date_to, resolved_from, resolved_to, demo)
 
 
-LIST_FIELDS = {"id", "subject", "language", "requester", "requester_site", "channel", "opened_by", "assigned_to",
+LIST_FIELDS = {"id", "subject", "language", "requester", "requester_site", "product_version", "channel", "opened_by", "assigned_to",
                "sample", "demo", "status", "category", "urgency", "created_at", "updated_at", "answer_by"}
 
 
@@ -286,7 +291,7 @@ def create_ticket(body: TicketCreate) -> Ticket:
     try:
         t = store.create(body.text, body.requester, body.channel, requester_phone=body.requester_phone,
                          requester_email=body.requester_email, requester_site=body.requester_site,
-                         opened_by=body.opened_by, assigned_to=body.assigned_to)
+                         product_version=body.product_version, opened_by=body.opened_by, assigned_to=body.assigned_to)
     except OverflowError:
         raise HTTPException(429, "too many tickets in this demo")
     return analyze_ticket(t)
@@ -330,6 +335,9 @@ def update_ticket(tid: str, body: TicketUpdate) -> Ticket:
     if body.assigned_to is not None and body.assigned_to != t.assigned_to:
         t.assigned_to = body.assigned_to
         store.touch(t, "assigned", f"שויכה ל{agent_name(t.assigned_to)}" if t.assigned_to else "השיוך לנציג הוסר")
+    if body.product_version is not None and body.product_version != t.product_version:
+        t.product_version = body.product_version
+        store.touch(t, "version", f"גרסה: {body.product_version}")
     contact = {f: getattr(body, f) for f in ("requester", "requester_phone", "requester_email", "requester_site")
                if getattr(body, f) is not None and getattr(body, f) != getattr(t, f)}
     if contact:
