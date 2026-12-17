@@ -948,6 +948,13 @@ const TEMPLATE_CODE_NOTE = {
   model_bad: "התשובה של המודל לא עברה את הבדיקה, אז התבנית מולאה בלי מודל: מה שבסוגריים מרובעים צריך להשלים ידנית.",
 };
 
+// The picker shows the body on one flowing line: its line breaks would use up the preview
+// with the greeting alone.
+function previewText(body) {
+  const flat = body.replace(/\s+/g, " ").trim();
+  return flat.length > 140 ? flat.slice(0, 139) + "…" : flat;
+}
+
 async function templateDialog(t, onPick) {
   const root = document.getElementById("modal-root");
   const close = () => root.replaceChildren();
@@ -985,7 +992,7 @@ async function templateDialog(t, onPick) {
   } },
     h("strong", { dir: "auto" }, x.title),
     h("span", { class: "muted small template-meta" }, templateMeta(x, t)),
-    h("span", { class: "template-preview", dir: "auto" }, x.body.length > 140 ? x.body.slice(0, 139) + "…" : x.body))));
+    h("span", { class: "template-preview", dir: "auto" }, previewText(x.body)))));
 }
 
 function templateMeta(x, t) {
