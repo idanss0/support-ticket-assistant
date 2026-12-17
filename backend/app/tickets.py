@@ -17,6 +17,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .admin import registry
+from .attachments import Attachment
 from .db import Database
 from .validate import clean_email, clean_phone
 from .versions import guess_version  # noqa: F401 - used by the models below
@@ -144,6 +145,7 @@ class Ticket(BaseModel):
     escalation: Optional[Escalation] = None
     events: list[Event] = []
     notes: list[Note] = []       # internal work notes, oldest first
+    attachments: list[Attachment] = []  # files on the ticket (app/attachments.py), oldest first
     # filled when the ticket is resolved (required then), cleared when it is opened again
     resolution: str = ""         # what fixed it, written by the agent who closed the ticket
     resolution_code: Optional[str] = None  # one of RESOLUTION_CODES
@@ -285,12 +287,13 @@ class TicketStore:
         nums = [int(m.group(1)) for tid in self._tickets if (m := re.fullmatch(r"T(\d+)", tid))]
         return max(nums, default=0)
 
-    def _new(self, text: str, channel: str, created: datetime, tid: Optional[str] = None, **people: str) -> Ticket:
+    def _new(self, text: str, channel: str, created: datetime, tid: Optional[str] = None, subject: str = "",
+             **people: str) -> Ticket:
         tid = tid or f"T{self._next:02d}"
         self._next += 1
         people = {k: (v or "").strip() for k, v in people.items()}
         opener = registry.name(people.get("opened_by", ""))
-        t = Ticket(id=tid, text=text.strip(), subject=make_subject(text), language="he" if HEB.search(text) else "en",
+        t = Ticket(id=tid, text=text.strip(), subject=subject.strip() or make_subject(text), language="he" if HEB.search(text) else "en",
                    channel=channel, created_at=created, updated_at=created, **people,
                    events=[Event(at=created, type="created",
                                  text=f"הפנייה נפתחה על ידי {opener}" if opener else "הפנייה התקבלה")],
@@ -308,13 +311,13 @@ class TicketStore:
 
     # ---------- writes (memory first, then the database) ----------
 
-    def create(self, text: str, requester: str = "", channel: str = "portal", **people: str) -> Ticket:
+    def create(self, text: str, requester: str = "", channel: str = "portal", subject: str = "", **people: str) -> Ticket:
         """people: requester_phone, requester_email, requester_site, product_version, opened_by, assigned_to
-        (checked by TicketCreate)."""
+        (checked by TicketCreate). An empty subject is made from the text's first line."""
         with self._lock:
             if sum(1 for x in self._tickets.values() if not x.demo) >= MAX_TICKETS:
                 raise OverflowError("store full")
-            t = self._new(text, channel, now(), requester=requester, **people)
+            t = self._new(text, channel, now(), subject=subject, requester=requester, **people)
         self.save(t)
         return t
 
@@ -356,6 +359,36 @@ class TicketStore:
         if changed:
             self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
         return len(changed)
+
+    def attachment_bytes(self) -> int:
+        return sum(a.size for t in self._tickets.values() for a in t.attachments)
+
+    def add_attachment(self, t: Ticket, a: Attachment, data: bytes, event_text: str) -> None:
+        """The file's bytes and the ticket row are written together (one transaction in the database)."""
+        from .attachments import files
+        t.attachments.append(a)
+        t.updated_at = a.at
+        t.events.append(Event(at=a.at, type="attachment", text=event_text))
+        try:
+            files.put(self.db, self._row(t), a, data)
+        except Exception:
+            t.attachments.remove(a)
+            t.events.pop()
+            raise
+
+    def remove_attachment(self, t: Ticket, a: Attachment, event_text: str) -> None:
+        """The file's bytes are deleted and the ticket row saved in one transaction; memory changes only after."""
+        from .attachments import files
+        before, events_len, updated = list(t.attachments), len(t.events), t.updated_at
+        t.attachments = [x for x in t.attachments if x.id != a.id]
+        t.updated_at = now()
+        t.events.append(Event(at=t.updated_at, type="attachment", text=event_text))
+        try:
+            files.delete(self.db, self._row(t), a.id)
+        except Exception:
+            t.attachments, t.updated_at = before, updated
+            del t.events[events_len:]
+            raise
 
     def save(self, t: Ticket) -> None:
         self._write(lambda: self.db.upsert_tickets([self._row(t)]))
@@ -439,6 +472,16 @@ class _PeopleChecks(BaseModel):
             raise ValueError("product_version: one of the versions in the settings")
         return v
 
+    @field_validator("subject", check_fields=False)
+    @classmethod
+    def _subject(cls, v):
+        if v is None:
+            return v
+        v = " ".join(v.split())  # one line: the subject is shown in lists and headers
+        if v and len(v) < 3:
+            raise ValueError("subject: at least 3 characters")
+        return v
+
     @field_validator("requester", "requester_site", check_fields=False)
     @classmethod
     def _strip(cls, v):
@@ -446,6 +489,9 @@ class _PeopleChecks(BaseModel):
 
 
 class TicketCreate(_PeopleChecks):
+    # the form asks for a short subject and the description apart; an API call without a subject gets one
+    # from the text's first line
+    subject: str = Field(default="", max_length=150)
     text: str = Field(min_length=5, max_length=4000)
     requester: str = Field(default="", max_length=120)
     requester_phone: str = Field(default="", max_length=30)
@@ -467,6 +513,7 @@ class TicketCreate(_PeopleChecks):
 
 
 class TicketUpdate(_PeopleChecks):
+    subject: Optional[str] = Field(default=None, max_length=150)
     status: Optional[Status] = None
     answer: Optional[str] = Field(default=None, max_length=6000)
     category: Optional[Literal[tuple(CATEGORIES)]] = None  # type: ignore[valid-type]

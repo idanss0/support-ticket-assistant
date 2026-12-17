@@ -94,3 +94,33 @@ text replaces the editor (the previous draft can be brought back) and the agent 
 - Code fill: demo tickets, no model, a model error or a rejected reply, or more than 10 fills a minute (the app
   has no login, and each fill counts against MAX_MODEL_CALLS_PER_DAY). The four simple placeholders are filled;
   an unknown value and `{steps}` become a note in brackets, in the template's language.
+
+## Attachments, subject and SLA on the ticket (2026-12-17)
+
+`backend/app/attachments.py`. One file per request, the raw bytes as the body (no multipart library):
+`POST /tickets/{id}/attachments?name=&by=`, `GET /tickets/{id}/attachments/{file_id}` (`?download=1` forces a
+download), `DELETE /tickets/{id}/attachments/{file_id}?by=`. Each adds a history event.
+- Allowed: PNG, JPG, GIF, WEBP, PDF, DOCX, XLSX, PPTX, TXT, LOG, CSV, ZIP, MP4. The extension picks the type and the
+  first bytes must match it. Office files must be real Office packages and carry no macros or ActiveX; ZIP files
+  may not be encrypted, hold more than 1000 entries, programs, scripts, macro files, SVG/HTML or other archives.
+  Text must be UTF-8. SVG, HTML and old .doc/.xls are refused.
+- Limits: 10MB a file (read with a cap, whatever Content-Length says), 10 a ticket (409), 100MB a schema (507).
+- Download headers: `nosniff`, a sandbox CSP, `Content-Disposition` inline only for pictures (the ticket shows
+  thumbnails), every other type downloads. The name is cleaned (no path, control or direction characters).
+- Files are never sent to Gemini. The screen asks not to attach files with patient details.
+
+Subject: a new ticket has a subject (3-150 characters) apart from its description. An empty subject (API callers,
+old tickets) is still made from the text's first line. The model gets the subject only when the agent wrote one.
+The language of the reply still comes from the description alone. `PATCH /tickets/{id}` takes `subject`.
+
+SLA: `GET /tickets/{id}` and `GET /tickets` carry `sla` from `app/sla.py ticket_clock`: per part (first response,
+resolution) the target, the minutes used (time waiting on the customer left out) and the minutes left while it
+runs, plus `next` (the part the team works against now). `null` until the ticket has an urgency.
+
+Screens (ideas taken from Zendesk and Jira, not a copy):
+- Ticket page: a details panel on the side with the SLA box, status, handler, urgency, category and the read-only
+  fields (on a phone it comes first, in two columns); the subject edits in place; files under the ticket text;
+  one "פעילות" stream with the work notes and the history, filtered הכל / הערות / היסטוריה.
+- New ticket: subject, description and a file picker; the files go up one by one after the ticket is saved.
+- Inbox: a table from 1000px wide (number, subject with requester, urgency, status, SLA, handler, updated), cards
+  below; an SLA badge on open tickets; sort by last update and by closest to an SLA breach.

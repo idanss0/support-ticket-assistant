@@ -69,3 +69,31 @@ def ticket_sla(urgency: Optional[str], created: datetime, first_response: Option
         overall = "running"
     return {"response": response, "resolution": resolution, "overall": overall,
             "response_min": response_min, "resolution_min": resolution_min}
+
+
+def ticket_clock(urgency: Optional[str], created: datetime, first_response: Optional[datetime],
+                 resolved: Optional[datetime], history, now: datetime, status: str) -> Optional[dict]:
+    """The SLA of one ticket for its own page and the inbox: each part with its target, the minutes used so far
+    (paused time left out) and, while it runs, the minutes left (negative = over by). "next" is the part the team
+    is working against now: response until the first reply, then resolution, None once resolved.
+    None when the ticket has no urgency yet."""
+    if urgency not in TARGETS:
+        return None
+    resp_target, res_target = TARGETS[urgency]
+
+    def part(done: Optional[datetime], target: int) -> dict:
+        used = active_minutes(history, created, done or now)
+        if done:
+            state = "met" if used <= target else "breached"
+        else:
+            state = "breached" if used > target else "running"
+        return {"state": state, "target_min": target, "used_min": round(used),
+                "left_min": None if done else round(target - used)}
+
+    response, resolution = part(first_response, resp_target), part(resolved, res_target)
+    nxt = "response" if first_response is None else ("resolution" if resolved is None else None)
+    states = (response["state"], resolution["state"])
+    overall = "breached" if "breached" in states else ("met" if states == ("met", "met") else "running")
+    return {"response": response, "resolution": resolution, "next": nxt,
+            "left_min": (response if nxt == "response" else resolution)["left_min"] if nxt else None,
+            "paused": status in PAUSED, "overall": overall}

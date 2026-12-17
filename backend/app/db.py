@@ -17,8 +17,8 @@ TICKET_COLUMNS = ["id", "subject", "text", "language", "requester", "requester_p
                   "urgency", "answer", "answer_by", "answer_status", "search_query", "classification_reason",
                   "escalation_suggested", "model", "model_connected", "analysis_error", "analyzed_at",
                   "sources", "retrieved", "events", "demo", "status_history", "first_response_at",
-                  "resolved_at", "notes", "resolution", "resolution_code", "resolved_by", "created_at", "updated_at"]
-JSON_COLUMNS = {"sources", "retrieved", "events", "status_history", "notes"}
+                  "resolved_at", "notes", "resolution", "resolution_code", "resolved_by", "attachments", "created_at", "updated_at"]
+JSON_COLUMNS = {"sources", "retrieved", "events", "status_history", "notes", "attachments"}
 
 _UPSERT = (
     f"insert into tickets ({', '.join(TICKET_COLUMNS)}) values ({', '.join(['%s'] * len(TICKET_COLUMNS))}) "
@@ -143,6 +143,19 @@ class Database:
     def add_escalation(self, ticket_row: dict, tier: int, reason: str, note: str, at: datetime) -> None:
         self._insert_with_ticket(ticket_row, "insert into escalations (ticket_id, tier, reason, note, created_at) "
                                  "values (%s, %s, %s, %s, %s)", (ticket_row["id"], tier, reason, note, at))
+
+    def add_attachment(self, ticket_row: dict, aid: str, name: str, mime: str, size: int, data: bytes) -> None:
+        self._insert_with_ticket(ticket_row, "insert into attachments (id, ticket_id, name, mime, size, data) "
+                                 "values (%s, %s, %s, %s, %s, %s)", (aid, ticket_row["id"], name, mime, size, data))
+
+    def get_attachment(self, ticket_id: str, aid: str) -> Optional[bytes]:
+        row = self.run(lambda c: c.execute("select data from attachments where id = %s and ticket_id = %s",
+                                           (aid, ticket_id)).fetchone())
+        return bytes(row["data"]) if row else None
+
+    def delete_attachment(self, ticket_row: dict, aid: str) -> None:
+        self._insert_with_ticket(ticket_row, "delete from attachments where id = %s and ticket_id = %s",
+                                 (aid, ticket_row["id"]))
 
     def _insert_with_ticket(self, ticket_row: dict, sql: str, args: tuple) -> None:
         """The ticket row and the new feedback / escalation row are written in one transaction."""

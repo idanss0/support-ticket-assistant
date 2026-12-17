@@ -171,3 +171,13 @@ Confirmed by Idan on 2026-12-16.
    field existed keep the old behavior (the reply sent). The dashboard has "נפתרו לפי סוג פתרון" with drill-down.
    Resolved demo tickets get a canned resolution chosen by a seeded random from their category and escalation
    reason (a mix per category, and a field visit only where hardware can be the cause), so the demo looks like real use; real tickets closed before the field are counted as "לא תועד".
+
+15. Attachments, a separate subject and a tidier ticket screen (2026-12-17, Idan asked for file uploads, a subject
+   field apart from the description and a look closer to Jira and Zendesk, "ideas, not a copy"; he picked tidy-ups
+   1 to 5 from the plan). Files are stored as bytea in Postgres, not in Supabase Storage (needs the service key)
+   or a Railway bucket (possible cost); the limits keep the free database far from full. Type checks by content,
+   not by name alone, because the app has no sign-in and anyone with the link can upload. Files never go to the
+   model. The ticket page moved every field into one side panel, merged work notes and history into one stream,
+   shows the SLA clock per ticket and lets the subject be edited; the inbox became a table on wide screens and
+   stays as cards on a phone. Not taken: macros, tags, followers, custom fields, ticket merge: more screen than
+   the course project needs.
