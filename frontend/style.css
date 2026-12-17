@@ -439,3 +439,23 @@ table.agents.admin-table tbody tr:hover { background: transparent; }
 .chip-x:hover, .chip-x:focus-visible { color: var(--critical); }
 .add-version { display: flex; gap: 8px; max-width: 320px; }
 .add-version input { flex: 1; min-width: 0; }
+
+/* similar tickets (ticket screen) */
+.similar-list { display: flex; flex-direction: column; gap: 10px; }
+.similar-item { border: 1px solid var(--border); border-inline-start: 4px solid var(--border); border-radius: 10px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.similar-item.res-resolved { border-inline-start-color: var(--good); }
+.similar-item.res-agent { border-inline-start-color: var(--primary); }
+.similar-head { display: flex; align-items: baseline; gap: 8px; color: inherit; text-decoration: none; min-width: 0; }
+.similar-head:hover .subject, .similar-head:focus-visible .subject { text-decoration: underline; }
+.similar-head .subject { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sim-score { flex: none; font-size: .78rem; font-weight: 600; color: var(--primary); }
+.similar-res { background: var(--surface-2); border-radius: 8px; padding: 8px 10px; }
+.similar-res p { margin: 4px 0 0; white-space: pre-line; }
+.res-label { font-size: .78rem; font-weight: 600; color: var(--muted); }
+.similar-item.res-resolved .res-label { color: var(--good); }
+.similar-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+@media (max-width: 720px) {
+  .similar-head { flex-wrap: wrap; }
+  .similar-head .subject { white-space: normal; flex-basis: 100%; order: 3; }
+}

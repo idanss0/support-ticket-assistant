@@ -804,6 +804,11 @@ async function viewTicket(root, id) {
               try { await navigator.clipboard.writeText(answer.value); toast("התשובה הועתקה"); } catch { toast("ההעתקה לא הצליחה", "err"); }
             } }, "העתקה")),
           feedback),
+        similarCard(t, (text) => {
+          answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + text;
+          editing = true; showAnswer(); answer.focus();
+          toast("התשובה מהפנייה הדומה נוספה לטיוטה. כדאי להתאים אותה לפנייה הזו ולשמור.");
+        }),
         requesterCard(t, patch),
         h("section", { class: "card" },
           h("h2", {}, "ניתוח"),
@@ -833,6 +838,75 @@ async function viewTicket(root, id) {
             ? "הקטעים שהמערכת שלפה מהמדריכים (חיפוש סמנטי וחיפוש מילים), והמודל ענה רק מהם."
             : "חיפוש אוטומטי לפי טקסט הפנייה."),
           kbSearch, relatedEl))));
+}
+
+
+// ---------- similar tickets (backend app/similar.py) ----------
+// Earlier real tickets about the same problem and what was done in them. Loaded after the ticket, so the ticket
+// opens at once. Demo tickets are left out: their answers were written in advance.
+const RESOLUTION_LABEL = {
+  resolved: "התשובה שנשלחה כשהפנייה נסגרה",
+  agent: "תשובה שכתב/ה נציג/ה",
+  draft: "טיוטה של ה-AI, עוד לא נשלחה",
+  none: "אין עדיין תשובה",
+};
+const SIMILAR_EMPTY = {
+  none: "לא נמצאו פניות דומות מספיק.",
+  not_analyzed: "יופיעו אחרי שהפנייה תנותח.",
+  unavailable: "החיפוש לא זמין כרגע (מכסת המודל). אפשר לנסות שוב בעוד דקה.",
+  model_off: "דורש חיבור למודל.",
+};
+
+function similarCard(t, onUse) {
+  if (t.demo) return null;
+  const list = h("div", { class: "similar-list" }, loading());
+  const card = h("section", { class: "card similar-card" },
+    h("div", { class: "card-head" }, h("h2", {}, "פניות דומות"), h("span", { class: "badge ai" }, "AI")),
+    h("p", { class: "muted small" }, "פניות אחרות על אותה בעיה, לפי משמעות ולא לפי מילים, גם בין עברית לאנגלית."),
+    list);
+  const load = async () => {
+    try {
+      const d = await api(`/tickets/${encodeURIComponent(t.id)}/similar`);
+      if (!d.items.length) {
+        mount(list, h("p", { class: "muted small" }, SIMILAR_EMPTY[d.reason] || SIMILAR_EMPTY.none),
+          d.reason === "unavailable" && h("button", { class: "btn small", onclick: () => { mount(list, loading()); load(); } }, "ניסיון נוסף"));
+        return;
+      }
+      mount(list, d.items.map((x) => similarItem(x, onUse)));
+    } catch (e) {
+      list.replaceChildren(errorBox(e, load));
+    }
+  };
+  load();
+  return card;
+}
+
+function similarItem(x, onUse) {
+  const r = x.resolution;
+  return h("article", { class: `similar-item res-${r.kind}` },
+    h("a", { class: "similar-head", href: `#/ticket/${x.id}` },
+      h("span", { class: "tid" }, x.id),
+      h("span", { class: "subject", dir: "auto" }, x.subject),
+      h("span", { class: "sim-score", title: "מידת הדמיון בין הפניות" }, `${Math.round(x.score * 100)}% דמיון`)),
+    h("div", { class: "row-meta" },
+      badge("status", x.status),
+      x.category && badge("category", x.category),
+      x.product_version && h("span", { class: "muted small", dir: "ltr" }, x.product_version),
+      h("span", { class: "muted small" }, timeAgo(x.created_at)),
+      x.helpful === true && h("span", { class: "muted small" }, "· סומנה \"עזרה\""),
+      x.helpful === false && h("span", { class: "muted small" }, "· סומנה \"לא עזרה\"")),
+    h("div", { class: "similar-res" },
+      h("span", { class: "res-label" }, RESOLUTION_LABEL[r.kind] || ""),
+      r.text && h("p", { class: "small", dir: "auto" }, r.text),
+      (x.sources.length > 0 || (r.text && onUse)) && h("div", { class: "similar-actions" },
+        x.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, []),
+          title: s.section || "" }, h("span", { dir: "ltr" }, s.section || s.doc), ` · עמ' ${s.page}`)),
+        r.text && onUse && h("button", { class: "btn small", type: "button", onclick: async () => {
+          try {
+            const full = await api(`/tickets/${encodeURIComponent(x.id)}`);
+            onUse(full.answer || r.text);
+          } catch (e) { toast(e.message, "err"); }
+        } }, "שימוש בתשובה"))));
 }
 
 
