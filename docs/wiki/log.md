@@ -46,5 +46,5 @@
 
 ## 2026-12-17 Templates polish (live check on dev)
 - Live fill on T36 with Gemini: name, version 4.2.1, five steps from p. 14 with citations, agent name. Undo restores the earlier draft.
-- Found: the model wrote the steps in the Hebrew singular (בדוק) while the drafts use the plural (בדקו). The fill prompt now asks for the plural, because the requester's gender is not known.
+- Found: the model wrote the steps in the Hebrew singular (בדוק) while the drafts use the plural (בדקו). The steps rule in the fill prompt now asks for the plural, because the requester's gender is not known. It covers the steps only, so the template's own sentences stay as written.
 - Found: picker previews showed only the greeting line. Previews now flatten line breaks. Cache versions style.css v21, app.js v22.

@@ -225,8 +225,6 @@ Rules:
    have.
 2. Write the whole reply in {language}. If the template is in another language, translate it.
    Keep product terms, menu names and error codes in English as in the manual.
-   In Hebrew, address the customer in the plural (בדקו, בקשו, ראו), never in the singular, because the
-   requester's gender is not known.
 3. Values: requester = {requester}; agent = {agent}; version = {version}; ticket = {ticket_id}.
    Put each value where its placeholder is. A value marked UNKNOWN: write the bracket note given for it.
 4. {{steps}}: {steps_rule}
@@ -239,6 +237,8 @@ STEPS_WITH_PASSAGES = """replace it with the steps for this ticket, as numbered 
    numbered manual passages given to you. Do not add steps, settings, numbers or facts that are not in them.
    After each step put the id of its passage in square brackets, e.g. [c2]. Use only steps that fit the
    situation the ticket describes. If no passage fits, write the bracket note given for steps instead.
+   In Hebrew, write each step in the plural imperative (בדקו, בקשו, ראו), never in the singular, because
+   the requester's gender is not known.
    If the template has no {steps}, do not add steps anywhere."""
 STEPS_NO_PASSAGES = """no manual passages are given for this ticket. Write the bracket note given for steps
    instead of {steps}, and add no steps anywhere."""
