@@ -6,13 +6,22 @@ First response = the first time the ticket leaves "new". Resolution = the move t
 from datetime import datetime
 from typing import Optional
 
-# urgency -> (first response, resolution), in minutes
-TARGETS = {
+# urgency -> (first response, resolution), in minutes. The defaults of docs/DASHBOARD_SPEC.md; the live
+# targets (TARGETS) can be changed in the settings screen (app/admin.py) and are kept in the database.
+DEFAULT_TARGETS = {
     "critical": (60, 8 * 60),
     "high": (4 * 60, 24 * 60),
     "medium": (8 * 60, 3 * 24 * 60),
     "low": (24 * 60, 5 * 24 * 60),
 }
+TARGETS = dict(DEFAULT_TARGETS)
+
+
+def set_targets(targets: dict) -> None:
+    """Replace the live targets in place (every reader of TARGETS sees the change). Past tickets are judged
+    by the current targets too: the dashboard recalculates its history."""
+    TARGETS.clear()
+    TARGETS.update({u: (int(r), int(s)) for u, (r, s) in targets.items()})
 PAUSED = {"pending"}
 
 

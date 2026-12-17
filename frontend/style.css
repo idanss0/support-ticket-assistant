@@ -380,3 +380,12 @@ button.ai-tile:hover { border-color: var(--primary); }
   .bar-row { grid-template-columns: minmax(0, 7.5em) 1fr 2.4em; }
   .head-actions { width: 100%; justify-content: space-between; }
 }
+
+/* admin */
+.admin-tabs { margin: 0 0 14px; }
+.admin-table tbody tr { cursor: default; }
+.admin-table tbody tr:hover { background: transparent; }
+.admin-table tr.inactive td { color: var(--muted); }
+.admin-table td.row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.sla-table input { width: 6.5em; }
+.error-text { color: var(--critical); }

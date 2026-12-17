@@ -1,7 +1,7 @@
 """SLA clock: 24/7 calendar time, paused while the ticket waits on the customer."""
 from datetime import datetime, timedelta, timezone
 
-from app.sla import TARGETS, active_minutes, ticket_sla
+from app.sla import DEFAULT_TARGETS as TARGETS, active_minutes, ticket_sla
 
 T0 = datetime(2026, 12, 1, 8, 0, tzinfo=timezone.utc)
 

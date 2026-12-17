@@ -9,6 +9,8 @@ Schema file: `backend/db/schema.sql` (applied as a Supabase migration, never by 
 | tickets | ticket | text, requester (name, site, phone, email), opened_by / assigned_to (agent ids), status, category, urgency, answer, answer status, sources / retrieved chunks / history as jsonb |
 | feedback | "helpful / not helpful" click | ticket_id, helpful, comment, created_at. The ticket shows the latest click. |
 | escalations | handoff to Tier 2 | ticket_id, tier, reason, note, created_at. The ticket shows the latest one. |
+| agents | support agent | id (a01...), name, tier 1/2, email, active. Never deleted, only deactivated. Empty table -> the 5 default agents are saved on start. |
+| settings | setting | key, value jsonb. Now: `sla` (response and resolution minutes per urgency). Empty -> the spec defaults. |
 
 The manual index (embeddings) is not stored; it is rebuilt from the manuals on every start.
 
@@ -18,7 +20,7 @@ The manual index (embeddings) is not stored; it is rebuilt from the manuals on e
 | dev | `dev` | `app_dev` | Table Editor, schema dropdown -> dev |
 | main | `public` | `app_main` | Table Editor, schema public |
 
-Each role can only read and write the three tables in its own schema (row level security on, one policy
+Each role can only read and write the tables in its own schema (row level security on, one policy
 for that role). The public anon key reads and writes nothing (RLS on, no policy for anon).
 Passwords exist only in the Railway variable `DATABASE_URL` of each backend service. Not in the repo.
 
@@ -43,6 +45,10 @@ schema.sql is written so it can run again on an existing database: new columns a
 `alter table ... add column if not exists`. Apply the change to schema `dev` first, and to `public` just before
 the merge to main. Add the columns before the new code starts, or its writes fail (they are logged on /health).
 Columns added on 2026-12-16: requester_phone, requester_email, requester_site, opened_by, assigned_to.
+Tables added on 2026-12-17: agents and settings, on `dev` only (migration dev_agents_and_settings: RLS on,
+GRANT select/insert/update/delete to app_dev, policy backend_all for app_dev). Add them to `public` the same way,
+with app_main, just before the merge to main. If they are missing the app runs with the default agents and SLA
+and /health shows the error.
 
 ## Reset the demo data
 In the SQL editor: `truncate dev.tickets cascade;` (or `public.tickets` for main), then restart the backend:

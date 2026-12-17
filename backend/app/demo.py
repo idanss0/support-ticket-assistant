@@ -9,8 +9,8 @@ import random
 from datetime import datetime, timedelta
 from typing import Optional
 
-from .sla import TARGETS
-from .tickets import (AGENT_NAMES, Escalation, Event, Feedback, StatusChange, Ticket, make_subject)
+from .sla import DEFAULT_TARGETS as TARGETS  # demo history is generated against the spec's targets
+from .tickets import (Escalation, Event, Feedback, StatusChange, Ticket, agent_name, make_subject)
 
 COUNT = 400
 DAYS = 180
@@ -220,14 +220,14 @@ def generate(now: datetime, count: int = COUNT, seed: int = SEED) -> list[Ticket
         steps = [(s, at) for s, at in steps if at <= now]
 
         analyzed = created + timedelta(seconds=rng.randrange(20, 90))
-        events = [Event(at=created, type="created", text=f"הפנייה נפתחה על ידי {AGENT_NAMES[opener]}"),
+        events = [Event(at=created, type="created", text=f"הפנייה נפתחה על ידי {agent_name(opener)}"),
                   Event(at=analyzed, type="analyzed", text=f"סיווג דמו: {category}, {urgency}")]
         escalation: Optional[Escalation] = None
         for s, at in steps[1:]:
             if s == "escalated":
                 escalation = Escalation(reason=reason, at=at, note="העברת דמו")
                 events.append(Event(at=at, type="escalated", text=f"הועברה לדרג 2: {REASON_HE[reason]}"))
-                events.append(Event(at=at, type="assigned", text=f"שויכה ל{AGENT_NAMES[handler]}"))
+                events.append(Event(at=at, type="assigned", text=f"שויכה ל{agent_name(handler)}"))
             else:
                 events.append(Event(at=at, type="status", text=f"סטטוס: {STATUS_HE[s]}"))
         status = steps[-1][0]
