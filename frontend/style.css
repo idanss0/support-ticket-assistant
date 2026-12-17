@@ -462,7 +462,6 @@ table.agents.admin-table tbody tr:hover { background: transparent; }
 
 /* ---------- knowledge gaps (dashboard) ---------- */
 .gaps-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 8px 0; }
-.switch-label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
 .gaps-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 .gap-item { border: 1px solid var(--border); border-inline-start: 4px solid var(--warn, #d97706); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; min-width: 0; }
 .gap-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }

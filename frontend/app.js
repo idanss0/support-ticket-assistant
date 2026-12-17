@@ -707,7 +707,7 @@ function gapsCard(params, f) {
     h("div", { class: "dash-card-head" }, h("h2", {}, "פערי ידע"), h("span", { class: "badge ai" }, "AI")),
     h("p", { class: "muted small" }, "פניות אמיתיות שלא קיבלו תשובה מהמסמכים, מקובצות לפי נושא, עם הצעה למאמר שחסר במאגר. ההצעה היא נקודת פתיחה לצוות המוצר: היא לא כוללת שלבים או ערכים."),
     h("div", { class: "gaps-tools" },
-      h("label", { class: "switch-label" }, partialBox, h("span", {}, "לצרף גם פניות עם תשובה חלקית")),
+      h("label", { class: "switch" }, partialBox, h("span", {}, "לצרף גם פניות עם תשובה חלקית")),
       refreshBtn),
     note, list);
   async function load(refresh = false) {
@@ -736,8 +736,8 @@ function gapItem(g) {
   return h("article", { class: "gap-item" },
     h("div", { class: "gap-head" },
       h("strong", { dir: "auto" }, s ? s.topic : cats),
-      h("span", { class: "gap-count" }, `${g.count} פניות`),
-      g.partial > 0 && h("span", { class: "muted small" }, `${g.partial} עם תשובה חלקית`)),
+      h("span", { class: "gap-count" }, g.count === 1 ? "פנייה אחת" : `${g.count} פניות`),
+      g.partial > 0 && h("span", { class: "muted small" }, g.count === 1 ? "עם תשובה חלקית" : `${g.partial} עם תשובה חלקית`)),
     s && h("div", { class: "gap-article" },
       h("span", { class: "res-label" }, "מאמר מוצע"),
       h("p", { dir: "auto" }, s.article_title),
