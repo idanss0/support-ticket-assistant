@@ -38,7 +38,7 @@ def app_url():
                       .format(s=sql.Identifier(name), r=sql.Identifier(name)))
         admin.execute(sql.SQL("grant usage on all sequences in schema {s} to {r}")
                       .format(s=sql.Identifier(name), r=sql.Identifier(name)))
-        for table in ("tickets", "feedback", "escalations"):
+        for table in ("tickets", "feedback", "escalations", "agents", "settings"):
             admin.execute(sql.SQL("create policy backend_all on {s}.{t} for all to {r} using (true) with check (true)")
                           .format(s=sql.Identifier(name), t=sql.Identifier(table), r=sql.Identifier(name)))
     params = conninfo_to_dict(URL)
@@ -134,3 +134,65 @@ def test_old_sample_rows_get_backfilled(app_url):
     s.get("T05").requester = "edited later"
     s.save(s.get("T05"))
     assert _fresh_store(app_url).get("T05").requester == "edited later"  # a second start doesn't overwrite
+
+
+def test_agents_and_settings_survive_restart(app_url):
+    from app import sla
+    from app.admin import AdminStore, AgentIn, AgentPatch, SettingsIn, SlaTarget
+    from app.db import Database
+    try:
+        a1 = AdminStore()
+        a1.load(Database(app_url))
+        assert a1.db_error == "" and len(a1.agents()) == 5  # empty tables -> defaults saved
+        new = a1.add_agent(AgentIn(name="רון לוי", tier=2, email="ron@arteriq-support.example"))
+        a1.update_agent("maya", AgentPatch(active=False))
+        a1.update_settings(SettingsIn(sla={u: SlaTarget(response_min=30, resolution_min=600)
+                                           for u in ("critical", "high", "medium", "low")}))
+        assert a1.db_error == ""
+
+        sla.set_targets(sla.DEFAULT_TARGETS)
+        a2 = AdminStore()  # the "restart"
+        a2.load(Database(app_url))
+        assert a2.get(new.id).name == "רון לוי" and a2.get(new.id).tier == 2
+        assert a2.get("maya").active is False
+        assert sla.TARGETS["low"] == (30, 600)
+    finally:
+        sla.set_targets(sla.DEFAULT_TARGETS)
+
+
+def test_missing_admin_tables_fall_back_to_defaults(app_url):
+    import psycopg
+    from app import sla
+    from app.admin import AdminStore
+    from app.db import Database
+    with psycopg.connect(URL, autocommit=True) as admin:
+        schema = psycopg.conninfo.conninfo_to_dict(app_url)["user"]
+        admin.execute(f'drop table "{schema}".settings')
+    a = AdminStore()
+    a.load(Database(app_url))
+    assert a.db is None and "unreadable" in a.db_error
+    assert len(a.agents()) == 5 and sla.TARGETS == sla.DEFAULT_TARGETS
+
+
+def test_product_version_and_its_list_survive_restart(app_url):
+    """The version column is saved; tickets saved without one (a database from before the field) get it once on
+    start, and the versions setting is kept like the SLA targets."""
+    import psycopg
+    from app.admin import AdminStore, SettingsIn
+    from app.db import Database
+    s1 = _fresh_store(app_url)
+    t = s1.create("AQ-104 after the upgrade", requester_site="Neve", product_version="4.2.2", opened_by="dana")
+    with psycopg.connect(app_url, autocommit=True) as c:
+        c.execute("update tickets set product_version = '' where sample")
+    s2 = _fresh_store(app_url)
+    assert s2.get(t.id).product_version == "4.2.2"
+    assert s2.backfill_versions() == 19 and s2.get("T12").product_version == ""  # T12 runs 3.8
+    with psycopg.connect(app_url) as c:
+        assert c.execute("select count(*) from tickets where product_version = ''").fetchone()[0] == 1
+    a1 = AdminStore()
+    a1.load(Database(app_url))
+    assert a1.versions() == ["4.1.2", "4.2.0", "4.2.1", "4.2.2", "4.2.3"]
+    a1.update_settings(SettingsIn(versions=["4.2.3", "4.3.0"]))
+    a2 = AdminStore()
+    a2.load(Database(app_url))
+    assert a2.versions() == ["4.2.3", "4.3.0"] and a2.db_error == ""

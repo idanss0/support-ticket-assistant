@@ -21,7 +21,7 @@ def test_seeded_inbox():
 
 
 def test_create_ticket_shape():
-    r = client.post("/tickets", json={"text": "ArteriQ shows AQ-104 Association rejected", "channel": "email", "opened_by": "dana"})
+    r = client.post("/tickets", json={"text": "ArteriQ shows AQ-104 Association rejected", "channel": "email", "product_version": "4.2.3", "opened_by": "dana"})
     assert r.status_code == 200
     body = r.json()
     assert set(body) >= {"id", "category", "urgency", "answer", "sources", "status"}
@@ -35,7 +35,7 @@ def test_ticket_rejects_empty():
 
 
 def test_update_feedback_escalate():
-    tid = client.post("/tickets", json={"text": "האם התוכנה עומדת בדרישות GDPR?", "opened_by": "dana"}).json()["id"]
+    tid = client.post("/tickets", json={"text": "האם התוכנה עומדת בדרישות GDPR?", "product_version": "4.2.3", "opened_by": "dana"}).json()["id"]
     r = client.patch(f"/tickets/{tid}", json={"answer": "טיוטה", "status": "open"})
     assert r.json()["answer_by"] == "agent" and r.json()["status"] == "open"
     assert client.post(f"/tickets/{tid}/feedback", json={"helpful": False}).json()["feedback"]["helpful"] is False
@@ -80,7 +80,7 @@ def test_stats_counts_unclassified():
 
 NEW = {"text": "Verify to PACS fails with AQ-104", "requester": "  Karen Doyle ", "requester_phone": "+1 (617) 555-0142",
        "requester_email": "K.Doyle@Riverside-Heart.example", "requester_site": "Riverside Heart Institute",
-       "channel": "phone", "opened_by": "dana", "assigned_to": "omer"}
+       "channel": "phone", "opened_by": "dana", "assigned_to": "omer", "product_version": "4.2.2"}
 
 
 def test_meta_lists_agents():
@@ -102,13 +102,13 @@ def test_create_with_requester_and_agents():
 
 def test_create_requires_opener_and_defaults_handler():
     for missing in ({}, {"opened_by": ""}, {"opened_by": "  "}, {"assigned_to": "omer"}):
-        r = client.post("/tickets", json={"text": "ArteriQ is slow today", **missing})
+        r = client.post("/tickets", json={"text": "ArteriQ is slow today", "product_version": "4.2.3", **missing})
         assert r.status_code == 422, missing
-    t = client.post("/tickets", json={"text": "ArteriQ is slow today", "opened_by": "yossi"}).json()
+    t = client.post("/tickets", json={"text": "ArteriQ is slow today", "product_version": "4.2.3", "opened_by": "yossi"}).json()
     assert t["requester"] == "" and t["opened_by"] == "yossi" and t["assigned_to"] == "yossi"
-    t = client.post("/tickets", json={"text": "ArteriQ is slow today", "opened_by": "yossi", "assigned_to": ""}).json()
+    t = client.post("/tickets", json={"text": "ArteriQ is slow today", "product_version": "4.2.3", "opened_by": "yossi", "assigned_to": ""}).json()
     assert t["assigned_to"] == "yossi"
-    t = client.post("/tickets", json={"text": "ArteriQ is slow today", "opened_by": "yossi", "assigned_to": "lior"}).json()
+    t = client.post("/tickets", json={"text": "ArteriQ is slow today", "product_version": "4.2.3", "opened_by": "yossi", "assigned_to": "lior"}).json()
     assert t["assigned_to"] == "lior"
 
 
@@ -122,7 +122,7 @@ def test_requester_validation():
 
 
 def test_inbox_filters_by_agent_and_contact():
-    tid = client.post("/tickets", json={**NEW, "assigned_to": "lior", "opened_by": "maya"}).json()["id"]
+    tid = client.post("/tickets", json={**NEW, "assigned_to": "lior", "product_version": "4.2.3", "opened_by": "maya"}).json()["id"]
     by_lior = client.get("/tickets", params={"assigned_to": "lior"}).json()
     assert tid in {r["id"] for r in by_lior} and all(r["assigned_to"] == "lior" for r in by_lior)
     by_maya = client.get("/tickets", params={"opened_by": "maya"}).json()

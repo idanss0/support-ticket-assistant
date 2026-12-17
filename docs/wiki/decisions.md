@@ -64,7 +64,7 @@ Confirmed by Idan on 2026-12-16.
    in memory, and /health shows storage "memory" with the error. A failed write is logged and shown on /health;
    the request still succeeds.
 
-8. Requester contact details and agents (2026-12-16).
+8. Requester contact details and agents (2026-12-16). The agent list part is replaced by 9.
    Idan opened a ticket and found no place for the requester's phone or email, and no record of which support
    agent opened it. Added: requester (name), requester_site (hospital or site), requester_phone,
    requester_email, opened_by, assigned_to.
@@ -82,3 +82,53 @@ Confirmed by Idan on 2026-12-16.
    0-000-xxxx (no subscriber number starts with 0), US numbers 555-01xx (reserved for fiction).
    Rows saved before the change get these values on start, only where opened_by is empty, so later edits stay.
 
+9. Agent management and settings (2026-12-17, Idan accepted the defaults).
+   Agents moved from a fixed list in code to the agents table: name, tier 1/2, email, active. An agent is
+   deactivated, never deleted, so tickets and the dashboard keep their history. Inactive agents are left out of
+   every "pick an agent" list (new ticket, assignment) but stay in the inbox and dashboard filters, marked.
+   The server refuses a new ticket or an assignment to an inactive agent, and refuses to deactivate the last
+   active one (409). Limit 50 agents.
+   Settings: SLA targets per urgency (response and resolution, 5 minutes to 30 days, response <= resolution).
+   A change applies to the whole history: the dashboard recalculates every ticket with the new targets. Categories
+   are not editable, because the classifier's enum and the evaluation depend on them.
+   Protection: no login in this app, so saving in the admin screens needs an admin code (ADMIN_KEY on the
+   server, sent in the X-Admin-Key header, compared with hmac.compare_digest). Reading stays open. Unset or
+   shorter than 8 characters = saving is off (503). 5 wrong codes from one caller in 10 minutes = 429 for 10
+   minutes (caller = last X-Forwarded-For entry, which Railway's proxy sets). The browser keeps the code in
+   sessionStorage for that tab only. This protects a public demo from casual edits; it is not user management.
+
+10. Product version on tickets (2026-12-17, Idan accepted the defaults).
+   Every ticket carries the ArteriQ version installed at the hospital, picked from a list kept in settings
+   (4.1.2, 4.2.0, 4.2.1, 4.2.2, 4.2.3). It is required on a new ticket (API and form) and must be on the list;
+   the form fills it in from the site's newest ticket until the agent picks one, with a note to check with the
+   caller. A version taken off the list can no longer be picked, and tickets that already have it keep it.
+   Tickets saved before the field existed, and the demo history, get the version their site would have run that
+   day: fictional release days per version and a fixed lag per site (a hash of the site name, 10 to 189 days),
+   so the answer is the same on every start. A ticket whose text says the site is still on 3.x (T12: "upgrade
+   from version 3.8") is left without a version and shows as "unknown": guessing a 4.x version would contradict
+   the ticket. The inbox filters by version (including "unknown") and the dashboard has a breakdown by version
+   with drill-down. The release days are invented; the release notes themselves have no dates.
+
+
+11. Version-aware answers (2026-12-17, Idan accepted the defaults).
+   The ticket's version goes to triage and to the answer step. Whether a release notes passage applies is
+   worked out in code, not left to the model: for a fixed issue (release notes 2, "Version: X") and a known issue
+   with a range (release notes 3, "Affects: A to B") the passage gets a "Version check" line that says whether
+   the installed version already has the fix, is older than the fix, or falls in the affected range. Comparing
+   version strings is the kind of thing models get wrong, and a wrong "update to 4.2.2" sends a hospital
+   through an upgrade for nothing. The answer rules then say: use a fixed or known issue only when it is the
+   same problem as the ticket; name the fix version and recommend updating only when it is newer than the
+   installed one; never say a version fixes something unless a passage says so; with an unknown version, name
+   the fix version and ask for theirs (Help > About). A first version also passed up to 2 fixed or known issue
+   passages from ranks 7 to 12 to the answer step. The dev run showed it was not needed (on all six version
+   tickets the release note ranked first) and that it did harm (T23, "not enough memory", was told its problem
+   was fixed in 4.2.2, which fixed a different memory problem), so only the top 6 go to the answer. The version is cleaned against the version pattern before it reaches a prompt,
+   so a free-text value can't carry instructions. Changing a ticket's version does not re-run the analysis; the
+   screen says the draft was written for the old version and offers a re-analysis.
+
+   Follow-up (2026-12-17, runs 15-17, Idan asked to fix V05 before main): two more answer rules. A cause or
+   step is left out when the ticket itself rules out its situation (one user or some cases affected while the
+   rest work), and vague tickets rule nothing out. After a fix in a newer version, a stopgap is added only if a
+   passage gives one for the same problem. Reason: V05 (one user, AQ-604) was given the emergency account
+   meant for when nobody can sign in. A broader first wording ("only if it fits the ticket") stripped the
+   checks from a vague ticket (T30), so it was narrowed.

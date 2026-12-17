@@ -1,4 +1,4 @@
-"""Postgres storage for tickets, feedback and escalations (Supabase in the cloud).
+"""Postgres storage for tickets, feedback, escalations, agents and settings (Supabase in the cloud).
 
 Used only when DATABASE_URL is set. Without it (local runs, tests) the ticket store stays in memory.
 The schema is in backend/db/schema.sql. The connection uses the Supabase shared pooler (IPv4, session
@@ -13,7 +13,7 @@ from typing import Any, Callable, Optional
 log = logging.getLogger("db")
 
 TICKET_COLUMNS = ["id", "subject", "text", "language", "requester", "requester_phone", "requester_email",
-                  "requester_site", "channel", "opened_by", "assigned_to", "sample", "status", "category",
+                  "requester_site", "product_version", "channel", "opened_by", "assigned_to", "sample", "status", "category",
                   "urgency", "answer", "answer_by", "answer_status", "search_query", "classification_reason",
                   "escalation_suggested", "model", "model_connected", "analysis_error", "analyzed_at",
                   "sources", "retrieved", "events", "demo", "status_history", "first_response_at",
@@ -80,6 +80,12 @@ class Database:
             t["escalation"] = esc_by.get(t["id"])
         return tickets
 
+    def load_agents(self) -> list[dict]:
+        return self.run(lambda c: c.execute("select id, name, tier, email, active from agents order by created_at, id").fetchall())
+
+    def load_settings(self) -> dict:
+        return {r["key"]: r["value"] for r in self.run(lambda c: c.execute("select key, value from settings").fetchall())}
+
     def schema_name(self) -> str:
         return self.run(lambda c: c.execute("select current_schema() as s").fetchone()["s"])
 
@@ -112,6 +118,23 @@ class Database:
                                     "values (%s, %s, %s, %s, %s)", escalations)
 
         self.run(q)
+
+    def upsert_agents(self, rows: list[dict]) -> None:
+        params = [(r["id"], r["name"], r["tier"], r["email"], r["active"]) for r in rows]
+
+        def q(conn):
+            with conn.transaction():
+                with conn.cursor() as cur:
+                    cur.executemany("insert into agents (id, name, tier, email, active) values (%s, %s, %s, %s, %s) "
+                                    "on conflict (id) do update set name = excluded.name, tier = excluded.tier, "
+                                    "email = excluded.email, active = excluded.active, updated_at = now()", params)
+
+        self.run(q)
+
+    def put_setting(self, key: str, value: Any) -> None:
+        self.run(lambda c: c.execute("insert into settings (key, value) values (%s, %s) on conflict (key) do update "
+                                     "set value = excluded.value, updated_at = now()",
+                                     (key, json.dumps(value, ensure_ascii=False))))
 
     def add_feedback(self, ticket_row: dict, helpful: bool, comment: str) -> None:
         self._insert_with_ticket(ticket_row, "insert into feedback (ticket_id, helpful, comment) values (%s, %s, %s)",

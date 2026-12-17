@@ -16,7 +16,10 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from .admin import registry
 from .db import Database
+from .validate import clean_email, clean_phone
+from .versions import guess_version  # noqa: F401 - used by the models below
 
 log = logging.getLogger("tickets")
 
@@ -27,45 +30,20 @@ CATEGORIES = ["dicom_images", "licensing", "installation_update", "performance_c
 MAX_TICKETS = 300
 HEB = re.compile(r"[֐-׿]")
 
-# The support agents. The app has no login, so the agent who opens a ticket picks their name from this
-# fixed list (fictional people). Tier 1 opens and answers tickets, Tier 2 gets the escalations.
-AGENTS = [
-    {"id": "dana", "name": "דנה כהן", "tier": 1},
-    {"id": "yossi", "name": "יוסי מזרחי", "tier": 1},
-    {"id": "maya", "name": "מאיה פרידמן", "tier": 1},
-    {"id": "omer", "name": "עומר בן דוד", "tier": 2},
-    {"id": "lior", "name": "ליאור אברהם", "tier": 2},
-]
-AGENT_IDS = {a["id"] for a in AGENTS}
-AGENT_NAMES = {a["id"]: a["name"] for a in AGENTS}
-PHONE_CHARS = re.compile(r"^[0-9+()\- .]*$")
-# plain characters only, so the address is safe inside a mailto: link (no ? & , ; quotes or spaces)
-EMAIL = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$")
-
-
-def clean_phone(v: str) -> str:
-    """Basic check: digits, spaces and + - ( ) . only, with 7 to 15 digits. Empty is allowed."""
-    v = (v or "").strip()
-    if not v:
-        return ""
-    digits = sum(c.isdigit() for c in v)
-    if not PHONE_CHARS.match(v) or not 7 <= digits <= 15:
-        raise ValueError("phone: digits, spaces and + - ( ) only, 7 to 15 digits")
-    return v
-
-
-def clean_email(v: str) -> str:
-    v = (v or "").strip()
-    if v and not EMAIL.match(v):
-        raise ValueError("email: not a valid address")
-    return v.lower()
+# The support agents live in app/admin.py (edited in the agents screen, kept in the database).
+# The app has no login, so the agent who opens a ticket picks their name from the active agents.
 
 
 def clean_agent(v: str) -> str:
+    """An agent id for a new opener or handler: must be an active agent. Empty is allowed."""
     v = (v or "").strip()
-    if v and v not in AGENT_IDS:
-        raise ValueError(f"agent: one of {sorted(AGENT_IDS)}")
+    if v and v not in registry.active_ids():
+        raise ValueError("agent: one of the active agents")
     return v
+
+
+def agent_name(aid: str) -> str:
+    return registry.name(aid) or aid
 
 
 def now() -> datetime:
@@ -124,6 +102,7 @@ class Ticket(BaseModel):
     requester_phone: str = ""
     requester_email: str = ""
     requester_site: str = ""     # hospital / site
+    product_version: str = ""    # ArteriQ version installed at the site (app/versions.py), "" = not known
     channel: Literal["phone", "email", "portal"] = "portal"
     opened_by: str = ""          # agent id (AGENTS) who opened the ticket
     assigned_to: str = ""        # agent id who handles it, "" = not assigned
@@ -243,6 +222,31 @@ class TicketStore:
             self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
         return len(changed)
 
+    def backfill_versions(self) -> int:
+        """Tickets saved before the version field existed get the version their site ran that day
+        (app/versions.py). Tickets that say the site is still on 3.x stay without one. Returns how many changed."""
+        changed = []
+        for t in self._tickets.values():
+            if t.product_version:
+                continue
+            v = guess_version(t.requester_site, t.text, t.created_at)
+            if v:
+                t.product_version = v
+                changed.append(t)
+        if changed:
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+        return len(changed)
+
+    def site_versions(self) -> dict[str, str]:
+        """The version on each site's newest ticket that has one (the new-ticket form fills it in)."""
+        out: dict[str, tuple] = {}
+        for t in self._tickets.values():
+            if t.requester_site and t.product_version:
+                cur = out.get(t.requester_site)
+                if cur is None or t.created_at > cur[0]:
+                    out[t.requester_site] = (t.created_at, t.product_version)
+        return {k: v for k, (_, v) in sorted(out.items())}
+
     def add_demo(self, tickets: list[Ticket]) -> int:
         """Add the generated demo history (app/demo.py) once: skipped if demo tickets already exist."""
         with self._lock:
@@ -265,7 +269,7 @@ class TicketStore:
         tid = tid or f"T{self._next:02d}"
         self._next += 1
         people = {k: (v or "").strip() for k, v in people.items()}
-        opener = AGENT_NAMES.get(people.get("opened_by", ""))
+        opener = registry.name(people.get("opened_by", ""))
         t = Ticket(id=tid, text=text.strip(), subject=make_subject(text), language="he" if HEB.search(text) else "en",
                    channel=channel, created_at=created, updated_at=created, **people,
                    events=[Event(at=created, type="created",
@@ -285,7 +289,8 @@ class TicketStore:
     # ---------- writes (memory first, then the database) ----------
 
     def create(self, text: str, requester: str = "", channel: str = "portal", **people: str) -> Ticket:
-        """people: requester_phone, requester_email, requester_site, opened_by, assigned_to (checked by TicketCreate)."""
+        """people: requester_phone, requester_email, requester_site, product_version, opened_by, assigned_to
+        (checked by TicketCreate)."""
         with self._lock:
             if sum(1 for x in self._tickets.values() if not x.demo) >= MAX_TICKETS:
                 raise OverflowError("store full")
@@ -354,10 +359,10 @@ def _apply_seed_people(t: Ticket, s: dict) -> None:
     t.requester_phone = r.get("phone", "")
     t.requester_email = r.get("email", "")
     t.requester_site = r.get("site", "")
-    t.opened_by = s.get("opened_by", "") if s.get("opened_by") in AGENT_IDS else ""
-    t.assigned_to = s.get("assigned_to", "") if s.get("assigned_to") in AGENT_IDS else ""
+    t.opened_by = s.get("opened_by", "") if s.get("opened_by") in registry.ids() else ""
+    t.assigned_to = s.get("assigned_to", "") if s.get("assigned_to") in registry.ids() else ""
     if t.opened_by and t.events and t.events[0].type == "created":
-        t.events[0].text = f"הפנייה נפתחה על ידי {AGENT_NAMES[t.opened_by]}"
+        t.events[0].text = f"הפנייה נפתחה על ידי {agent_name(t.opened_by)}"
 
 
 def _short(e: Exception) -> str:
@@ -383,6 +388,16 @@ class _PeopleChecks(BaseModel):
     def _agent(cls, v):
         return None if v is None else clean_agent(v)
 
+    @field_validator("product_version", check_fields=False)
+    @classmethod
+    def _version(cls, v):
+        if v is None:
+            return v
+        v = v.strip()
+        if v not in registry.versions():
+            raise ValueError("product_version: one of the versions in the settings")
+        return v
+
     @field_validator("requester", "requester_site", check_fields=False)
     @classmethod
     def _strip(cls, v):
@@ -395,6 +410,7 @@ class TicketCreate(_PeopleChecks):
     requester_phone: str = Field(default="", max_length=30)
     requester_email: str = Field(default="", max_length=254)
     requester_site: str = Field(default="", max_length=120)
+    product_version: str = Field(max_length=20)  # required: the version installed at the site
     channel: Literal["phone", "email", "portal"] = "portal"
     # every new ticket has an opener; with no handler picked, the opener handles it (same as the form)
     opened_by: str = Field(max_length=40)
@@ -419,6 +435,7 @@ class TicketUpdate(_PeopleChecks):
     requester_phone: Optional[str] = Field(default=None, max_length=30)
     requester_email: Optional[str] = Field(default=None, max_length=254)
     requester_site: Optional[str] = Field(default=None, max_length=120)
+    product_version: Optional[str] = Field(default=None, max_length=20)
     assigned_to: Optional[str] = Field(default=None, max_length=40)
 
 

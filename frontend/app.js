@@ -22,6 +22,8 @@ const state = {
   modelConnected: false,
   agents: [],
   sites: [],
+  versions: [],       // product versions a new ticket can pick (settings)
+  siteVersions: {},   // site -> version on its newest ticket, to fill in the new-ticket form
   answerStatuses: {},
   showDemo: localStorage.getItem("showDemo") !== "0",  // the "show demo tickets" switch, on by default
   inboxLimit: 100,
@@ -29,7 +31,17 @@ const state = {
   dashFilters: { range: "30" },
 };
 const agentName = (id) => (state.agents.find((a) => a.id === id) || {}).name || id;
-const agentOptions = () => Object.fromEntries(state.agents.map((a) => [a.id, `${a.name} (דרג ${a.tier})`]));
+// For picking an opener or handler: active agents only (plus keep, the ticket's current agent, if inactive).
+// For filters over the history: every agent, inactive ones marked.
+const agentLabel = (a) => `${a.name} (דרג ${a.tier})${a.active === false ? " · לא פעיל/ה" : ""}`;
+const agentOptions = (keep = "") => Object.fromEntries(state.agents
+  .filter((a) => a.active !== false || a.id === keep).map((a) => [a.id, agentLabel(a)]));
+const allAgentOptions = () => Object.fromEntries(state.agents.map((a) => [a.id, agentLabel(a)]));
+const VERSION_RE = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+const vkey = (v) => v.split(".").map(Number);
+const vcmp = (a, b) => { const x = vkey(a), y = vkey(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
+// For filters: every version in the list, plus "unknown" (tickets with no version)
+const versionFilterOptions = () => ({ ...Object.fromEntries(state.versions.map((v) => [v, v])), unknown: "גרסה לא ידועה" });
 // Same basic checks as the server (backend/app/tickets.py)
 const PHONE_RE = /^[0-9+()\-. ]*$/;
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}$/;
@@ -66,7 +78,7 @@ async function api(path, opts = {}) {
     const res = await fetch(API + path, {
       ...opts,
       signal: ctrl.signal,
-      headers: opts.body ? { "Content-Type": "application/json" } : undefined,
+      headers: { ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) },
       body: opts.body ? JSON.stringify(opts.body) : undefined,
     });
     setServerState("ok");
@@ -74,7 +86,18 @@ async function api(path, opts = {}) {
       let msg = `שגיאה מהשרת (${res.status})`;
       if (res.status === 404) msg = "לא נמצא";
       if (res.status === 422) msg = "הנתונים ששלחת לא תקינים";
-      throw new Error(msg);
+      const detail = res.status >= 400 && res.status !== 422 ? (await res.json().catch(() => ({}))).detail : "";
+      const known = {
+        "wrong admin code": "קוד המנהל שגוי",
+        "too many wrong admin codes, try again in 10 minutes": "יותר מדי קודים שגויים. נסו שוב בעוד 10 דקות.",
+        "admin code not set on the server (ADMIN_KEY, 8+ characters)": "קוד מנהל לא הוגדר בשרת (ADMIN_KEY)",
+        "at least one agent must stay active": "צריך להשאיר לפחות נציג/ה פעיל/ה אחד/ת",
+        "too many agents": "הגעתם למספר הנציגים המרבי (50)",
+      };
+      if (known[detail]) msg = known[detail];
+      const err = new Error(msg);
+      err.status = res.status;
+      throw err;
     }
     return await res.json();
   } catch (e) {
@@ -216,7 +239,7 @@ function kbResultsList(data, onInsert) {
 
 // ---------- shared filters (inbox and dashboard) ----------
 
-const INBOX_DEFAULTS = { q: "", status: "", urgency: "", category: "", assigned_to: "", opened_by: "", site: "", channel: "",
+const INBOX_DEFAULTS = { q: "", status: "", urgency: "", category: "", assigned_to: "", opened_by: "", site: "", version: "", channel: "",
   language: "", from: "", to: "", resolved_from: "", resolved_to: "", sla: "", escalated: "", answer_status: "", sort: "newest" };
 // Filters that only the dashboard sets; the inbox shows them as chips that can be removed.
 const CHIP_KEYS = ["from", "to", "resolved_from", "resolved_to", "sla", "escalated", "answer_status"];
@@ -259,10 +282,36 @@ async function viewInbox(root) {
   const statsEl = h("div", { class: "stats" });
   const chipsEl = h("div", { class: "chips filter-chips" });
   const listEl = h("div", { class: "ticket-list" }, loading());
-  const select = (key, labels, allLabel) =>
-    h("select", { "aria-label": allLabel, onchange: (e) => { f[key] = e.target.value; load(); } },
+  const select = (key, labels, allLabel, cls = "") =>
+    h("select", { "aria-label": allLabel, class: cls, onchange: (e) => { f[key] = e.target.value; load(); } },
       h("option", { value: "" }, allLabel),
       Object.entries(labels).map(([v, t]) => h("option", { value: v, selected: f[key] === v }, t)));
+
+  // Search, status and sort are always shown. Urgency and category show on a wide screen; the rest wait behind
+  // "more filters", which opens by itself when one of them is set (for example after a dashboard drill-down).
+  const wide = window.matchMedia("(min-width: 721px)").matches;
+  const hiddenKeys = ["assigned_to", "opened_by", "site", "version", "channel", "language", ...(wide ? [] : ["urgency", "category"])];
+  const hiddenOn = hiddenKeys.filter((k) => f[k]).length;
+  const filtersEl = h("div", { class: `filters${hiddenOn ? "" : " closed"}` },
+    h("input", { type: "search", placeholder: "חיפוש בפניות (טקסט, מספר פנייה, פונה, טלפון או מייל)", value: f.q,
+      oninput: debounce((e) => { f.q = e.target.value.trim(); load(); }) }),
+    select("status", { active: "פתוחות (חדשה, בטיפול, ממתינה)", open_now: "פתוחות כולל דרג 2", ...L.status }, "כל הסטטוסים"),
+    select("urgency", { ...L.urgency, unclassified: "טרם סווג" }, "כל רמות הדחיפות", "mid"),
+    select("category", { ...L.category, unclassified: "ממתינות לסיווג" }, "כל הקטגוריות", "mid"),
+    h("select", { "aria-label": "מיון", onchange: (e) => { f.sort = e.target.value; load(); } },
+      h("option", { value: "newest", selected: f.sort === "newest" }, "החדשות קודם"),
+      h("option", { value: "urgency", selected: f.sort === "urgency" }, "הדחופות קודם")),
+    h("button", { class: "btn more-filters", type: "button", "aria-expanded": hiddenOn ? "true" : "false",
+      onclick: (e) => {
+        const closed = filtersEl.classList.toggle("closed");
+        e.currentTarget.setAttribute("aria-expanded", closed ? "false" : "true");
+      } }, hiddenOn ? `עוד מסננים (${hiddenOn})` : "עוד מסננים"),
+    select("assigned_to", { none: "לא משויכות", ...allAgentOptions() }, "כל המטפלים", "sec"),
+    select("opened_by", allAgentOptions(), "נפתחה על ידי: כולם", "sec"),
+    select("site", Object.fromEntries(state.sites.map((s) => [s, s])), "כל בתי החולים", "sec"),
+    select("version", versionFilterOptions(), "כל הגרסאות", "sec"),
+    select("channel", L.channel, "כל הערוצים", "sec"),
+    select("language", { he: "עברית", en: "English" }, "כל השפות", "sec"));
 
   mount(root,
     h("header", { class: "page-head" },
@@ -271,20 +320,7 @@ async function viewInbox(root) {
         h("a", { class: "btn primary", href: "#/new" }, "＋ פנייה חדשה"))),
     modelNotice(),
     statsEl,
-    h("div", { class: "filters" },
-      h("input", { type: "search", placeholder: "חיפוש בפניות (טקסט, מספר פנייה, פונה, טלפון או מייל)", value: f.q,
-        oninput: debounce((e) => { f.q = e.target.value.trim(); load(); }) }),
-      select("status", { active: "פתוחות (חדשה, בטיפול, ממתינה)", open_now: "פתוחות כולל דרג 2", ...L.status }, "כל הסטטוסים"),
-      select("urgency", { ...L.urgency, unclassified: "טרם סווג" }, "כל רמות הדחיפות"),
-      select("category", { ...L.category, unclassified: "ממתינות לסיווג" }, "כל הקטגוריות"),
-      select("assigned_to", { none: "לא משויכות", ...agentOptions() }, "כל המטפלים"),
-      select("opened_by", agentOptions(), "נפתחה על ידי: כולם"),
-      select("site", Object.fromEntries(state.sites.map((s) => [s, s])), "כל בתי החולים"),
-      select("channel", L.channel, "כל הערוצים"),
-      select("language", { he: "עברית", en: "English" }, "כל השפות"),
-      h("select", { "aria-label": "מיון", onchange: (e) => { f.sort = e.target.value; load(); } },
-        h("option", { value: "newest", selected: f.sort === "newest" }, "החדשות קודם"),
-        h("option", { value: "urgency", selected: f.sort === "urgency" }, "הדחופות קודם"))),
+    filtersEl,
     chipsEl,
     listEl);
 
@@ -362,26 +398,30 @@ async function viewInbox(root) {
   load();
 }
 
+// Two lines: what it is (number, subject, age), then how urgent, where it stands, who asked and who has it.
+// Channel and language live on the ticket page; urgency comes first so a critical ticket stands out in a long list.
 function ticketRow(t) {
+  const who = [t.requester, t.requester_site].filter(Boolean).join(", ");
   return h("a", { class: `ticket-row urg-${t.urgency || "none"}`, href: `#/ticket/${t.id}` },
-    h("div", { class: "row-main" },
-      h("div", { class: "row-top" }, h("span", { class: "tid" }, t.id), h("span", { class: "subject", dir: "auto" }, t.subject),
-        t.demo && h("span", { class: "badge demo" }, "דמו")),
-      h("div", { class: "row-meta" },
-        badge("status", t.status), badge("category", t.category), t.urgency && badge("urgency", t.urgency),
-        h("span", { class: "muted small" }, `${L.channel[t.channel]} · ${t.language === "he" ? "עברית" : "English"}`),
-        t.requester && h("span", { class: "muted small", dir: "auto" }, `· ${t.requester}${t.requester_site ? `, ${t.requester_site}` : ""}`),
-        t.sample && h("span", { class: "muted small" }, "· פנייה לדוגמה")),
-      h("div", { class: "row-meta" },
-        h("span", { class: `agent ${t.assigned_to ? "" : "unassigned"}` }, t.assigned_to ? `מטפל/ת: ${agentName(t.assigned_to)}` : "לא משויכת"),
-        t.opened_by && h("span", { class: "muted small" }, `נפתחה על ידי ${agentName(t.opened_by)}`))),
-    h("span", { class: "row-time muted small" }, timeAgo(t.created_at)));
+    h("div", { class: "row-top" },
+      h("span", { class: "tid" }, t.id),
+      h("span", { class: "subject", dir: "auto" }, t.subject),
+      t.demo && h("span", { class: "badge demo" }, "דמו"),
+      h("span", { class: "row-time muted small" }, timeAgo(t.created_at))),
+    h("div", { class: "row-meta" },
+      badge("urgency", t.urgency),
+      badge("status", t.status),
+      t.category && badge("category", t.category),
+      who && h("span", { class: "muted small who", dir: "auto" }, who),
+      h("span", { class: `agent small ${t.assigned_to ? "" : "unassigned"}` },
+        t.assigned_to ? `מטפל/ת: ${agentName(t.assigned_to)}` : "לא משויכת",
+        t.opened_by && h("span", { class: "muted" }, ` · נפתחה ע"י ${agentName(t.opened_by)}`))));
 }
 
 // ---------- dashboard (docs/DASHBOARD_SPEC.md) ----------
 
 const RANGES = { 7: "7 ימים", 30: "30 ימים", 90: "90 ימים", 180: "חצי שנה", custom: "טווח אחר" };
-const DASH_KEYS = ["assigned_to", "site", "urgency", "category", "status", "channel", "language"];
+const DASH_KEYS = ["assigned_to", "site", "version", "urgency", "category", "status", "channel", "language"];
 
 function ilToday() {
   // YYYY-MM-DD in Israel time (en-CA formats dates that way)
@@ -439,9 +479,18 @@ function s(tag, attrs = {}, ...children) {
 }
 
 // Opened vs resolved over time. Time runs left to right; hover shows the values, a click opens the inbox.
+// The drawing is as wide as the page on screen, so its labels stay at their real size on a phone too.
+// When the last point is a day (or week) that is not over yet, its segment is dashed and a note says so.
 function lineChart(series) {
   const pts = series.points;
-  const W = 640, H = 230, L = 34, R = 12, T = 12, B = 30;
+  const view = document.getElementById("view");
+  const cs = view && getComputedStyle(view);
+  const inner = view ? view.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : 640;
+  const W = Math.round(Math.min(Math.max(inner - 34, 300), 1100)); // 34: the card's padding and border
+  const H = 220, L = 34, R = 12, T = 12, B = 30;
+  const today = ilToday();
+  const lastP = pts[pts.length - 1];
+  const partial = pts.length > 1 && lastP && lastP.start <= today && (lastP.end || lastP.start) >= today;
   const max = Math.max(4, ...pts.map((p) => Math.max(p.opened, p.resolved)));
   const step = Math.ceil(max / 4);
   const top = step * 4;
@@ -453,8 +502,13 @@ function lineChart(series) {
     s("text", { x: L - 6, y: y(g * step) + 4, class: "tick", "text-anchor": "end" }, g * step)));
   const every = Math.ceil(pts.length / 6);
   const xt = pts.map((p, i) => (i % every === 0 || i === pts.length - 1) &&
-    s("text", { x: x(i), y: H - 8, class: "tick", "text-anchor": "middle" }, fmtDay(p.start)));
-  const path = (key) => pts.map((p, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
+    s("text", { x: x(i), y: H - 8, class: "tick", "text-anchor": i === pts.length - 1 && i ? "end" : "middle" }, fmtDay(p.start)));
+  const path = (key, from, to) => pts.slice(from, to).map((p, j) =>
+    `${j ? "L" : "M"}${x(from + j).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
+  const line = (key) => partial
+    ? [s("path", { d: path(key, 0, pts.length - 1), class: `series ${key}` }),
+       s("path", { d: path(key, pts.length - 2, pts.length), class: `series ${key} partial` })]
+    : [s("path", { d: path(key, 0, pts.length), class: `series ${key}` })];
   const cross = s("line", { class: "cross off", y1: T, y2: H - B, x1: L, x2: L });
   const dots = ["opened", "resolved"].map((k) => s("circle", { r: 4.5, class: `dot ${k} off`, cx: L, cy: T }));
   const tip = h("div", { class: "chart-tip", hidden: true });
@@ -465,7 +519,7 @@ function lineChart(series) {
   }));
   const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "line-chart", role: "img",
     "aria-label": "פניות שנפתחו מול פניות שנפתרו לאורך זמן" },
-    grid, xt, s("path", { d: path("opened"), class: "series opened" }), s("path", { d: path("resolved"), class: "series resolved" }),
+    grid, xt, line("opened"), line("resolved"),
     cross, dots, hits);
   const wrap = h("div", { class: "chart-wrap", dir: "ltr" }, svg, tip);
   const show = (i) => {
@@ -490,7 +544,8 @@ function lineChart(series) {
   svg.addEventListener("pointerleave", hide);
   return h("div", {},
     h("div", { class: "legend" }, h("span", { class: "k opened" }, "נפתחו"), h("span", { class: "k resolved" }, "נפתרו"),
-      h("span", { class: "muted small" }, series.unit === "day" ? "לפי יום" : "לפי שבוע")),
+      h("span", { class: "muted small" }, series.unit === "day" ? "לפי יום" : "לפי שבוע"),
+      partial && h("span", { class: "muted small" }, series.unit === "day" ? "· הקו המקווקו: היום עוד לא נגמר" : "· הקו המקווקו: השבוע עוד לא נגמר")),
     wrap);
 }
 
@@ -523,6 +578,7 @@ async function viewDashboard(root) {
             Object.entries(RANGES).map(([v, t]) => h("option", { value: v, selected: String(f.range) === v }, t)))),
         select("assigned_to", Object.fromEntries(state.agents.map((a) => [a.id, a.name])), "נציג/ה"),
         select("site", Object.fromEntries(state.sites.map((x) => [x, x])), "בית חולים"),
+        select("version", versionFilterOptions(), "גרסה"),
         select("urgency", L.urgency, "דחיפות"),
         select("category", L.category, "קטגוריה"),
         select("status", L.status, "סטטוס"),
@@ -568,13 +624,15 @@ async function viewDashboard(root) {
         card("לפי דחיפות", null, barList(d.by_urgency, { labels: { ...L.urgency, unclassified: "טרם סווג" },
           cls: (key) => `u-${key}` })),
         card("לפי קטגוריה", null, barList(d.by_category, { labels: { ...L.category, unclassified: "טרם סווג" } })),
-        card("בתי החולים עם הכי הרבה פניות", "8 המובילים", barList(d.top_sites, {}))),
+        card("בתי החולים עם הכי הרבה פניות", "8 המובילים", barList(d.top_sites, {})),
+        card("לפי גרסה מותקנת", "מהישנה לחדשה", barList(d.by_version, { labels: { unknown: "לא ידועה" } }))),
       card("נציגים", "לחיצה על מספר פותחת את הפניות שמאחוריו",
         agentRows.length ? h("div", { class: "table-wrap" }, h("table", { class: "agents" },
           h("thead", {}, h("tr", {}, ["נציג/ה", "נפתחו בטווח", "פתוחות עכשיו", "נפתרו", "עמידה ב-SLA", "תגובה ראשונה"]
             .map((c) => h("th", {}, c)))),
           h("tbody", {}, agentRows.map((a) => h("tr", {},
-            h("td", {}, h("span", { class: "agent-name" }, a.name), h("span", { class: "muted small" }, ` דרג ${a.tier}`)),
+            h("td", {}, h("span", { class: "agent-name" }, a.name),
+              h("span", { class: "muted small" }, ` דרג ${a.tier}${a.active === false ? " · לא פעיל/ה" : ""}`)),
             countCell(a.total, a.drill_total), countCell(a.open_now, a.drill_open), countCell(a.resolved, a.drill_resolved),
             h("td", { class: a.sla_pct != null && a.sla_pct < 80 ? "bad" : "" }, pct(a.sla_pct)),
             h("td", {}, fmtMinutes(a.avg_first_response_min)))))))
@@ -620,9 +678,22 @@ async function viewTicket(root, id) {
   // reply editor
   const answer = h("textarea", { class: "answer", rows: 9, dir: "auto", placeholder: "כאן כותבים את התשובה ללקוח. אפשר להוסיף קטעים מהמאגר בכפתור \"הוספה לתשובה\"." }, );
   answer.value = t.answer || "";
+  const terms = (t.related && t.related.terms) || [];
+  const answerBox = h("div", { class: "answer-box" });
+  const editBtn = h("button", { class: "btn", type: "button" });
+  let editing = !answer.value.trim();
+  const showAnswer = () => {
+    editBtn.textContent = editing ? "תצוגת קריאה" : "עריכה";
+    editBtn.hidden = !answer.value.trim() && editing;
+    answerBox.replaceChildren(editing ? answer : answerView(answer.value, terms));
+  };
+  editBtn.addEventListener("click", () => { editing = !editing; showAnswer(); if (editing) answer.focus(); });
+  answer.addEventListener("input", () => { editBtn.hidden = !answer.value.trim(); });
+  showAnswer();
   const insert = (r) => {
-    const cite = `${r.snippet}\n(${r.doc}, ${pageLabel(r).replace("עמ'", "page")})`;
+    const cite = `${r.snippet}\n(${r.doc}, ${pageLabel(r).replace("עמ'", "p.")})`;
     answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + cite;
+    editing = true; showAnswer();
     answer.focus();
     toast("הקטע נוסף לטיוטה. לא לשכוח לשמור.");
   };
@@ -666,7 +737,7 @@ async function viewTicket(root, id) {
         h("label", { class: "inline" }, "מטפל/ת ",
           h("select", { onchange: (e) => patch({ assigned_to: e.target.value }, e.target.value ? `שויכה ל${agentName(e.target.value)}` : "השיוך הוסר") },
             h("option", { value: "", selected: !t.assigned_to }, "לא משויכת"),
-            Object.entries(agentOptions()).map(([v, txt]) => h("option", { value: v, selected: v === t.assigned_to }, txt)))),
+            Object.entries(agentOptions(t.assigned_to)).map(([v, txt]) => h("option", { value: v, selected: v === t.assigned_to }, txt)))),
         t.status !== "escalated" && h("button", { class: "btn warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2"),
         t.status !== "resolved" && h("button", { class: "btn good", onclick: () => patch({ status: "resolved" }, "הפנייה סומנה כנפתרה") }, "סימון כנפתרה"))),
     t.escalation && h("div", { class: "notice warn" },
@@ -676,6 +747,23 @@ async function viewTicket(root, id) {
     h("div", { class: "ticket-grid" },
       h("div", { class: "col" },
         h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text", dir: "auto" }, t.text)),
+        h("section", { class: "card answer-card" },
+          h("div", { class: "card-head" },
+            h("h2", {}, "תשובה ללקוח"),
+            t.answer_by === "model" && h("span", { class: "badge ai" }, "טיוטה של המודל")),
+          t.answer_by === "model" && h("p", { class: "muted small" }, "כדאי לבדוק מול המקורות לפני שליחה. לחיצה על עמוד פותחת אותו."),
+          answerStatusNotice(t, refresh),
+          answerBox,
+          t.sources.length > 0 && h("div", { class: "sources" }, h("span", { class: "muted small" }, "מקורות:"),
+            t.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, terms),
+              title: s.section || "" }, h("span", { dir: "ltr" }, `${s.section || s.doc}`), ` · עמ' ${s.page}`))),
+          h("div", { class: "editor-actions" },
+            h("button", { class: "btn primary", onclick: () => patch({ answer: answer.value }, "הטיוטה נשמרה") }, "שמירת טיוטה"),
+            editBtn,
+            h("button", { class: "btn", onclick: async () => {
+              try { await navigator.clipboard.writeText(answer.value); toast("התשובה הועתקה"); } catch { toast("ההעתקה לא הצליחה", "err"); }
+            } }, "העתקה")),
+          feedback),
         requesterCard(t, patch),
         h("section", { class: "card" },
           h("h2", {}, "ניתוח"),
@@ -686,25 +774,18 @@ async function viewTicket(root, id) {
           t.category === "clinical_question" && h("p", { class: "notice warn" }, "שאלה קלינית לא נענית על ידי התמיכה. מעבירים לרופא המטפל."),
           t.analysis_error && h("div", { class: "notice warn" }, h("span", {}, t.analysis_error), " ",
             h("button", { class: "btn small", onclick: reanalyze }, "ניסיון נוסף")),
-          t.classification_reason && h("p", { class: "muted small", dir: "ltr" }, `Model: ${t.classification_reason}`),
-          t.search_query && h("p", { class: "muted small", dir: "ltr" }, `Search query: ${t.search_query}`),
+          (t.classification_reason || t.search_query) && h("details", { class: "how" },
+            h("summary", {}, "איך המערכת הבינה את הפנייה"),
+            t.classification_reason && h("div", { class: "kv" }, h("span", { class: "muted small" }, "סיכום המודל"),
+              h("span", { class: "small", dir: "ltr" }, t.classification_reason)),
+            t.search_query && h("div", { class: "kv" }, h("span", { class: "muted small" }, "מה חיפשה במדריכים"),
+              h("span", { class: "small", dir: "ltr" }, t.search_query))),
           state.modelConnected && t.analyzed_at && !t.demo && h("div", { class: "editor-actions" },
             h("button", { class: "btn small", onclick: reanalyze }, "ניתוח מחדש"))),
-        h("section", { class: "card" },
-          h("h2", {}, "תשובה ללקוח"),
-          t.answer_by === "model" && h("p", { class: "muted small" }, "טיוטה שהמודל הציע. כדאי לבדוק מול המקורות לפני שליחה."),
-          answerStatusNotice(t, refresh),
-          answer,
-          t.sources.length > 0 && h("ul", { class: "sources" }, t.sources.map((s) => h("li", { dir: "ltr" }, `${s.doc}, p. ${s.page}`))),
-          h("div", { class: "editor-actions" },
-            h("button", { class: "btn primary", onclick: () => patch({ answer: answer.value }, "הטיוטה נשמרה") }, "שמירת טיוטה"),
-            h("button", { class: "btn", onclick: async () => {
-              try { await navigator.clipboard.writeText(answer.value); toast("התשובה הועתקה"); } catch { toast("ההעתקה לא הצליחה", "err"); }
-            } }, "העתקה")),
-          feedback),
         h("section", { class: "card" }, h("h2", {}, "היסטוריה"),
-          h("ol", { class: "timeline" }, t.events.slice().reverse().map((ev) =>
-            h("li", {}, h("span", {}, ev.text), h("small", { class: "muted" }, fmtTime(ev.at))))))),
+          h("ol", { class: "timeline" }, foldEvents(t.events).map((ev) =>
+            h("li", {}, h("span", {}, eventText(ev), ev.count > 1 && h("span", { class: "muted small" }, ` (נותחה ${ev.count} פעמים, זו האחרונה)`)),
+              h("small", { class: "muted" }, fmtTime(ev.at))))))),
       h("aside", { class: "col side" },
         h("section", { class: "card sticky" },
           h("h2", {}, "מהמאגר: קטעים שעשויים לעזור"),
@@ -714,19 +795,116 @@ async function viewTicket(root, id) {
           kbSearch, relatedEl))));
 }
 
+
+// ---------- the draft answer: a read view built from the plain text ----------
+// The model writes one paragraph with "(User and Service Guide, p. 15)" citations and inline "1. 2. 3." steps.
+// For reading, each step goes on its own line and each citation becomes a small page chip. The saved and
+// copied text stays exactly as written. Everything is built with h() (textContent), never innerHTML.
+
+const CITE_RE = /\(([^()]*\b(?:p\.|page)\s?\d+[^()]*)\)/g;
+const docIdOf = (name) => (/release/i.test(name || "") ? "release_notes" : "guide");
+
+function citeRefs(inner) {
+  // "User and Service Guide, p. 15; Release Notes 4.2, p. 3" -> [{doc_id, page}]
+  return inner.split(";").map((part) => {
+    const m = part.match(/(?:p\.|page)\s?(\d+)/);
+    return m && { doc_id: docIdOf(part), page: Number(m[1]) };
+  }).filter(Boolean);
+}
+
+function answerSegments(text) {
+  // Lines: real line breaks first, then a new line before each inline step number. A number counts as a step
+  // only when it continues the count (1, 2, 3...), so "set it to 5. Then..." stays one sentence.
+  const out = [];
+  let next = 1;
+  for (const line of String(text || "").split(/\n+/)) {
+    let rest = line.trim();
+    if (/^1\.\s/.test(rest)) next = 1;
+    let current = null; // the step that the text being read belongs to
+    while (rest) {
+      const m = rest.match(new RegExp(`(^|\\s)${next}\\.\\s`));
+      if (!m) { out.push({ step: current, text: rest }); break; }
+      const head = rest.slice(0, m.index).trim();
+      if (head) out.push({ step: current, text: head });
+      rest = rest.slice(m.index + m[0].length);
+      current = String(next);
+      next += 1;
+    }
+  }
+  return out.filter((p) => p.text);
+}
+
+function withCitations(text, terms) {
+  // "...the catheter size (Guide, p. 15)." -> "...the catheter size. [p. 15]", so a lone full stop never wraps after the chip
+  text = text.replace(new RegExp(`\\s*(${CITE_RE.source})([.,;:])`, "g"), "$3 $1");
+  const out = [];
+  let last = 0;
+  for (const m of text.matchAll(CITE_RE)) {
+    const refs = citeRefs(m[1]);
+    if (!refs.length) continue;
+    out.push(text.slice(last, m.index).replace(/\s+$/, ""));
+    out.push(...refs.map((r) => h("button", { class: "cite", type: "button", title: "הצגת העמוד במדריך",
+      onclick: () => openPage(r.doc_id, r.page, terms) }, `${r.doc_id === "release_notes" ? "הערות גרסה" : "מדריך"} · עמ' ${r.page}`)));
+    last = m.index + m[0].length;
+  }
+  out.push(text.slice(last));
+  return out.filter((x) => x !== "");
+}
+
+function answerView(text, terms) {
+  const segs = answerSegments(text);
+  return h("div", { class: "answer-view", dir: "auto" }, segs.map((sg) =>
+    sg.step
+      ? h("div", { class: "answer-step" }, h("span", { class: "step-num" }, sg.step), h("p", {}, ...withCitations(sg.text, terms)))
+      : h("p", {}, ...withCitations(sg.text, terms))));
+}
+
+// ---------- history: Hebrew labels, repeated re-analysis folded into one line ----------
+
+// Only the events the server writes with codes in them (analysis, a manual category or urgency change).
+function eventText(ev) {
+  const text = String(ev.text || "");
+  if (!["analyzed", "category", "urgency"].includes(ev.type)) return text;
+  return text.replace(/\b([a-z_]+)\b/g, (w) => L.category[w] || L.urgency[w] || w);
+}
+
+function foldEvents(events) {
+  // newest first; a run of "analyzed" events becomes one line that says how many times
+  const out = [];
+  for (const ev of events.slice().reverse()) {
+    const prev = out[out.length - 1];
+    if (prev && ev.type === "analyzed" && prev.type === "analyzed") { prev.count += 1; continue; }
+    out.push({ ...ev, count: 1 });
+  }
+  return out;
+}
+
+// ---------- product version (a pick from the settings list) ----------
+
+// current: the ticket's version, kept as an option even if it was taken off the list since.
+function versionSelect(current = "") {
+  const list = [...state.versions];
+  if (current && !list.includes(current)) list.push(current);
+  list.sort(vcmp);
+  return h("select", { dir: "ltr" },
+    !current && h("option", { value: "", selected: true, disabled: true }, "בחירת גרסה"),
+    list.slice().reverse().map((v) => h("option", { value: v, selected: v === current }, v)));
+}
+
 // ---------- requester details on the ticket page (view, edit) ----------
 
 function requesterCard(t, patch) {
   const card = h("section", { class: "card" });
   const tel = (p) => "tel:" + p.replace(/[^0-9+]/g, "");
-  const row = (label, value, href) => h("div", { class: "kv" }, h("span", { class: "muted" }, label),
-    value ? (href ? h("a", { href, dir: "ltr" }, value) : h("span", { dir: "auto" }, value)) : h("span", { class: "muted" }, "לא נמסר"));
+  const row = (label, value, href, none = "לא נמסר") => h("div", { class: "kv" }, h("span", { class: "muted" }, label),
+    value ? (href ? h("a", { href, dir: "ltr" }, value) : h("span", { dir: "auto" }, value)) : h("span", { class: "muted" }, none));
   function show() {
     mount(card,
       h("div", { class: "card-head" }, h("h2", {}, "פרטי הפונה"), h("button", { class: "btn small", onclick: edit }, "עריכה")),
       h("div", { class: "kv-grid" },
         row("שם", t.requester),
         row("בית חולים / אתר", t.requester_site),
+        row("גרסה מותקנת", t.product_version, null, "לא ידועה"),
         row("טלפון", t.requester_phone, t.requester_phone && tel(t.requester_phone)),
         row("מייל", t.requester_email, t.requester_email && `mailto:${t.requester_email}`)));
   }
@@ -736,14 +914,22 @@ function requesterCard(t, patch) {
     const site = inp(t.requester_site, { type: "text", maxlength: 120 });
     const phone = inp(t.requester_phone, { type: "tel", maxlength: 30, dir: "ltr" });
     const email = inp(t.requester_email, { type: "email", maxlength: 254, dir: "ltr" });
+    const version = versionSelect(t.product_version);
     const save = () => {
       const err = contactError(phone.value.trim(), email.value.trim());
       if (err) { toast(err, "err"); return; }
-      patch({ requester: name.value, requester_site: site.value, requester_phone: phone.value.trim(),
-        requester_email: email.value.trim() }, "פרטי הפונה נשמרו");
+      const body = { requester: name.value, requester_site: site.value, requester_phone: phone.value.trim(),
+        requester_email: email.value.trim() };
+      // sent only when changed: a version taken off the list stays on the tickets that have it
+      if (version.value && version.value !== t.product_version) body.product_version = version.value;
+      // the draft was written for the old version (fixed in a later version, known issues)
+      patch(body, body.product_version && t.analyzed_at && t.answer_by === "model"
+        ? "הגרסה עודכנה. הטיוטה נכתבה לפי הגרסה הקודמת, ואפשר להריץ ניתוח מחדש."
+        : "פרטי הפונה נשמרו");
     };
     mount(card, h("h2", {}, "פרטי הפונה"),
       h("div", { class: "fields" }, h("label", {}, "שם", name), h("label", {}, "בית חולים / אתר", site)),
+      h("div", { class: "fields" }, h("label", {}, "גרסה מותקנת", version), h("span", {})),
       h("div", { class: "fields" }, h("label", {}, "טלפון", phone), h("label", {}, "מייל", email)),
       h("div", { class: "editor-actions" }, h("button", { class: "btn primary", onclick: save }, "שמירה"),
         h("button", { class: "btn", onclick: show }, "ביטול")));
@@ -800,8 +986,21 @@ async function viewNew(root) {
   const phone = h("input", { type: "tel", maxlength: 30, dir: "ltr", placeholder: "03-000-1234" });
   const email = h("input", { type: "email", maxlength: 254, dir: "ltr", placeholder: "name@hospital.org" });
   const channel = h("select", {}, Object.entries(L.channel).map(([v, txt]) => h("option", { value: v, selected: v === "phone" }, txt)));
+  // The version installed at the site. Filled in from the site's newest ticket until the agent picks one.
+  const version = versionSelect("");
+  version.required = true;
+  const versionHint = h("small", { class: "muted" });
+  let versionTouched = false;
+  version.addEventListener("change", () => { versionTouched = true; versionHint.textContent = ""; });
+  site.addEventListener("input", () => {
+    if (versionTouched) return;
+    const v = state.siteVersions[site.value.trim()];
+    version.value = v && state.versions.includes(v) ? v : "";
+    versionHint.textContent = version.value ? "לפי הפנייה האחרונה מבית החולים. כדאי לוודא מול הפונה." : "";
+  });
   // No login: the agent picks their name once, the browser remembers it for the next ticket.
-  const lastAgent = localStorage.getItem("agent") || "";
+  const saved = localStorage.getItem("agent") || "";
+  const lastAgent = state.agents.some((a) => a.id === saved && a.active !== false) ? saved : "";
   const openedBy = h("select", { required: true },
     h("option", { value: "", selected: !lastAgent, disabled: true }, "בחירת נציג/ה"),
     Object.entries(agentOptions()).map(([v, txt]) => h("option", { value: v, selected: v === lastAgent }, txt)));
@@ -830,6 +1029,7 @@ async function viewNew(root) {
     if (!phone.value.trim() && !email.value.trim()) { toast("צריך טלפון או מייל של הפונה", "err"); phone.focus(); return; }
     const err = contactError(phone.value.trim(), email.value.trim());
     if (err) { toast(err, "err"); return; }
+    if (!version.value) { toast("איזו גרסה מותקנת אצל הפונה?", "err"); version.focus(); return; }
     if (!openedBy.value) { toast("מי פותח/ת את הפנייה?", "err"); openedBy.focus(); return; }
     localStorage.setItem("agent", openedBy.value);
     button.disabled = true;
@@ -837,16 +1037,17 @@ async function viewNew(root) {
     try {
       const t = await api("/tickets", { method: "POST", body: { text: text.value, requester: requester.value,
         requester_site: site.value, requester_phone: phone.value.trim(), requester_email: email.value.trim(),
-        channel: channel.value, opened_by: openedBy.value, assigned_to: assigned.value } });
+        product_version: version.value, channel: channel.value, opened_by: openedBy.value, assigned_to: assigned.value } });
       toast(`פנייה ${t.id} נוצרה`);
       location.hash = `#/ticket/${t.id}`;
     } catch (err) { toast(err.message, "err"); button.disabled = false; button.textContent = "יצירת פנייה"; }
   } },
+    h("label", { class: "main-field" }, "מה הלקוח כתב או אמר *", text, counter),
     h("fieldset", {}, h("legend", {}, "הפונה"),
       h("div", { class: "fields" }, h("label", {}, "שם *", requester), h("label", {}, "בית חולים / אתר", site)),
+      h("div", { class: "fields" }, h("label", {}, "גרסת ArteriQ מותקנת *", version, versionHint), h("span", {})),
       h("div", { class: "fields" }, h("label", {}, "טלפון", phone), h("label", {}, "מייל", email)),
       h("p", { class: "muted small" }, "צריך לפחות טלפון או מייל, כדי שאפשר יהיה לחזור לפונה.")),
-    h("label", {}, "טקסט הפנייה", text, counter),
     h("div", { class: "fields three" }, h("label", {}, "ערוץ", channel), h("label", {}, "נפתחה על ידי *", openedBy),
       h("label", {}, "שיוך לנציג/ה", assigned)),
     h("div", { class: "editor-actions" }, button));
@@ -899,6 +1100,223 @@ async function viewKb(root, initialQuery = "") {
   } catch (e) { docsEl.replaceChildren(errorBox(e)); }
 }
 
+
+// ---------- admin: agents and settings ----------
+// Viewing is open. Every change needs the admin code (ADMIN_KEY on the server). The code is asked once,
+// checked with /admin/check and kept for this browser tab only (sessionStorage).
+
+function askAdminKey() {
+  return new Promise((resolve) => {
+    const root = document.getElementById("modal-root");
+    const close = (v) => { root.replaceChildren(); resolve(v); };
+    const input = h("input", { type: "password", autocomplete: "current-password", dir: "ltr", maxlength: 200 });
+    const msg = h("p", { class: "muted small" }, "השמירה במסכי הניהול דורשת קוד מנהל. הקוד נשמר רק בלשונית הזו.");
+    const submit = async (e) => {
+      e.preventDefault();
+      const key = input.value.trim();
+      if (!key) { input.focus(); return; }
+      try {
+        await api("/admin/check", { method: "POST", headers: { "X-Admin-Key": key } });
+        sessionStorage.setItem("adminKey", key);
+        close(key);
+      } catch (err) { msg.textContent = err.message; msg.className = "small error-text"; input.select(); }
+    };
+    mount(root, h("div", { class: "overlay", onclick: (e) => { if (e.target === e.currentTarget) close(null); } },
+      h("form", { class: "modal small", role: "dialog", "aria-modal": "true", onsubmit: submit },
+        h("div", { class: "modal-head" }, h("h3", {}, "קוד מנהל"),
+          h("button", { type: "button", class: "icon-btn", onclick: () => close(null), "aria-label": "סגירה" }, "✕")),
+        h("div", { class: "modal-body form" }, h("label", {}, "קוד", input), msg,
+          h("div", { class: "modal-actions" }, h("button", { type: "button", class: "btn", onclick: () => close(null) }, "ביטול"),
+            h("button", { class: "btn primary", type: "submit" }, "אישור"))))));
+    input.focus();
+  });
+}
+
+async function adminApi(path, opts) {
+  const key = sessionStorage.getItem("adminKey") || await askAdminKey();
+  if (!key) return null;  // cancelled
+  try {
+    return await api(path, { ...opts, headers: { "X-Admin-Key": key } });
+  } catch (e) {
+    if (e.status === 401) sessionStorage.removeItem("adminKey");
+    throw e;
+  }
+}
+
+async function viewAdmin(root, tab) {
+  const body = h("div", {}, loading());
+  const tabLink = (id, text) => h("a", { class: `chip${tab === id ? " on" : ""}`, href: `#/admin/${id}`,
+    "aria-current": tab === id ? "page" : null }, text);
+  const lockBtn = sessionStorage.getItem("adminKey") && h("button", { class: "btn small", onclick: () => {
+    sessionStorage.removeItem("adminKey"); toast("יצאת ממצב מנהל"); viewAdmin(root, tab);
+  } }, "יציאה ממצב מנהל");
+  mount(root,
+    h("header", { class: "page-head" },
+      h("div", {}, h("h1", {}, "ניהול"), h("p", { class: "muted" }, "צפייה פתוחה לכולם. שמירת שינויים דורשת קוד מנהל.")),
+      h("div", { class: "head-actions" }, lockBtn)),
+    h("nav", { class: "chips admin-tabs", "aria-label": "מסכי ניהול" }, tabLink("agents", "נציגים"), tabLink("settings", "הגדרות")),
+    body);
+  const reload = () => viewAdmin(root, tab);
+  try {
+    if (tab === "settings") {
+      const settings = await api("/settings");
+      mount(body, settingsView(settings, reload), versionsView(settings, reload));
+    }
+    else mount(body, agentsView(await api("/agents"), reload));
+  } catch (e) { mount(body, errorBox(e, reload)); }
+}
+
+function agentsView(agents, reload) {
+  const name = h("input", { type: "text", maxlength: 60, required: true, placeholder: "שם מלא" });
+  const tier = h("select", {}, h("option", { value: "1" }, "דרג 1"), h("option", { value: "2" }, "דרג 2"));
+  const email = h("input", { type: "email", maxlength: 254, dir: "ltr", placeholder: "name@arteriq-support.example" });
+  const after = async (p, text) => {
+    try {
+      const out = await p;
+      if (out === null) return;
+      toast(text);
+      await loadMeta().catch(() => {});
+      reload();
+    } catch (e) { toast(e.message, "err"); }
+  };
+  const add = (e) => {
+    e.preventDefault();
+    if (name.value.trim().length < 2) { toast("חסר שם", "err"); name.focus(); return; }
+    if (email.value.trim() && !EMAIL_RE.test(email.value.trim())) { toast("כתובת המייל לא תקינה", "err"); return; }
+    after(adminApi("/agents", { method: "POST", body: { name: name.value, tier: Number(tier.value), email: email.value.trim() } }),
+      `${name.value.trim()} נוסף/ה`);
+  };
+  const toggle = (a) => {
+    if (a.active && a.open_tickets &&
+      !confirm(`ל${a.name} יש ${a.open_tickets} פניות פתוחות. הן יישארו משויכות. להשבית בכל זאת?`)) return;
+    after(adminApi(`/agents/${a.id}`, { method: "PATCH", body: { active: !a.active } }),
+      a.active ? `${a.name} הושבת/ה` : `${a.name} הופעל/ה`);
+  };
+  const active = agents.filter((a) => a.active).length;
+  return [
+    h("form", { class: "card form", onsubmit: add },
+      h("h2", {}, "הוספת נציג/ה"),
+      h("div", { class: "fields three" }, h("label", {}, "שם *", name), h("label", {}, "דרג", tier), h("label", {}, "מייל", email)),
+      h("div", { class: "editor-actions" }, h("button", { class: "btn primary", type: "submit" }, "הוספה"))),
+    h("section", { class: "card" },
+      h("div", { class: "card-head" }, h("h2", {}, "הצוות"), h("span", { class: "muted small" }, `${active} פעילים מתוך ${agents.length}`)),
+      h("p", { class: "muted small" }, "נציג/ה לא נמחק/ת, רק מושבת/ת: הפניות וההיסטוריה בדשבורד נשארות. נציג/ה מושבת/ת לא מופיע/ה בבחירת נציג בפנייה חדשה."),
+      h("div", { class: "table-wrap" }, h("table", { class: "agents admin-table team" },
+        h("thead", {}, h("tr", {}, ["שם", "דרג", "מייל", "פניות פתוחות", "מצב", ""].map((c) => h("th", {}, c)))),
+        h("tbody", {}, agents.map((a) => h("tr", { class: a.active ? "" : "inactive" },
+          h("td", { class: "c-name" }, h("span", { class: "agent-name" }, a.name)),
+          h("td", { class: "c-tier" }, `דרג ${a.tier}`),
+          h("td", { class: "c-email", dir: "ltr" }, a.email || "—"),
+          h("td", { class: "c-open" }, h("span", { class: "only-phone" }, "פניות פתוחות: "), String(a.open_tickets)),
+          h("td", { class: "c-status" }, h("span", { class: `badge ${a.active ? "status-resolved" : "muted"}` }, a.active ? "פעיל/ה" : "מושבת/ת")),
+          h("td", { class: "c-actions" }, h("div", { class: "row-actions" },
+            h("button", { class: "btn small", onclick: () => editAgentDialog(a, after) }, "עריכה"),
+            h("button", { class: `btn small ${a.active ? "warn" : "good"}`, onclick: () => toggle(a) }, a.active ? "השבתה" : "הפעלה"))))))))),
+  ];
+}
+
+function editAgentDialog(a, after) {
+  const root = document.getElementById("modal-root");
+  const close = () => root.replaceChildren();
+  const name = h("input", { type: "text", maxlength: 60, value: a.name });
+  const tier = h("select", {}, [1, 2].map((n) => h("option", { value: String(n), selected: a.tier === n }, `דרג ${n}`)));
+  const email = h("input", { type: "email", maxlength: 254, dir: "ltr", value: a.email });
+  const submit = (e) => {
+    e.preventDefault();
+    if (name.value.trim().length < 2) { toast("חסר שם", "err"); return; }
+    if (email.value.trim() && !EMAIL_RE.test(email.value.trim())) { toast("כתובת המייל לא תקינה", "err"); return; }
+    close();
+    after(adminApi(`/agents/${a.id}`, { method: "PATCH", body: { name: name.value, tier: Number(tier.value), email: email.value.trim() } }),
+      "הפרטים נשמרו");
+  };
+  mount(root, h("div", { class: "overlay", onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h("form", { class: "modal small", role: "dialog", "aria-modal": "true", onsubmit: submit },
+      h("div", { class: "modal-head" }, h("h3", {}, `עריכת ${a.name}`),
+        h("button", { type: "button", class: "icon-btn", onclick: close, "aria-label": "סגירה" }, "✕")),
+      h("div", { class: "modal-body form" }, h("label", {}, "שם", name), h("label", {}, "דרג", tier), h("label", {}, "מייל", email),
+        h("div", { class: "modal-actions" }, h("button", { type: "button", class: "btn", onclick: close }, "ביטול"),
+          h("button", { class: "btn primary", type: "submit" }, "שמירה"))))));
+  name.focus();
+}
+
+const SLA_DEFAULTS = { critical: [60, 480], high: [240, 1440], medium: [480, 4320], low: [1440, 7200] };
+
+function settingsView(settings, reload) {
+  // shown in hours (quarter hours allowed), kept in minutes
+  const hours = (m) => String(Math.round(m / 15) / 4);
+  const inputs = {};
+  const rows = Object.keys(L.urgency).map((u) => {
+    const t = settings.sla[u];
+    const mk = (m, what) => h("input", { type: "number", min: "0.25", max: "720", step: "0.25", value: hours(m), dir: "ltr",
+      inputmode: "decimal", "aria-label": `${what}, ${L.urgency[u]}` });
+    inputs[u] = [mk(t.response_min, "תגובה ראשונה"), mk(t.resolution_min, "פתרון")];
+    return h("tr", {}, h("td", {}, h("span", { class: `badge urgency-${u}` }, L.urgency[u])),
+      h("td", {}, inputs[u][0]), h("td", {}, inputs[u][1]));
+  });
+  const save = async (e) => {
+    e.preventDefault();
+    const sla = {};
+    for (const [u, [r, s]] of Object.entries(inputs)) {
+      const rm = Math.round(Number(r.value) * 60), sm = Math.round(Number(s.value) * 60);
+      if (!(rm >= 5 && sm >= 5 && rm <= 43200 && sm <= 43200)) { toast(`${L.urgency[u]}: בין 5 דקות ל-30 ימים`, "err"); r.focus(); return; }
+      if (rm > sm) { toast(`${L.urgency[u]}: זמן התגובה ארוך מזמן הפתרון`, "err"); r.focus(); return; }
+      sla[u] = { response_min: rm, resolution_min: sm };
+    }
+    try {
+      const out = await adminApi("/settings", { method: "PUT", body: { sla } });
+      if (out === null) return;
+      toast("יעדי ה-SLA נשמרו"); reload();
+    } catch (err) { toast(err.message, "err"); }
+  };
+  const defaults = () => {
+    for (const [u, [r, s]] of Object.entries(SLA_DEFAULTS)) { inputs[u][0].value = hours(r); inputs[u][1].value = hours(s); }
+  };
+  return h("form", { class: "card form", onsubmit: save },
+    h("h2", {}, "יעדי SLA"),
+    h("p", { class: "muted small" }, "בשעות, 24/7, בלי הזמן שהפנייה ממתינה ללקוח. שינוי חל גם על ההיסטוריה: הדשבורד מחשב מחדש את כל הפניות לפי היעדים החדשים."),
+    h("div", { class: "table-wrap" }, h("table", { class: "agents admin-table sla-table" },
+      h("thead", {}, h("tr", {}, ["דחיפות", "תגובה ראשונה (שעות)", "פתרון (שעות)"].map((c) => h("th", {}, c)))),
+      h("tbody", {}, rows))),
+    h("div", { class: "editor-actions" },
+      h("button", { class: "btn", type: "button", onclick: defaults }, "החזרת ברירת המחדל"),
+      h("button", { class: "btn primary", type: "submit" }, "שמירה")));
+}
+
+function versionsView(settings, reload) {
+  let list = [...settings.versions];
+  const listEl = h("div", { class: "version-list" });
+  const input = h("input", { type: "text", maxlength: 11, dir: "ltr", inputmode: "decimal", placeholder: "4.3.0",
+    "aria-label": "גרסה חדשה" });
+  const draw = () => mount(listEl, list.slice().sort(vcmp).reverse().map((v) =>
+    h("span", { class: "chip on version-chip" }, v,
+      h("button", { type: "button", class: "chip-x", "aria-label": `הסרת גרסה ${v}`,
+        onclick: () => { if (list.length > 1) { list = list.filter((x) => x !== v); draw(); } else toast("צריך להשאיר לפחות גרסה אחת", "err"); } }, "✕"))));
+  const add = () => {
+    const v = input.value.trim();
+    if (!VERSION_RE.test(v)) { toast("גרסה במבנה של שלושה מספרים, למשל 4.3.0", "err"); input.focus(); return; }
+    if (list.includes(v)) { toast("הגרסה כבר ברשימה", "err"); return; }
+    if (list.length >= 30) { toast("עד 30 גרסאות", "err"); return; }
+    list.push(v); input.value = ""; draw(); input.focus();
+  };
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); add(); } });
+  const save = async (e) => {
+    e.preventDefault();
+    try {
+      const out = await adminApi("/settings", { method: "PUT", body: { versions: list } });
+      if (out === null) return;
+      await loadMeta().catch(() => {});
+      toast("רשימת הגרסאות נשמרה"); reload();
+    } catch (err) { toast(err.message, "err"); }
+  };
+  draw();
+  return h("form", { class: "card form", onsubmit: save },
+    h("h2", {}, "גרסאות המוצר"),
+    h("p", { class: "muted small" }, "הגרסאות שאפשר לבחור בפנייה חדשה. גרסה שמוסרים מהרשימה נשארת בפניות שכבר יש להן אותה."),
+    listEl,
+    h("div", { class: "add-version" }, input, h("button", { class: "btn", type: "button", onclick: add }, "הוספה")),
+    h("div", { class: "editor-actions" }, h("button", { class: "btn primary", type: "submit" }, "שמירה")));
+}
+
 // ---------- router ----------
 
 function route() {
@@ -911,6 +1329,7 @@ function route() {
   if (name === "ticket" && parts[1]) viewTicket(root, decodeURIComponent(parts[1]));
   else if (name === "new") viewNew(root);
   else if (name === "dashboard") viewDashboard(root);
+  else if (name === "admin") viewAdmin(root, parts[1] === "settings" ? "settings" : "agents");
   else if (name === "kb") viewKb(root, new URLSearchParams(query || "").get("q") || "");
   else viewInbox(root);
   window.scrollTo(0, 0);
@@ -918,10 +1337,22 @@ function route() {
 
 // The support agents come from /meta (a fixed list, the app has no login). Views wait for it.
 // Views wait for both, so the "model not connected" notice never shows just because /health had not answered yet.
+function loadMeta() {
+  return api("/meta").then((m) => {
+    state.agents = m.agents || [];
+    state.sites = m.sites || [];
+    state.versions = m.versions || [];
+    state.siteVersions = m.site_versions || {};
+    state.answerStatuses = m.answer_statuses || {};
+  });
+}
+
 const metaReady = Promise.all([
   api("/meta").then((m) => {
     state.agents = m.agents || [];
     state.sites = m.sites || [];
+    state.versions = m.versions || [];
+    state.siteVersions = m.site_versions || {};
     state.answerStatuses = m.answer_statuses || {};
   }).catch(() => {}),
   api("/health").then((hl) => { state.modelConnected = !!hl.model_connected; }).catch(() => {}),

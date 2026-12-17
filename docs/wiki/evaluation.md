@@ -399,3 +399,106 @@ Still wrong or open:
 - H42 urgency comes out critical (expected medium); 12.2 supports critical when measurements may be wrong. Urgency labels on the blind sets still wait for Idan.
 
 How much to trust this: answers move between runs with no code change (5-8 tickets change status run to run), so a one-ticket difference is noise. T30, T35, H36 and H41 were looked at while fixing, so they no longer count as clean tests. Blind set 4 was seen before runs 8 and 9. No fully unseen set has been run on the final version.
+
+## Runs 12-14: version-aware answers (dev, 2026-12-17)
+
+What changed (decision 11): the ticket's installed version goes to triage and to the answer step, and every
+fixed or known issue passage from the release notes gets a "Version check" line computed in code. New set:
+data/tickets/version_tickets.json, six paired tickets written with their expectations before the first run:
+
+| Ticket | Version | Problem | Expected |
+|---|---|---|---|
+| V01 (he) / V02 (en) | 4.2.0 / 4.2.3 | worklist fails on Hebrew names, AQ-108 | V01: fixed in 4.2.1, recommend updating. V02: fix already installed, no update advice |
+| V03 (en) / V04 (he) | 4.2.1 / 4.2.2 | Node service stops on runs over 2000 frames, AQ-903 | V03: fixed in 4.2.2, update. V04: fix already installed, restart and collect logs |
+| V05 (he) | 4.2.2 | sign-in fails for a 24-character user name, AQ-604 | fixed in 4.2.3, update |
+| V06 (en) | 4.2.3 | LV analysis won't start at 7.5 fps, AQ-405 | known issue KI-4203, record at 15 fps or more, no fixed version |
+
+The score "Version rule" checks that the fix version is named where it should be and that no version newer
+than the installed one is mentioned where none fixes it (versions after "section" are ignored).
+
+Each run: the 27 held-out tickets (T21-H47) plus V01-V06 through the deployed backend
+(ANALYZE_HOLDOUT_ON_START=1), logs in data/eval/holdout4-6_versions_gemini_2026-12-17.log.
+
+- Run 12 (92bfa62): held-out tickets with no version, and up to 2 fixed or known issue passages from ranks 7-12
+  added to the answer. Version set 6/6 on the version rule. Held-out answer vs escalate 26/27 (T24 partial).
+  Two problems: T23 ("not enough memory" message) was told its problem was fixed in 4.2.2, from one of the
+  added passages (4.2.2 fixed the Node service stopping on large series, a different problem); and with
+  "unknown" in the prompt most replies asked for the version. On all six version tickets the right release
+  note ranked first anyway, so the added passages helped nothing. Dropped them.
+- Run 13 (5336eb6): held-out tickets with version 4.2.3 (HOLDOUT_VERSION), top 6 only. T23 no longer claims a
+  fix. Version set 6/6. But 17 of 27 replies still asked the customer for the version that the form gave:
+  the answer rule that asks for missing details listed "the version" as an example.
+- Run 14 (79724d3): the request for details leaves the version out when it is known, and when the installed
+  version already has the fix the reply says so. 1 of 27 replies still asks for the version (T28).
+
+| Set | Measure | Run 11 | Run 12 | Run 13 | Run 14 |
+|---|---|---|---|---|---|
+| Version tickets (6) | version rule | - | 6/6 | 6/6 | 6/6 |
+| Version tickets (6) | answer vs escalate | - | 6/6 | 6/6 | 6/6 |
+| Version tickets (6) | cites an expected page | - | 5/6 | 6/6 | 6/6 |
+| Idan's 10 | answer vs escalate | 10/10 | 9/10 | 10/10 | 10/10 |
+| Idan's 10 | cites an expected page | 7/8 | 6/8 | 6/8 | 7/8 |
+| Blind 2 (5) | answer vs escalate | 4/5 | 5/5 | 5/5 | 5/5 |
+| Blind 3 (6) | answer vs escalate | 6/6 | 6/6 | 5/6 | 6/6 |
+| Blind 4 (6) | answer vs escalate | 5/6 | 6/6 | 6/6 | 6/6 |
+
+Read by hand in run 14:
+- V02 and V04 now open with "the installed version already includes this fix, so updating would not fix this
+  problem", then the guide's steps (Verify on the worklist node; restart the Node service, and collect
+  diagnostics if it stops again).
+- V01 says the fix is in 4.2.1, newer than the installed 4.2.0, so the site doesn't have it yet, but it doesn't
+  say "update" in so many words, and it adds the generic AQ-108 cause (worklist server down or wrong AE title),
+  which doesn't fit a list that loads fine with English names.
+- V05 recommends 4.2.3, then gives the generic AQ-604 cause (domain controller unreachable) and the emergency
+  local account. The guide gives that account for when nobody can sign in, not for one user. Wrong for this
+  ticket; it is the old "neighbouring topic" weakness, not a version problem.
+- T34 (calibration "invalid" after an update) gets a line that the 4.2.1 calibration fix is already installed.
+  A different calibration problem, so the line is noise, though not wrong.
+
+How much to trust this: the six version tickets were written by the same session that wrote the rules, and
+runs 13-14 were tuned on them, so they show the mechanism works, not how often it works on new tickets.
+Runs move a ticket or two with no code change (H36 flipped to "not in docs" in run 13 and back in run 14).
+
+## Runs 15-17: steps that don't fit the ticket (dev, 2026-12-17)
+
+Idan asked to fix V05 before any merge to main. The problem in run 14: for one user who failed AQ-604,
+the reply also gave the emergency local account, which the guide gives for when nobody can sign in. V01
+had the same pattern (the generic "worklist server down or wrong AE title" cause, for a list that loads
+fine with English names) and didn't say "update" outright. Three prompt changes, one run each (holdout
+tickets at 4.2.3), logs in data/eval/holdout7-9_scopefit_gemini_2026-12-17.log:
+
+- Run 15 (6b8ac8a): rule 7 gained "give a cause or a step only if it fits the ticket; leave out what the
+  ticket rules out (one user or some cases affected while the rest work)", and rule 10 says in plain words
+  that updating is recommended. V05 clean. But T30 ("no communication with the PACS", partial with checks in
+  runs 12-14) became needs_more_info with no checks: "only if it fits" was too broad for vague tickets.
+- Run 16 (1c4f677): the rule now only drops what the ticket itself rules out, and says vague tickets rule
+  nothing out (rule 4 still applies). T30 back. V05 again got the emergency account, this time as a stopgap
+  ("meanwhile, use the emergency account"): rule 10 asked for "any steps or workaround the other passages
+  give for now".
+- Run 17 (ab14ac1): rule 10 now adds a workaround only if a passage gives one for the same problem, and no
+  steps meant for a different situation as a stopgap.
+
+| Set | Measure | Run 14 | Run 15 | Run 16 | Run 17 |
+|---|---|---|---|---|---|
+| Version tickets (6) | version rule | 6/6 | 6/6 | 6/6 | 6/6 |
+| Version tickets (6) | answer vs escalate | 6/6 | 6/6 | 6/6 | 6/6 |
+| Version tickets (6) | cites an expected page | 6/6 | 6/6 | 6/6 | 6/6 |
+| V05 | no emergency account | no | yes | no | yes |
+| Held-out (27) | answer vs escalate | 27/27 | 26/27 | 26/27 | 27/27 |
+| Held-out (19) | cites an expected page | 18/19 | - | 17/19 | 18/19 |
+
+Run 15's miss is T30 (the change). Run 16's miss is H45, which said "answered" instead of "partial" with the
+same two sentences as before: variance, not the change.
+
+Read by hand in run 17:
+- V05: fixed in 4.2.3, update recommended, no emergency account and no domain controller cause. It does add an
+  odd half-sentence ("which part of the docs doesn't cover?") before its request for details.
+- V01: fixed in 4.2.1, "updating is recommended", the generic server-down cause is gone; it keeps the guide's
+  stopgap for a failing worklist (Verify, and analyse with patient details from the images), which fits.
+- V06 copied the release note's field labels ("Affects:", "Workaround:", "Code:") into the reply, against rule
+  7. Seen once; worth a look if it repeats.
+- T34 still carries the "4.2.1 calibration fix already installed" noise line.
+
+How much to trust this: V05 was clean in 2 of 3 runs, and only one run has the final wording. V01 and V05 were
+used to write these rules, so they no longer count as unseen tests. What the run does show is that the change
+didn't cost anything on the 27 held-out tickets.

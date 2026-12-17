@@ -9,6 +9,7 @@ from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
 
 from .sla import ticket_sla
+from .versions import vkey
 
 IL = ZoneInfo("Asia/Jerusalem")
 OPEN_STATUSES = ("new", "open", "pending", "escalated")
@@ -25,6 +26,7 @@ class Filters:
     assigned_to: Optional[str] = None  # an agent id or "none"
     opened_by: Optional[str] = None
     site: Optional[str] = None
+    version: Optional[str] = None      # a product version, or "unknown" (no version on the ticket)
     channel: Optional[str] = None
     language: Optional[str] = None
     answer_status: Optional[str] = None
@@ -73,6 +75,8 @@ def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
         return False
     if f.site and t.requester_site != f.site:
         return False
+    if f.version and (t.product_version or "unknown") != f.version:
+        return False
     if f.channel and t.channel != f.channel:
         return False
     if f.language and t.language != f.language:
@@ -99,7 +103,7 @@ def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
     return True
 
 
-DRILL_FIELDS = ("status", "urgency", "category", "assigned_to", "opened_by", "site", "channel", "language",
+DRILL_FIELDS = ("status", "urgency", "category", "assigned_to", "opened_by", "site", "version", "channel", "language",
                 "answer_status", "escalated", "sla", "date_from", "date_to", "resolved_from", "resolved_to")
 QUERY_NAMES = {"date_from": "from", "date_to": "to"}
 
@@ -215,6 +219,9 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
     by_urgency = _count(t.urgency or "unclassified" for t in in_range)
     by_category = sorted(_count(t.category or "unclassified" for t in in_range).items(), key=lambda kv: -kv[1])
     sites = sorted(_count(t.requester_site for t in in_range if t.requester_site).items(), key=lambda kv: -kv[1])
+    # oldest version first, tickets without a version ("unknown") last
+    by_version = sorted(_count(t.product_version or "unknown" for t in in_range).items(),
+                        key=lambda kv: (kv[0] == "unknown", vkey(kv[0]) if kv[0] != "unknown" else ()))
 
     agent_rows = []
     for a in agents:
@@ -270,6 +277,7 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
                        for k in (*URGENCIES, "unclassified") if by_urgency.get(k, 0) or k != "unclassified"],
         "by_category": [{"key": k, "count": n, "drill": drill(category=k)} for k, n in by_category],
         "top_sites": [{"key": k, "count": n, "drill": drill(site=k)} for k, n in sites[:8]],
+        "by_version": [{"key": k, "count": n, "drill": drill(version=k)} for k, n in by_version],
         "agents": agent_rows,
         "ai": {
             "analyzed": len(analyzed),
