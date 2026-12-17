@@ -65,6 +65,26 @@ function contactError(phone, email) {
 
 // ---------- helpers ----------
 
+// Text direction for mixed Hebrew/English text. The browser's dir="auto" looks only at the first letter, so
+// "DICOM ותמונות" or "ArteriQ לא נפתח" became left-to-right (words flipped, pushed to the left edge) and a
+// version like 4.2.0, with no letters at all, went left. Here Hebrew wins when it is at least a fifth of the
+// letters; text with letters but no Hebrew, or with digits only, is left-to-right. Empty text follows the page (RTL).
+const RTL_LETTERS = /[\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\uFB1D-\uFDFF\uFE70-\uFEFF]/g;
+const LTR_LETTERS = /[A-Za-z\u00C0-\u024F\u0370-\u03FF\u0400-\u04FF]/g;
+function bidiDir(text) {
+  const str = String(text ?? "");
+  const rtl = (str.match(RTL_LETTERS) || []).length;
+  const ltr = (str.match(LTR_LETTERS) || []).length;
+  if (rtl && rtl * 4 >= ltr) return "rtl";
+  if (ltr || /\d/.test(str)) return "ltr";
+  return "rtl";
+}
+// An input or textarea made with dir "auto" follows its text as it is typed (listener below) or set in code.
+function syncDir(el) { if (el) el.dir = bidiDir(el.value); return el; }
+document.addEventListener("input", (e) => { if (e.target.dataset && e.target.dataset.bidi) syncDir(e.target); });
+
+// dir: "auto" means "by the text" (bidiDir), worked out from the element's own text once its children are in.
+// How the two directions line up on screen is in style.css ("Mixed Hebrew and English").
 function h(tag, attrs = {}, ...children) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(attrs || {})) {
@@ -72,11 +92,16 @@ function h(tag, attrs = {}, ...children) {
     if (k === "class") el.className = v;
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (k === "value") el.value = v;
+    else if (k === "dir" && v === "auto") continue;
     else el.setAttribute(k, v === true ? "" : v);
   }
   for (const c of children.flat()) {
     if (c === null || c === undefined || c === false) continue;
     el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  if (attrs && attrs.dir === "auto") {
+    if (tag === "input" || tag === "textarea") { el.dataset.bidi = "1"; syncDir(el); }
+    else el.dir = bidiDir(el.textContent);
   }
   return el;
 }
@@ -225,7 +250,7 @@ async function openPage(docId, page, terms) {
       h("button", { class: "btn", disabled: p.page <= 1, onclick: () => openPage(docId, p.page - 1, terms) }, "→ עמוד קודם"),
       h("a", { class: "btn", href: `${p.pdf}#page=${p.page}`, target: "_blank", rel: "noopener" }, "פתיחת ה-PDF"),
       h("button", { class: "btn", disabled: p.page >= p.pages, onclick: () => openPage(docId, p.page + 1, terms) }, "עמוד הבא ←"));
-    body.replaceChildren(h("pre", { class: "page-text", dir: docInfo(docId).language === "he" ? "rtl" : "ltr" }, ...highlight(p.text, terms)), nav);
+    body.replaceChildren(h("pre", { class: "page-text prose", dir: docInfo(docId).language === "he" ? "rtl" : "ltr" }, ...highlight(p.text, terms)), nav);
   } catch (e) {
     body.replaceChildren(errorBox(e));
   }
@@ -242,7 +267,7 @@ function kbResult(r, terms, onInsert) {
       h("span", { class: "kb-source" }, `${docLabel(r.doc_id)} · ${pageLabel(r)}`)),
     h("div", { class: "kb-badges" }, ...docBadges(r)),
     r.title !== r.section && h("div", { class: "kb-section", dir }, r.section),
-    h("p", { class: "kb-snippet", dir }, ...highlight(r.snippet, terms)),
+    h("p", { class: "kb-snippet prose", dir }, ...highlight(r.snippet, terms)),
     h("div", { class: "kb-actions" },
       h("button", { class: "btn small", onclick: () => openPage(r.doc_id, r.page, terms) }, "הצגת העמוד"),
       // a Hebrew customer guide goes to the customer as a link to its PDF, not pasted into the answer
@@ -334,7 +359,7 @@ async function viewInbox(root) {
   const hiddenKeys = ["assigned_to", "opened_by", "site", "version", "channel", "language", ...(wide ? [] : ["urgency", "category"])];
   const hiddenOn = hiddenKeys.filter((k) => f[k]).length;
   const filtersEl = h("div", { class: `filters${hiddenOn ? "" : " closed"}` },
-    h("input", { type: "search", placeholder: "חיפוש בפניות (טקסט, מספר פנייה, פונה, טלפון או מייל)", value: f.q,
+    h("input", { type: "search", dir: "auto", placeholder: "חיפוש בפניות (טקסט, מספר פנייה, פונה, טלפון או מייל)", value: f.q,
       oninput: debounce((e) => { f.q = e.target.value.trim(); load(); }) }),
     select("status", { active: "פתוחות (חדשה, בטיפול, ממתינה)", open_now: "פתוחות כולל דרג 2", ...L.status }, "כל הסטטוסים"),
     select("urgency", { ...L.urgency, unclassified: "טרם סווג" }, "כל רמות הדחיפות", "mid"),
@@ -461,7 +486,7 @@ function ticketTable(items) {
       return h("a", { class: `trow urg-${t.urgency || "none"}`, href: `#/ticket/${t.id}`, role: "row" },
         h("span", { class: "tid", role: "cell" }, t.id),
         h("span", { class: "tsubject", role: "cell" },
-          h("span", { class: "subject", dir: "auto" }, t.subject,
+          h("span", { class: "subject" }, h("span", { dir: "auto" }, t.subject),
             t.files > 0 && h("span", { class: "muted small", title: `${t.files} קבצים מצורפים` }, ` 📎${t.files > 1 ? t.files : ""}`),
             t.demo && h("span", { class: "badge demo" }, "דמו")),
           who && h("span", { class: "muted small who", dir: "auto" }, who)),
@@ -827,7 +852,7 @@ async function viewTicket(root, id, keepScroll = false) {
 
   // reply editor
   const answer = h("textarea", { class: "answer", rows: 9, dir: "auto", placeholder: "כאן כותבים את התשובה ללקוח. אפשר להוסיף קטעים מהמאגר בכפתור \"הוספה לתשובה\"." }, );
-  answer.value = t.answer || "";
+  answer.value = t.answer || ""; syncDir(answer);
   const terms = (t.related && t.related.terms) || [];
   const answerBox = h("div", { class: "answer-box" });
   const editBtn = h("button", { class: "btn", type: "button" });
@@ -844,7 +869,7 @@ async function viewTicket(root, id, keepScroll = false) {
     const guide = r.language === "he" && docInfo(r.doc_id).pdf;
     const cite = guide ? `${docInfo(r.doc_id).title}: ${absUrl(docInfo(r.doc_id).pdf)}`
       : `${r.snippet}\n(${r.doc}, ${pageLabel(r).replace("עמ'", "p.")})`;
-    answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + cite;
+    answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + cite; syncDir(answer);
     editing = true; showAnswer();
     answer.focus();
     toast("הקטע נוסף לטיוטה. לא לשכוח לשמור.");
@@ -854,13 +879,13 @@ async function viewTicket(root, id, keepScroll = false) {
   const undoBar = h("div", { class: "notice template-undo", hidden: true });
   const putTemplate = (out, tpl) => {
     const before = answer.value;
-    answer.value = out.text;
+    answer.value = out.text; syncDir(answer);
     editing = true; showAnswer(); answer.focus();
     const how = out.by === "model" ? "המודל התאים את התבנית לפנייה. כדאי לקרוא ולתקן לפני השמירה."
       : TEMPLATE_CODE_NOTE[out.reason] || TEMPLATE_CODE_NOTE.model_off;
     const parts = [h("span", {}, `נוספה התבנית "${tpl.title}". ${how}`)];
     if (before.trim()) parts.push(h("button", { class: "link", type: "button", onclick: () => {
-      answer.value = before; showAnswer(); undoBar.hidden = true; toast("הטיוטה הקודמת הוחזרה");
+      answer.value = before; syncDir(answer); showAnswer(); undoBar.hidden = true; toast("הטיוטה הקודמת הוחזרה");
     } }, "החזרת הטיוטה הקודמת"));
     undoBar.replaceChildren(...parts);
     undoBar.hidden = false;
@@ -878,7 +903,7 @@ async function viewTicket(root, id, keepScroll = false) {
 
   // related articles + search inside the ticket
   const relatedEl = h("div", {}, kbResultsList(t.related, insert));
-  const kbSearch = h("input", { type: "search", placeholder: "חיפוש נוסף במאגר (למשל AQ-104)",
+  const kbSearch = h("input", { type: "search", dir: "auto", placeholder: "חיפוש נוסף במאגר (למשל AQ-104)",
     oninput: debounce(async (e) => {
       const q = e.target.value.trim();
       if (q.length < 2) { relatedEl.replaceChildren(kbResultsList(t.related, insert)); return; }
@@ -975,14 +1000,14 @@ async function viewTicket(root, id, keepScroll = false) {
         t.status !== "escalated" && h("button", { class: "btn warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2"))),
     t.escalation && h("div", { class: "notice warn" },
       h("strong", {}, `הועברה לדרג 2 · ${L.reason[t.escalation.reason]}`),
-      t.escalation.note && h("p", { dir: "auto" }, t.escalation.note),
+      t.escalation.note && h("p", { class: "prose", dir: "auto" }, t.escalation.note),
       h("small", { class: "muted" }, fmtTime(t.escalation.at))),
     t.category === "clinical_question" && h("p", { class: "notice warn" }, "שאלה קלינית לא נענית על ידי התמיכה. מעבירים לרופא המטפל."),
     t.status === "resolved" && resolutionNotice(t, refresh),
     h("div", { class: "ticket-layout" },
       h("div", { class: "area-details" }, details),
       h("div", { class: "col area-main" },
-        h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text", dir: "auto" }, t.text),
+        h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text prose", dir: "auto" }, t.text),
           attachmentsBox(t, refresh)),
         h("section", { class: "card answer-card" },
           h("div", { class: "card-head" },
@@ -998,7 +1023,7 @@ async function viewTicket(root, id, keepScroll = false) {
           answerBox,
           t.sources.length > 0 && h("div", { class: "sources" }, h("span", { class: "muted small" }, "מקורות:"),
             t.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, terms),
-              title: s.section || "" }, h("span", { dir: "ltr" }, `${s.section || s.doc}`), ` · עמ' ${s.page}`))),
+              title: s.section || "" }, h("span", { dir: "auto" }, `${s.section || s.doc}`), ` · עמ' ${s.page}`))),
           customerDocsBox(t.customer_docs),
           h("div", { class: "editor-actions" },
             h("button", { class: "btn primary", onclick: () => patch({ answer: answer.value }, "הטיוטה נשמרה") }, "שמירת טיוטה"),
@@ -1010,7 +1035,7 @@ async function viewTicket(root, id, keepScroll = false) {
           feedback),
         activityCard(t, refresh),
         similarCard(t, (text) => {
-          answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + text;
+          answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + text; syncDir(answer);
           editing = true; showAnswer(); answer.focus();
           toast("התשובה מהפנייה הדומה נוספה לטיוטה. כדאי להתאים אותה לפנייה הזו ולשמור.");
         })),
@@ -1030,9 +1055,9 @@ async function viewTicket(root, id, keepScroll = false) {
           (t.classification_reason || t.search_query) ? h("details", { class: "how" },
             h("summary", {}, "איך המערכת הבינה את הפנייה"),
             t.classification_reason && h("div", { class: "kv" }, h("span", { class: "muted small" }, "סיכום המודל"),
-              h("span", { class: "small", dir: "ltr" }, t.classification_reason)),
+              h("span", { class: "small prose", dir: "auto" }, t.classification_reason)),
             t.search_query && h("div", { class: "kv" }, h("span", { class: "muted small" }, "מה חיפשה במדריכים"),
-              h("span", { class: "small", dir: "ltr" }, t.search_query)))
+              h("span", { class: "small", dir: "auto" }, t.search_query)))
             : !t.analysis_error && h("p", { class: "muted small" }, "הפנייה עוד לא נותחה."),
           state.modelConnected && t.analyzed_at && !t.demo && h("div", { class: "editor-actions" },
             h("button", { class: "btn small", onclick: reanalyze }, "ניתוח מחדש"))))));
@@ -1277,7 +1302,7 @@ function activityCard(t, refresh) {
           h("span", { class: "badge internal" }, "הערה פנימית"),
           NOTE_KIND[x.kind] && h("span", { class: "badge note-kind" }, NOTE_KIND[x.kind]),
           h("span", { class: "muted" }, fmtTime(x.at))),
-        h("p", { dir: "auto" }, x.text))
+        h("p", { class: "prose", dir: "auto" }, x.text))
       : h("li", { class: `act event type-${x.type}` },
         h("span", {}, eventText(x.text), x.count > 1 && h("span", { class: "muted small" }, ` (נותחה ${x.count} פעמים, זו האחרונה)`)),
         h("small", { class: "muted" }, fmtTime(x.at)))));
@@ -1410,10 +1435,10 @@ function similarItem(x, onUse) {
     h("div", { class: "similar-res" },
       h("span", { class: "res-label" }, RESOLUTION_LABEL[r.kind] || "",
         r.kind === "documented" && r.code && ` · ${resolutionLabel(r.code)}`),
-      r.text && h("p", { class: "small", dir: "auto" }, r.text),
+      r.text && h("p", { class: "small prose", dir: "auto" }, r.text),
       (x.sources.length > 0 || (r.text && onUse)) && h("div", { class: "similar-actions" },
         x.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, []),
-          title: s.section || "" }, h("span", { dir: "ltr" }, s.section || s.doc), ` · עמ' ${s.page}`)),
+          title: s.section || "" }, h("span", { dir: "auto" }, s.section || s.doc), ` · עמ' ${s.page}`)),
         r.text && onUse && h("button", { class: "btn small", type: "button", onclick: async () => {
           try {
             const full = await api(`/tickets/${encodeURIComponent(x.id)}`);
@@ -1499,7 +1524,7 @@ function withCitations(text, terms) {
 
 function answerView(text, terms) {
   const segs = answerSegments(text);
-  return h("div", { class: "answer-view", dir: "auto" }, segs.map((sg) =>
+  return h("div", { class: "answer-view prose", dir: "auto" }, segs.map((sg) =>
     sg.step
       ? h("div", { class: "answer-step" }, h("span", { class: "step-num" }, sg.step), h("p", {}, ...withCitations(sg.text, terms)))
       : h("p", {}, ...withCitations(sg.text, terms))));
@@ -1521,7 +1546,7 @@ function versionSelect(current = "") {
   const list = [...state.versions];
   if (current && !list.includes(current)) list.push(current);
   list.sort(vcmp);
-  return h("select", { dir: "ltr" },
+  return h("select", {},
     !current && h("option", { value: "", selected: true, disabled: true }, "בחירת גרסה"),
     list.slice().reverse().map((v) => h("option", { value: v, selected: v === current }, v)));
 }
@@ -1544,7 +1569,7 @@ function requesterCard(t, patch) {
         row("מייל", t.requester_email, t.requester_email && `mailto:${t.requester_email}`)));
   }
   function edit() {
-    const inp = (value, attrs) => h("input", { value: value || "", ...attrs });
+    const inp = (value, attrs) => h("input", { value: value || "", dir: "auto", ...attrs });
     const name = inp(t.requester, { type: "text", maxlength: 120 });
     const site = inp(t.requester_site, { type: "text", maxlength: 120 });
     const phone = inp(t.requester_phone, { type: "tel", maxlength: 30, dir: "ltr" });
@@ -1609,7 +1634,7 @@ function resolveDialog(t, done, cancelled) {
   const editing = t.status === "resolved";
   const text = h("textarea", { rows: 5, dir: "auto", maxlength: 2000,
     placeholder: "מה תיקן את הבעיה, כך שנציג אחר יוכל לחזור על זה. למשל: הוגדר מחדש ה-AE Title בתחנה, הסדרה נשלחה שוב והגיעה." });
-  text.value = t.resolution || "";
+  text.value = t.resolution || ""; syncDir(text);
   const code = h("select", {}, h("option", { value: "", disabled: true, selected: !t.resolution_code }, "בחירת סוג פתרון"),
     Object.entries(state.resolutionCodes).map(([v, txt]) => h("option", { value: v, selected: v === t.resolution_code }, txt)));
   if (!t.resolution_code && t.category === "clinical_question") code.value = "referred";
@@ -1673,7 +1698,7 @@ function resolutionNotice(t, refresh) {
   }
   return h("div", { class: "notice resolution-box" },
     h("div", { class: "resolution-head" }, h("strong", {}, `הפתרון · ${resolutionLabel(t.resolution_code)}`), edit),
-    h("p", { dir: "auto" }, t.resolution),
+    h("p", { class: "prose", dir: "auto" }, t.resolution),
     h("small", { class: "muted" }, [t.resolved_by && `נסגרה על ידי ${agentName(t.resolved_by)}`, t.resolved_at && fmtTime(t.resolved_at)]
       .filter(Boolean).join(" · ")));
 }
@@ -1710,8 +1735,8 @@ async function viewNew(root) {
   const text = h("textarea", { rows: 8, dir: "auto", required: true, minlength: 5, maxlength: 4000,
     placeholder: "מה קרה, ממתי, באיזה חדר או תחנה, ומה כבר נוסה. אפשר להדביק את מה שהלקוח כתב." });
   const files = filePicker();
-  const requester = h("input", { type: "text", maxlength: 120, required: true, placeholder: "שם מלא" });
-  const site = h("input", { type: "text", maxlength: 120, placeholder: "למשל: מרכז רפואי הדרים, צנתורים" });
+  const requester = h("input", { type: "text", dir: "auto", maxlength: 120, required: true, placeholder: "שם מלא" });
+  const site = h("input", { type: "text", dir: "auto", maxlength: 120, placeholder: "למשל: מרכז רפואי הדרים, צנתורים" });
   const phone = h("input", { type: "tel", maxlength: 30, dir: "ltr", placeholder: "03-000-1234" });
   const email = h("input", { type: "email", maxlength: 254, dir: "ltr", placeholder: "name@hospital.org" });
   const channel = h("select", {}, Object.entries(L.channel).map(([v, txt]) => h("option", { value: v, selected: v === "phone" }, txt)));
@@ -1809,7 +1834,7 @@ async function viewKb(root, initialQuery = "") {
   const drawFilters = () => filterBar.replaceChildren(...Object.entries(FILTERS).map(([k, label]) =>
     h("button", { class: `btn small${filter === k ? " on" : ""}`, type: "button", "aria-pressed": filter === k,
       onclick: () => { filter = k; drawFilters(); drawDocs(); if (lastQuery) run(lastQuery); } }, label)));
-  const input = h("input", { type: "search", class: "big-search", value: initialQuery, autofocus: true,
+  const input = h("input", { type: "search", class: "big-search", dir: "auto", value: initialQuery, autofocus: true,
     placeholder: "חיפוש במסמכים: קוד שגיאה, תקלה או נושא", oninput: debounce((e) => run(e.target.value), 350) });
   const chips = ["AQ-104", "license expired", "רישיון", "איטי", "firewall", "גיבוי", "PACS", "הדיסק מלא"];
   const docOk = (d) => filter === "all" || (filter === "customer" ? d.customer_ok : d.language === filter);
@@ -1843,10 +1868,10 @@ async function viewKb(root, initialQuery = "") {
             h("span", { class: "muted small" }, `${d.short_he} · ${d.pages} עמודים · ${d.sections.length} סעיפים`)),
           h("a", { class: "btn small", href: d.pdf, target: "_blank", rel: "noopener" }, "פתיחת PDF")),
         h("details", {}, h("summary", {}, "תוכן העניינים"),
-          h("ul", { class: `toc${d.language === "he" ? " he" : ""}`, dir }, d.sections.map((s) =>
+          h("ul", { class: `toc${d.language === "he" ? " he" : ""}` }, d.sections.map((s) =>
             h("li", { class: /^\d+\.\s|^Appendix/.test(s.section) && d.language !== "he" ? "chapter" : "" },
-              h("button", { class: "link", onclick: () => openPage(d.id, s.page, []) }, s.section),
-              h("span", { class: "muted" }, d.language === "he" ? `עמ' ${s.page}` : `p. ${s.page}`))))));
+              h("button", { class: "link", dir, onclick: () => openPage(d.id, s.page, []) }, s.section),
+              h("span", { class: "muted toc-page" }, `עמ' ${s.page}`))))));
     }));
   }
 
@@ -1934,7 +1959,7 @@ async function viewAdmin(root, tab) {
 }
 
 function agentsView(agents, reload) {
-  const name = h("input", { type: "text", maxlength: 60, required: true, placeholder: "שם מלא" });
+  const name = h("input", { type: "text", dir: "auto", maxlength: 60, required: true, placeholder: "שם מלא" });
   const tier = h("select", {}, h("option", { value: "1" }, "דרג 1"), h("option", { value: "2" }, "דרג 2"));
   const email = h("input", { type: "email", maxlength: 254, dir: "ltr", placeholder: "name@arteriq-support.example" });
   const after = async (p, text) => {
@@ -1996,11 +2021,11 @@ function templateProblem(title, body) {
 }
 
 function templateFields(x) {
-  const title = h("input", { type: "text", maxlength: 60, required: true, value: x ? x.title : "", placeholder: "למשל: אישור קבלת פנייה" });
+  const title = h("input", { type: "text", dir: "auto", maxlength: 60, required: true, value: x ? x.title : "", placeholder: "למשל: אישור קבלת פנייה" });
   const language = h("select", {}, [["he", "עברית"], ["en", "English"]].map(([v, txt]) =>
     h("option", { value: v, selected: x ? x.language === v : v === "he" }, txt)));
   const body = h("textarea", { rows: 9, maxlength: 2000, dir: "auto", required: true });
-  body.value = x ? x.body : "";
+  body.value = x ? x.body : ""; syncDir(body);
   return { title, language, body };
 }
 
@@ -2072,7 +2097,7 @@ function editTemplateDialog(x, after) {
 function editAgentDialog(a, after) {
   const root = document.getElementById("modal-root");
   const close = () => root.replaceChildren();
-  const name = h("input", { type: "text", maxlength: 60, value: a.name });
+  const name = h("input", { type: "text", dir: "auto", maxlength: 60, value: a.name });
   const tier = h("select", {}, [1, 2].map((n) => h("option", { value: String(n), selected: a.tier === n }, `דרג ${n}`)));
   const email = h("input", { type: "email", maxlength: 254, dir: "ltr", value: a.email });
   const submit = (e) => {

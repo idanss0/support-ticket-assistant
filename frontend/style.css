@@ -216,15 +216,13 @@ details.how .kv { margin-top: 8px; }
 .kb-result-head { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; flex-wrap: wrap; }
 .kb-title { font-weight: 600; }
 .kb-source { font-size: .8rem; color: var(--primary); background: var(--primary-soft); padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
-.kb-section { font-size: .8rem; color: var(--muted); margin-top: 2px; text-align: left; }
-.kb-snippet { margin: 8px 0; font-size: .9rem; text-align: left; white-space: pre-line; }
+.kb-section { font-size: .8rem; color: var(--muted); margin-top: 2px; }
+.kb-snippet { margin: 8px 0; font-size: .9rem; white-space: pre-line; }
 .kb-actions { display: flex; gap: 6px; flex-wrap: wrap; }
 .kb-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
 .badge.lang { background: var(--surface-2); color: var(--muted); }
 .badge.customer { background: var(--good-soft); color: var(--good); }
-.kb-result.he .kb-section, .kb-result.he .kb-snippet { text-align: right; }
 .kb-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-.toc.he { text-align: right; }
 .toc.he li { padding: 2px 0; }
 .customer-docs { margin: 10px 0 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .customer-doc { display: inline-flex; gap: 6px; flex-wrap: wrap; }
@@ -239,9 +237,10 @@ mark { background: var(--mark); color: inherit; border-radius: 3px; padding: 0 1
 .doc-head { display: flex; justify-content: space-between; gap: 10px; align-items: center; }
 details { margin-top: 10px; }
 summary { cursor: pointer; color: var(--primary); font-weight: 500; }
-.toc { list-style: none; padding: 0; margin: 10px 0 0; columns: 2; column-gap: 28px; font-size: .88rem; text-align: left; }
-.toc li { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0 2px 14px; break-inside: avoid; }
-.toc li.chapter { padding-left: 0; font-weight: 600; margin-top: 6px; }
+.toc { list-style: none; padding: 0; margin: 10px 0 0; columns: 2; column-gap: 28px; font-size: .88rem; }
+.toc li { display: flex; justify-content: space-between; gap: 8px; padding-block: 2px; padding-inline: 14px 0; break-inside: avoid; }
+.toc li.chapter { padding-inline-start: 0; font-weight: 600; margin-top: 6px; }
+.toc-page { white-space: nowrap; }
 
 /* modal + toasts */
 .overlay { position: fixed; inset: 0; background: var(--overlay); display: grid; place-items: center; padding: 16px; z-index: 20; }
@@ -252,7 +251,7 @@ summary { cursor: pointer; color: var(--primary); font-weight: 500; }
 .modal-body { padding: 16px 18px; overflow: auto; }
 .modal-actions { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
 .page-text { white-space: pre-wrap; font-family: inherit; font-size: .9rem; background: var(--surface-2); border-radius: 10px;
-  padding: 14px; margin: 0; text-align: left; }
+  padding: 14px; margin: 0; }
 #toasts { position: fixed; bottom: 18px; inset-inline-start: 50%; transform: translateX(50%); display: flex; flex-direction: column;
   gap: 8px; z-index: 30; }
 .toast { background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: .9rem;
@@ -429,7 +428,7 @@ table.agents.admin-table tbody tr:hover { background: transparent; }
   table.admin-table.team .c-status { grid-area: status; }
   table.admin-table.team .c-tier { grid-area: tier; color: var(--muted); font-size: .85rem; }
   table.admin-table.team .c-open { grid-area: open; color: var(--muted); font-size: .85rem; }
-  table.admin-table.team .c-email { grid-area: email; font-size: .85rem; overflow-wrap: anywhere; text-align: start; }
+  table.admin-table.team .c-email { grid-area: email; font-size: .85rem; overflow-wrap: anywhere; }
   table.admin-table.team .c-actions { grid-area: actions; }
   table.admin-table.team .row-actions { justify-content: flex-start; margin-top: 4px; }
   .only-phone { display: inline; }
@@ -627,3 +626,13 @@ a.trow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; 
   .activity-card .seg { width: 100%; }
   .activity-card .seg-btn { flex: 1; }
 }
+
+/* Mixed Hebrew and English (bidiDir in app.js sets dir="ltr" or "rtl" by the text itself).
+   The UI is right to left, so a short English or number-only item (title, name, version, email, phone, subject)
+   sits on the right edge like everything around it. Long English text (ticket body, answer, a manual page or
+   excerpt, a note) and English typed into a textarea keep the left edge, where an English paragraph is read.
+   The ids make these rules win over the per-component text-align rules above. */
+#view [dir="ltr"], #modal-root [dir="ltr"] { text-align: right; }
+#view .prose[dir="ltr"], #modal-root .prose[dir="ltr"],
+#view textarea[dir="ltr"], #modal-root textarea[dir="ltr"],
+#view .chart-wrap { text-align: left; }
