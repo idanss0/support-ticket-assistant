@@ -31,14 +31,16 @@ CACHE_FILE = Path("/tmp/arteriq-kb-cache/ticket-vectors.json")
 RETRY_AFTER = 90           # seconds to wait after an embedding quota error before trying again
 MAX_SIMILAR = 3
 SNIPPET = 420              # characters of the answer shown on the card
+BEST_GAP = 0.05            # a match far below the best one is about something else, even above the floor
 
 
 def min_score() -> float:
-    """Cosine from which a ticket counts as similar. Set from the real tickets on dev (docs/wiki/evaluation.md)."""
+    """Cosine from which a ticket counts as similar. Set from the real tickets on dev (docs/wiki/evaluation.md):
+    the same problem scored 0.897-1.0, another problem in the same category 0.81-0.888."""
     try:
-        return float(os.getenv("SIMILAR_MIN_SCORE", "0.80"))
+        return float(os.getenv("SIMILAR_MIN_SCORE", "0.89"))
     except ValueError:
-        return 0.80
+        return 0.89
 
 
 def ticket_key_text(t) -> str:
@@ -158,6 +160,9 @@ def similar_to(t, tickets: list, vectors: Optional[TicketVectors], limit: int = 
             scored.append((s, x))
     # the most similar first; on a near tie (within 0.01) a resolved ticket goes first, since its fix is known
     scored.sort(key=lambda sx: (-round(sx[0], 2), sx[1].status != "resolved", sx[1].id))
+    if scored:
+        best = max(sx[0] for sx in scored)
+        scored = [sx for sx in scored if sx[0] >= best - BEST_GAP]
     items = [{
         "id": x.id, "subject": x.subject, "status": x.status, "category": x.category, "language": x.language,
         "answer_status": x.answer_status, "product_version": x.product_version, "created_at": x.created_at,
