@@ -1,72 +1,58 @@
-# Support Ticket Assistant
+# עוזר AI לפניות תמיכה טכנית
 
-> **בקצרה:** עוזר AI לנציגי תמיכה טכנית. הנציג פותח פנייה (בעברית או באנגלית) על תוכנת ניתוח דימות לחדרי צנתורים, והמערכת מחזירה נושא, דחיפות וטיוטת תשובה שנכתבה רק מתוך מדריכי התוכנה, עם מספר עמוד לכל טענה. שאלה קלינית לא נענית ומועברת לרופא, וכשהמדריכים לא עונים המערכת אומרת את זה ומבקשת את הפרטים החסרים. יש גם דשבורד למנהל הצוות עם SLA. התוכנה (ArteriQ) והמדריכים שלה בדיוניים, כדי שלא ייכנס לפרויקט שום מידע ממקום עבודה אמיתי. פרויקט גמר בקורס מפתחי AI, האוניברסיטה העברית. עידן נויאס.
+פרויקט גמר בקורס מפתחי AI, האוניברסיטה העברית. עידן נויאס (לבד).
 
-**Live demo:** https://frontend-main-3ff4f949.up.railway.app
+דמו חי: https://frontend-main-3ff4f949.up.railway.app
 
-A support agent opens a ticket about ArteriQ Workstation, a cath lab imaging analysis product. The app classifies the ticket, finds the relevant passages in the product manuals, and drafts a reply in the ticket's language that cites a document and page for every statement. A team manager dashboard tracks volume, SLA and how useful the AI drafts were.
+נציג תמיכה פותח פנייה, בעברית או באנגלית, על ArteriQ Workstation, תוכנה לניתוח דימות בחדרי צנתורים. המערכת מסווגת את הפנייה, מוצאת את הקטעים הרלוונטיים במדריכי התוכנה, וכותבת טיוטת תשובה בשפת הפנייה, עם שם מסמך ומספר עמוד לכל טענה. יש גם דשבורד למנהל הצוות: כמות פניות, עמידה ב-SLA, וכמה טיוטות ה-AI עזרו בפועל.
 
-Final project, AI developers course, Hebrew University. Built solo by Idan Navias.
+## למי זה ומה זה עושה
 
-## Contents
-- [Who it is for and what it does](#who-it-is-for-and-what-it-does)
-- [Why the product is fictional](#why-the-product-is-fictional)
-- [How the AI part works](#how-the-ai-part-works)
-- [Architecture](#architecture)
-- [Tech stack](#tech-stack)
-- [Run it locally](#run-it-locally)
-- [Evaluation](#evaluation)
-- [Known limits](#known-limits)
-- [Project structure](#project-structure)
-- [How it was built](#how-it-was-built)
+נציגי דרג 1 אצל ספק ציוד דימות רפואי מקבלים פניות מבתי חולים: תמונות שלא מגיעות ממכשיר הצנתור, שגיאת רישיון אחרי החלפת מחשב, קריסה באמצע פרוצדורה, כיול שנכשל. התשובה בדרך כלל נמצאת איפשהו במדריך שירות של 17 עמודים או ב-Release Notes, ולמצוא אותה לוקח זמן. האפליקציה שמה מול הנציג טיוטה ראשונה שמבוססת על המדריכים, והנציג מחליט מה לשלוח.
 
-## Who it is for and what it does
+הממשק בעברית (מימין לשמאל) ועובד בטלפון ובמחשב:
 
-Tier 1 support agents at a medical imaging vendor get tickets from hospitals: images that don't arrive from the angiography system, license errors after a hardware change, a crash during a procedure, a calibration that fails. The answer is usually somewhere in a 17-page service guide or the release notes, and finding it takes time. The app puts a grounded first draft in front of the agent, and the agent decides what to send.
-
-The interface is in Hebrew (RTL) and works on a phone and a desktop:
-
-| Screen | What it does |
+| מסך | מה יש בו |
 |---|---|
-| Inbox (`#/inbox`) | All tickets with status, category, urgency, requester and assigned agent. Search, filters, sort, counter cards. |
-| Ticket (`#/ticket/<id>`) | The AI classification (editable), the draft reply with page citations, a reply editor, "helpful / not helpful" feedback, escalation to Tier 2 with a reason, history, and related manual passages with "insert into reply". |
-| New ticket (`#/new`) | Requester details and ticket text. While the agent types, matching manual passages appear, in case the answer is already there. |
-| Knowledge base (`#/kb`) | Search the manuals, see the passage with section and page, open the full page or the PDF. |
-| Dashboard (`#/dashboard`) | For the team manager: KPIs (open now, SLA met, time to first response, Tier 2 rate), opened vs resolved over time, breakdowns by urgency, category and hospital, an agent table, and an AI section (manual coverage, % helpful, routing accuracy). Every number opens the inbox filtered to exactly the tickets behind it. Spec: [docs/DASHBOARD_SPEC.md](docs/DASHBOARD_SPEC.md) (Hebrew). |
+| תיבת פניות (`#/inbox`) | כל הפניות עם סטטוס, קטגוריה, דחיפות, פונה ונציג מטפל. חיפוש, סינון, מיון וכרטיסי ספירה. |
+| פנייה (`#/ticket/<id>`) | הסיווג של ה-AI (אפשר לשנות), טיוטת התשובה עם עמודים, עורך תשובה, משוב "עזר / לא עזר", העברה לדרג 2 עם סיבה, היסטוריה, וקטעים קשורים מהמדריכים עם כפתור "הוספה לתשובה". |
+| פנייה חדשה (`#/new`) | פרטי הפונה וטקסט הפנייה. תוך כדי הקלדה מופיעים קטעים מהמדריכים שאולי כבר פותרים את הבעיה. |
+| מאגר ידע (`#/kb`) | חיפוש במדריכים, הקטע עם סעיף ועמוד, תצוגת העמוד המלא ופתיחת ה-PDF. |
+| דשבורד (`#/dashboard`) | למנהל הצוות: פתוחות עכשיו, אחוז עמידה ב-SLA, זמן לתגובה ראשונה, שיעור העברה לדרג 2, גרף נפתחו מול נפתרו, פילוח לפי דחיפות, קטגוריה ובית חולים, טבלת נציגים, ואזור AI (כיסוי המדריכים, אחוז "עזר", דיוק הניתוב). לחיצה על כל מספר פותחת את תיבת הפניות בדיוק על הפניות שמאחוריו. אפיון: [docs/DASHBOARD_SPEC.md](docs/DASHBOARD_SPEC.md). |
 
-The live demo has about 400 generated demo tickets (ids `D001`...) spread over six months, so the dashboard has something to show. They are marked "demo", never go to the model, and a switch hides them.
+בדמו החי יש כ-400 פניות דמו שנוצרו בקוד (מספרים `D001` והלאה), פרוסות על חצי שנה, כדי שלדשבורד יהיה מה להראות. הן מסומנות "דמו", לא נשלחות למודל, ומתג אחד מסתיר אותן.
 
-## Why the product is fictional
+## למה המוצר בדיוני
 
-The approved proposal planned to use public product manuals. There is no public manual of real cath lab software that includes troubleshooting (only FDA 510(k) summaries, brochures and DICOM conformance statements), and data from my own workplace was never an option. So the knowledge base is a fictional product, ArteriQ Workstation 4.2 by the fictional Northwind Cardio Imaging, written with AI help from public information only:
+בהצעה שאושרה תכננתי לעבוד עם מדריכים ציבוריים של מוצר אמיתי. אין מדריך ציבורי של תוכנת צנתורים אמיתית שכולל פרק תקלות (יש רק תקצירי FDA 510(k), עלונים ומסמכי DICOM Conformance), ומידע ממקום העבודה שלי לא בא בחשבון. לכן מאגר הידע הוא מוצר בדיוני, ArteriQ Workstation 4.2 של החברה הבדיונית Northwind Cardio Imaging, שנכתב בעזרת AI ממידע ציבורי בלבד:
 
-- `data/manuals/arteriq_user_and_service_guide.pdf`: User and Service Guide, 17 pages, with error codes (AQ-xxx), troubleshooting and a severity table.
-- `data/manuals/arteriq_release_notes_4_2.pdf`: Release Notes, 5 pages, with known issues.
+- `data/manuals/arteriq_user_and_service_guide.pdf`: מדריך משתמש ושירות, 17 עמודים, עם קודי שגיאה (AQ-xxx), פתרון תקלות וטבלת רמות חומרה.
+- `data/manuals/arteriq_release_notes_4_2.pdf`: Release Notes, 5 עמודים, עם בעיות ידועות.
 
-All people, hospitals, phone numbers and emails in the app are fictional too (`.example` domains, numbers that can't be real). See [docs/wiki/decisions.md](docs/wiki/decisions.md), section 1.
+גם כל האנשים, בתי החולים, הטלפונים והמיילים באפליקציה בדיוניים (דומיינים `.example`, מספרים שלא יכולים להיות אמיתיים). פירוט: [docs/wiki/decisions.md](docs/wiki/decisions.md), סעיף 1.
 
-## How the AI part works
+## איך חלק ה-AI עובד
 
-Every new ticket goes through three steps in `backend/app/rag.py`:
+כל פנייה חדשה עוברת שלושה שלבים ב-`backend/app/rag.py`:
 
-1. **Classify.** One Gemini call returns JSON with a fixed schema: one of 8 categories, an English search query (tickets are mostly Hebrew, the manuals are English), up to 3 manual sections that could explain the symptom, and facts about the ticket (impact: none / partial / blocked, is a procedure running, may measurements be wrong, does it need medical judgement). **Urgency is computed in code** from those facts, using the guide's severity table (section 12.2). When the model chose the level itself, it leaned one level too high.
-2. **Retrieve.** Hybrid search over 113 chunks (one per manual section or table row, each with its PDF page): Gemini embeddings (`gemini-embedding-001`, cosine over a numpy array) plus BM25 keyword search on the English query and on the original text, merged with reciprocal rank fusion. The top 6 chunks go on, plus the sections triage picked. Keywords catch exact strings like `AQ-203`; embeddings catch paraphrases like "stuck" vs "freezes".
-3. **Answer.** A second Gemini call sees only those passages, numbered `[c1]`, `[c2]` and so on, and must answer in the ticket's language, mark each statement with its passage, and return a status: `answered`, `partial`, `not_in_docs`, `needs_more_info` or `clinical`.
+1. **סיווג.** קריאה אחת ל-Gemini מחזירה JSON בסכמה קבועה: אחת מ-8 קטגוריות, שאילתת חיפוש באנגלית (הפניות בעיקר בעברית, המדריכים באנגלית), עד 3 סעיפים במדריך שעשויים להסביר את התקלה, ועובדות על הפנייה: עד כמה העבודה נפגעה (none / partial / blocked), האם פרוצדורה רצה עכשיו, האם המדידות אולי שגויות, האם צריך שיקול דעת רפואי. הדחיפות מחושבת בקוד מהעובדות האלה, לפי טבלת החומרה של המדריך (סעיף 12.2). כשהמודל בחר את הרמה בעצמו, הוא נטה לרמה אחת גבוהה מדי.
+2. **שליפה.** חיפוש היברידי על 113 קטעים (קטע לכל סעיף או שורת טבלה במדריך, כל אחד עם מספר העמוד שלו ב-PDF): embeddings של Gemini (`gemini-embedding-001`, דמיון קוסינוס על מערך numpy) יחד עם חיפוש מילים BM25 על השאילתה באנגלית ועל הטקסט המקורי, ממוזגים ב-reciprocal rank fusion. 6 הקטעים הראשונים ממשיכים, ואיתם הסעיפים שהסיווג בחר. חיפוש מילים מוצא מחרוזות מדויקות כמו `AQ-203`, ו-embeddings מוצאים ניסוחים שונים לאותו דבר ("נתקע" מול "קופא").
+3. **תשובה.** קריאה שנייה ל-Gemini רואה רק את הקטעים האלה, ממוספרים `[c1]`, `[c2]` וכן הלאה. היא חייבת לענות בשפת הפנייה, לסמן כל טענה בקטע שהיא נשענת עליו, ולהחזיר מצב: `answered`, `partial`, `not_in_docs`, `needs_more_info` או `clinical`.
 
-How the answers stay grounded:
-- **Citations come from metadata, never from model text.** The server replaces `[cN]` with "(User and Service Guide, p. 14)" from the chunk it points to. The model can't invent a page.
-- **Clinical questions are not answered.** A ticket that needs medical judgement (what a measurement means for a patient) skips the answer call and gets a fixed reply that routes it to the treating physician.
-- **"Not in the docs" is said out loud,** with a suggestion to escalate to Tier 2 and a request for what support needs (error code, version, what the user did).
-- **A second look before giving up.** If the draft says "not in docs", cites nothing, or only asks for details while relevant passages were retrieved, a separate call judges those passages one by one, and the draft is asked again with the ones that help.
-- **Situation filter.** Steps written for a live procedure are left out when triage says no procedure is running.
-- **Language check.** A draft in the wrong script, with English sentences inside a Hebrew reply, or with stray letters from other alphabets is rejected and asked again (up to twice).
-- **An agent's own text is never overwritten**, and a model error is stored on the ticket with a retry button. A request never fails because of the model.
+מה שומר על התשובות צמודות למדריכים:
+- המקורות באים מהמטא-דאטה של הקטעים, אף פעם לא מהטקסט של המודל. השרת מחליף `[cN]` ב-"(User and Service Guide, p. 14)" לפי הקטע שהסימון מצביע עליו, כך שהמודל לא יכול להמציא עמוד.
+- שאלה קלינית לא נענית. פנייה שדורשת שיקול דעת רפואי (מה המדידה אומרת על המטופל) מדלגת על קריאת התשובה ומקבלת תשובה קבועה שמפנה לרופא המטפל.
+- כשהמדריכים לא עונים, המערכת אומרת את זה, מציעה להעביר לדרג 2, ומבקשת את מה שהתמיכה צריכה: קוד שגיאה, גרסה, מה המשתמש עשה.
+- בדיקה שנייה לפני שמוותרים. אם הטיוטה אומרת "לא במסמכים", לא מצטטת כלום, או רק מבקשת פרטים, למרות שנשלפו קטעים רלוונטיים, קריאה נפרדת שופטת את הקטעים אחד אחד, והטיוטה נכתבת שוב עם אלה שעוזרים.
+- סינון לפי מצב. הוראות שנכתבו לפרוצדורה פעילה לא נכנסות לתשובה כשהסיווג קבע שאין פרוצדורה.
+- בדיקת שפה. טיוטה בכתב הלא נכון, עם משפטים באנגלית בתוך תשובה בעברית, או עם אותיות מאלפבית אחר, נדחית ונכתבת שוב (עד פעמיים).
+- טקסט שהנציג כתב לא נדרס אף פעם. שגיאת מודל נשמרת על הפנייה עם כפתור "נסה שוב", והבקשה עצמה לא נכשלת.
 
-Models: `gemini-3.5-flash-lite` for generation, with `gemini-3.1-flash-lite` as a fallback when the main model is overloaded (503). Gemini is called over REST with `httpx`, no SDK. A daily cap (`MAX_MODEL_CALLS_PER_DAY`, default 400) protects the free tier, because the demo has no login.
+מודלים: `gemini-3.5-flash-lite` לכתיבה, ו-`gemini-3.1-flash-lite` כגיבוי כשהמודל הראשי עמוס (503). הקריאות ל-Gemini עוברות ב-REST עם `httpx`, בלי SDK. תקרה יומית (`MAX_MODEL_CALLS_PER_DAY`, ברירת מחדל 400) שומרת על המכסה החינמית, כי לדמו אין התחברות.
 
-Without `GEMINI_API_KEY` the app still runs, with keyword search and manual classification.
+בלי `GEMINI_API_KEY` האפליקציה עדיין עובדת, עם חיפוש מילים וסיווג ידני.
 
-## Architecture
+## ארכיטקטורה
 
 ```mermaid
 flowchart LR
@@ -79,42 +65,42 @@ flowchart LR
     store -- "write-through" --> db[(Supabase Postgres)]
 ```
 
-- **Two Railway services**, each built only from its own folder (`backend/`, `frontend/`), in two environments: `dev` (branch `dev`) and `main` (branch `main`, the live demo). `scripts/build_kb.py` copies what each service needs out of `data/`, because a service can't see the rest of the repo.
-- **Supabase Postgres** keeps tickets, feedback and Tier 2 escalations, so they survive when the free server sleeps. One project, two schemas: `dev` and `public` (main), each written by its own role that can only touch its own tables. If the database is unreachable, the app starts in memory only and `/health` says so. Details: [docs/wiki/database.md](docs/wiki/database.md).
-- **The embedding index is not stored.** It is rebuilt from the manuals on each start, in a background thread. Until it's ready, search is keyword only.
-- **SLA** (`backend/app/sla.py`): a 24/7 clock that pauses while a ticket waits for the customer. Targets (first response / resolution): critical 1h / 8h, high 4h / 24h, medium 8h / 3 days, low 24h / 5 days. The dashboard and the inbox share one filter model, so each dashboard number carries the exact inbox query behind it, and a test checks that the counts match.
+- שני services ב-Railway, כל אחד נבנה רק מהתיקייה שלו (`backend/`, `frontend/`), בשתי סביבות: `dev` (ענף `dev`) ו-`main` (ענף `main`, הדמו החי). `scripts/build_kb.py` מעתיק מ-`data/` את מה שכל service צריך, כי service לא רואה את שאר הריפו.
+- Supabase Postgres שומר את הפניות, המשוב וההעברות לדרג 2, כדי שלא יימחקו כשהשרת החינמי נרדם. פרויקט אחד עם שתי סכמות: `dev` ו-`public` (של main), וכל אחת נכתבת על ידי role משלה שיכול לגעת רק בטבלאות שלו. אם אין חיבור למסד, האפליקציה עולה בזיכרון בלבד ו-`/health` מראה את זה. פירוט: [docs/wiki/database.md](docs/wiki/database.md).
+- האינדקס של ה-embeddings לא נשמר. הוא נבנה מחדש מהמדריכים בכל הפעלה, ב-thread ברקע, ועד שהוא מוכן החיפוש הוא חיפוש מילים בלבד.
+- SLA (`backend/app/sla.py`): שעון שרץ 24/7 ונעצר כשהפנייה ממתינה ללקוח. יעדים (תגובה ראשונה / פתרון): קריטית שעה / 8 שעות, גבוהה 4 שעות / 24 שעות, בינונית 8 שעות / 3 ימים, נמוכה 24 שעות / 5 ימים. הדשבורד ותיבת הפניות משתמשים באותו מודל סינון, כך שכל מספר בדשבורד מגיע עם שאילתת תיבת הפניות שמאחוריו, ובדיקה אוטומטית מוודאת שהספירות זהות.
 
-Component notes and the full env var table: [docs/wiki/architecture.md](docs/wiki/architecture.md).
+הערות על כל רכיב וטבלת משתני הסביבה המלאה: [docs/wiki/architecture.md](docs/wiki/architecture.md).
 
 ### API
 
-| Endpoint | What |
+| Endpoint | מה |
 |---|---|
-| `GET /health` | Status, model connected, index ready, storage (database or memory) |
-| `GET /meta` | Agents, hospitals and answer statuses for the UI |
-| `GET /tickets`, `POST /tickets` | List with filters; create (runs the AI flow) |
-| `GET /tickets/{id}`, `PATCH /tickets/{id}` | Read; edit status, classification, reply, assignment |
-| `POST /tickets/{id}/analyze` | Run or rerun the AI flow |
-| `POST /tickets/{id}/feedback`, `POST /tickets/{id}/escalate` | Helpful / not helpful; hand off to Tier 2 |
-| `GET /dashboard`, `GET /stats` | Dashboard numbers; inbox counters |
-| `GET /kb/search`, `GET /kb/docs`, `GET /kb/pages/{doc}/{page}` | Knowledge base search, documents, full page |
+| `GET /health` | מצב השרת, האם יש מודל, האם האינדקס מוכן, איפה נשמר (מסד או זיכרון) |
+| `GET /meta` | נציגים, בתי חולים ומצבי תשובה לממשק |
+| `GET /tickets`, `POST /tickets` | רשימה עם סינון; פנייה חדשה (מריצה את זרימת ה-AI) |
+| `GET /tickets/{id}`, `PATCH /tickets/{id}` | קריאה; עדכון סטטוס, סיווג, תשובה, נציג מטפל |
+| `POST /tickets/{id}/analyze` | הרצה או הרצה חוזרת של זרימת ה-AI |
+| `POST /tickets/{id}/feedback`, `POST /tickets/{id}/escalate` | עזר / לא עזר; העברה לדרג 2 |
+| `GET /dashboard`, `GET /stats` | מספרי הדשבורד; כרטיסי הספירה בתיבת הפניות |
+| `GET /kb/search`, `GET /kb/docs`, `GET /kb/pages/{doc}/{page}` | חיפוש במאגר, רשימת מסמכים, עמוד מלא |
 
-## Tech stack
+## טכנולוגיות
 
-| Part | Choice |
+| חלק | מה נבחר |
 |---|---|
 | Backend | Python 3.12, FastAPI, Pydantic, uvicorn |
-| AI | Google Gemini (generation and embeddings) over REST, BM25, reciprocal rank fusion, numpy |
-| Frontend | HTML, CSS and one JS file, no framework and no build step |
-| Database | Supabase Postgres, psycopg 3 (plain SQL, no Supabase SDK) |
-| Hosting | Railway (Docker), environments `dev` and `main` |
-| Tests | pytest: 107 tests, offline, with a fake model |
+| AI | Google Gemini (כתיבה ו-embeddings) ב-REST, BM25, reciprocal rank fusion, numpy |
+| Frontend | HTML, CSS וקובץ JS אחד, בלי framework ובלי שלב build |
+| מסד נתונים | Supabase Postgres, psycopg 3 (SQL רגיל, בלי Supabase SDK) |
+| אחסון בענן | Railway (Docker), סביבות `dev` ו-`main` |
+| בדיקות | pytest: 107 בדיקות, בלי רשת, עם מודל מדומה |
 
-The vector store is a numpy array, not ChromaDB as in the course exercises. With 113 chunks an exact search takes microseconds, and a vector database would add a dependency and nothing else. Swapping it in is a small change in `VectorIndex` in `rag.py`. See [decisions.md](docs/wiki/decisions.md), section 6.
+המאגר הווקטורי הוא מערך numpy ולא ChromaDB כמו בתרגולים. עם 113 קטעים חיפוש מדויק לוקח מיקרו-שניות, ומסד וקטורי היה מוסיף תלות בלי להוסיף שום דבר אחר. להחליף ל-ChromaDB זה שינוי קטן ב-`VectorIndex` שב-`rag.py`. ראו [decisions.md](docs/wiki/decisions.md), סעיף 6.
 
-## Run it locally
+## הרצה מקומית
 
-You need Python 3.12 and, for the AI part, a Gemini API key from Google AI Studio.
+צריך Python 3.12, ובשביל חלק ה-AI מפתח Gemini API מ-Google AI Studio.
 
 ```bash
 cd backend
@@ -124,74 +110,74 @@ cp ../.env.example .env                                 # then fill in GEMINI_AP
 uvicorn app.main:app --reload --port 8000
 ```
 
-In a second terminal:
+בטרמינל שני:
 ```bash
 cd frontend
 python -m http.server 5500                              # open http://localhost:5500
 ```
 
-To try it without a key, leave `GEMINI_API_KEY` empty and start the backend with a deterministic fake model: `FAKE_MODEL=1 uvicorn app.main:app --port 8000`. Without `DATABASE_URL`, tickets live in memory, reset on restart, and start from the 20 sample tickets.
+כדי לנסות בלי מפתח, משאירים את `GEMINI_API_KEY` ריק ומריצים את ה-backend עם מודל מדומה שמחזיר תמיד אותן תשובות: `FAKE_MODEL=1 uvicorn app.main:app --port 8000`. בלי `DATABASE_URL` הפניות נשמרות בזיכרון, מתאפסות בכל הפעלה מחדש, ומתחילות מ-20 הפניות לדוגמה.
 
-### Tests
+### בדיקות
 
-From `backend/`:
+מתוך `backend/`:
 ```bash
 GEMINI_API_KEY= DATABASE_URL= python -m pytest -q        # 107 passed, 4 skipped
 ```
-- The tests assume no model and no database. `app/main.py` loads `backend/.env`, so with a real key there the tests would call Gemini. The empty prefix prevents that, because dotenv never overrides a variable that is already set. In PowerShell: `$env:GEMINI_API_KEY=""; $env:DATABASE_URL=""; python -m pytest -q`.
-- Use `python -m pytest`, not plain `pytest`. The tests import the `app` package from the current folder, and in a fresh virtual environment plain `pytest` can't find it.
-- The 4 skipped tests need a real Postgres (`TEST_DATABASE_URL`).
+- הבדיקות מניחות שאין מודל ואין מסד נתונים. `app/main.py` טוען את `backend/.env`, אז עם מפתח אמיתי שם הבדיקות היו פונות ל-Gemini. הקידומת הריקה מונעת את זה, כי dotenv לא דורס משתנה שכבר מוגדר. ב-PowerShell: `$env:GEMINI_API_KEY=""; $env:DATABASE_URL=""; python -m pytest -q`.
+- מריצים `python -m pytest` ולא `pytest` לבד. הבדיקות מייבאות את החבילה `app` מהתיקייה הנוכחית, ובסביבה וירטואלית חדשה `pytest` לבד לא מוצא אותה.
+- 4 הבדיקות שמדלגות צריכות Postgres אמיתי (`TEST_DATABASE_URL`).
 
-### Knowledge base and evaluation
+### מאגר הידע וההערכה
 
-From the repo root:
+מתיקיית השורש של הריפו:
 ```bash
 pip install -r scripts/requirements.txt
 python scripts/build_kb.py                                      # after ANY change in data/
 python scripts/eval.py --keyword-baseline                       # retrieval only, no key needed
 GEMINI_API_KEY=... python scripts/eval.py --local [--set holdout] [--only T04,T17] [--md FILE]
 ```
-The expected answers for the evaluation tickets live only in `data/tickets/` and never reach the app: `build_kb.py` strips them.
+התשובות הצפויות של פניות ההערכה נמצאות רק ב-`data/tickets/` ולא מגיעות לאפליקציה: `build_kb.py` מוריד אותן.
 
-## Evaluation
+## הערכה
 
-Every run, ticket by ticket: [docs/wiki/evaluation.md](docs/wiki/evaluation.md).
+כל הרצה, פנייה אחרי פנייה: [docs/wiki/evaluation.md](docs/wiki/evaluation.md).
 
-There are 47 tickets with expected answers, each set written before it was first run:
+יש 47 פניות עם תשובה צפויה, וכל סט נכתב לפני שהורץ בפעם הראשונה:
 
-| Set | Tickets | Written by |
+| סט | פניות | מי כתב |
 |---|---|---|
-| Samples | T01-T20 (16 Hebrew, 4 English) | AI, together with the manual |
-| Held-out 1 | T21-T30 | Idan: short and realistic, no error codes |
-| Held-out 2-4 | T31-T35, H36-H47 | A separate Claude writer that saw only the product description and the manual's topics |
+| פניות לדוגמה | T01-T20 (16 בעברית, 4 באנגלית) | AI, יחד עם המדריך |
+| Held-out 1 | T21-T30 | עידן: קצרות ומציאותיות, בלי קודי שגיאה |
+| Held-out 2-4 | T31-T35, H36-H47 | כותב Claude נפרד, שראה רק את תיאור המוצר ואת רשימת הנושאים במדריך |
 
-**The first clean test** was held-out 1, before any fix based on it: category 80%, urgency 70%, answer vs escalate 70%, cites an expected page 50%. The same version scored 100%, 95%, 95% and 100% on the samples. The samples were too easy: keyword search alone finds an expected page for all 18 tickets that have one.
+המבחן הנקי הראשון היה Held-out 1, לפני כל תיקון שנעשה בעקבותיו: קטגוריה 80%, דחיפות 70%, ענה או העביר נכון 70%, מצטט עמוד צפוי 50%. אותה גרסה קיבלה על הפניות לדוגמה 100%, 95%, 95% ו-100%. הפניות לדוגמה היו קלות מדי: חיפוש מילים לבד מוצא עמוד צפוי בכל 18 הפניות שיש להן עמוד.
 
-**After the fixes** (run 10, all 47 tickets, 2026-12-16):
+אחרי התיקונים (הרצה 10, כל 47 הפניות, 16.12.2026):
 
-| Set | Answer vs escalate correct | Cites an expected page | Urgency exact |
+| סט | ענה או העביר נכון | מצטט עמוד צפוי | דחיפות מדויקת |
 |---|---|---|---|
-| Samples (20) | 19/20 | 16/16 (run 5) | 19/20 |
+| פניות לדוגמה (20) | 19/20 | 16/16 (הרצה 5) | 19/20 |
 | Held-out 1 (10) | 10/10 | 8/8 | 7/10 |
 | Held-out 2 (5) | 5/5 | - | - |
 | Held-out 3 (6) | 6/6 | 5/6 | - |
 | Held-out 4 (6) | 6/6 | - | - |
 
-"-" means the run didn't record it. "Answer vs escalate correct" means the app answered when the manual covers the ticket, and said it doesn't (suggesting escalation) when it doesn't.
+"-" אומר שההרצה לא מדדה את זה. "ענה או העביר נכון" אומר שהאפליקציה ענתה כשהמדריך מכסה את הפנייה, ואמרה שהוא לא מכסה (והציעה להעביר) כשהוא לא.
 
-How much to trust these numbers:
-- The fixes were written after reading the answers to held-out 1 and some of the blind tickets, so those are no longer clean tests. **No fully unseen set has been run on the final version.**
-- Answers change between runs with no code change (5 to 8 tickets change status from run to run), so one ticket is noise. Run 11, after the language fixes, came out one ticket lower on three of the cells above.
-- Still open: on a ticket the manual doesn't cover, the reply sometimes adds a filler sentence from a neighbouring section. Urgency on the human-written tickets is right 7 times out of 10. The last-resort fix for stray Arabic letters inside Hebrew words maps letters by sound and misses some words.
+כמה לסמוך על המספרים:
+- התיקונים נכתבו אחרי שקראתי את התשובות ל-Held-out 1 ולחלק מהפניות של הכותב הנפרד, אז הן כבר לא מבחן נקי. **אף סט שלא נראה בכלל לא הורץ על הגרסה הסופית.**
+- תשובות משתנות בין הרצות גם בלי שינוי בקוד (5 עד 8 פניות מחליפות מצב מהרצה להרצה), אז פנייה אחת היא רעש. הרצה 11, אחרי תיקוני השפה, יצאה נמוכה בפנייה אחת בשלושה מהתאים בטבלה.
+- עוד פתוח: בפנייה שהמדריך לא מכסה, התשובה מוסיפה לפעמים משפט מילוי מסעיף שכן. הדחיפות בפניות שכתב אדם נכונה ב-7 מתוך 10. התיקון האחרון לאותיות ערביות בתוך מילים בעברית ממיר לפי צליל ומפספס חלק מהמילים.
 
-## Known limits
+## מגבלות ידועות
 
-- **No login.** Agents pick their name from a fixed list of five fictional agents; a real system would take it from the sign-in. Because the demo is public, the backend caps model calls per day and real (non-demo) tickets at 300.
-- **Free tiers.** Railway sleeps the services when idle, so the first request after a while is slow and the index is rebuilt. Supabase pauses a free project after about a week without activity; the app then falls back to memory until the project is restored and the backend restarted ([database.md](docs/wiki/database.md)).
-- **Small, fictional knowledge base.** Two documents, 22 pages. The approach is meant for a real manual set, but it hasn't been tested on one.
-- **No CSAT** on the dashboard, because there is no survey data.
+- אין התחברות. הנציג בוחר את שמו מרשימה קבועה של חמישה נציגים בדיוניים. במערכת אמיתית השם היה בא מההתחברות. כי הדמו ציבורי, השרת מגביל את מספר הקריאות למודל ביום ואת מספר הפניות האמיתיות (לא דמו) ל-300.
+- שכבות חינמיות. Railway מרדים את ה-services כשאין שימוש, אז הבקשה הראשונה אחרי הפסקה איטית והאינדקס נבנה מחדש. Supabase משהה פרויקט חינמי אחרי בערך שבוע בלי פעילות, ואז האפליקציה עובדת בזיכרון עד שמשחזרים את הפרויקט ומפעילים מחדש את ה-backend ([database.md](docs/wiki/database.md)).
+- מאגר ידע קטן ובדיוני: שני מסמכים, 22 עמודים. הגישה מיועדת לסט מדריכים אמיתי, אבל לא נבדקה על אחד.
+- אין שביעות רצון לקוחות (CSAT) בדשבורד, כי אין נתוני סקר.
 
-## Project structure
+## מבנה הפרויקט
 
 ```
 backend/
@@ -217,12 +203,12 @@ scripts/
   build_kb.py        builds the chunks and copies data to backend/ and frontend/
   eval.py            evaluation: keyword baseline, local run, deployed backend, logs
 docs/
-  PRD.md             product requirements (Hebrew)
-  DASHBOARD_SPEC.md  dashboard spec (Hebrew)
+  PRD.md             product requirements
+  DASHBOARD_SPEC.md  dashboard spec
   wiki/              project memory: architecture, database, decisions, evaluation, log
 CLAUDE.md            working rules for the coding agent
 ```
 
-## How it was built
+## איך זה נבנה
 
-The app was built with Claude Code as the coding agent, under the rules in [CLAUDE.md](CLAUDE.md): plan before each change, run the full test suite and edge cases after it, a security review at each stage, a branch per feature merged into `dev`, and nothing into `main` without my approval. `docs/wiki/` is the project's running memory: [log.md](docs/wiki/log.md) records each stage, [decisions.md](docs/wiki/decisions.md) what was decided and why, and [evaluation.md](docs/wiki/evaluation.md) every evaluation run, including the ones that went badly.
+האפליקציה נבנתה עם Claude Code כסוכן הקוד, לפי הכללים ב-[CLAUDE.md](CLAUDE.md): תכנון לפני כל שינוי, הרצת כל הבדיקות ומקרי קצה אחריו, סקירת אבטחה בכל שלב, ענף לכל פיצ'ר שמתמזג ל-`dev`, ושום דבר לא נכנס ל-`main` בלי אישור שלי. `docs/wiki/` הוא הזיכרון השוטף של הפרויקט: [log.md](docs/wiki/log.md) מתעד כל שלב, [decisions.md](docs/wiki/decisions.md) מה הוחלט ולמה, ו-[evaluation.md](docs/wiki/evaluation.md) כל הרצת הערכה, כולל אלה שהלכו רע.
