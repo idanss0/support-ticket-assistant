@@ -683,3 +683,29 @@ Scores read from GET /tickets/{id}/similar on dev with the floor at 0.5, on the 
 | T33 Hebrew menus | best match T12 | 0.759 | no, other category |
 Floor set to 0.89, and a match more than 0.05 below the best one is dropped. The margin is thin (0.888 vs 0.897) and
 the sample small, so a different-problem ticket at 0.89+ can still show up. GAP_JOIN_SCORE uses the same 0.89.
+
+## Run 21: after similar tickets, knowledge gaps and reply templates (dev, 2026-12-17)
+
+Commit e5e3b0d on dev. The analysis path (triage, retrieval, answer) is the same code as main 4cf1339; the only
+change in llm.py adds the SEMANTIC_SIMILARITY embedding mode, which the analysis does not use. So this run checks
+that nothing in the shared code or the daily call cap broke, not a new prompt. Held-out and version tickets only
+(38 tickets, ANALYZE_HOLDOUT_ON_START=1, HOLDOUT_VERSION=4.2.3, flags reset to 0 afterwards); the 20 samples were
+not run again, to keep within the daily model budget. Log: data/eval/run21_features_gemini_2026-12-17.log.
+
+| Set | Measure | Run 20 | Run 21 |
+|---|---|---|---|
+| Version tickets (6) | version rule | 6/6 | 6/6 |
+| Held-out (32) | answer vs escalate | 32/32 | 31/32 |
+| Held-out (24) | cites an expected page | 17/24 | 17/24 |
+| Held-out (32) | model errors | 0 | 0 |
+
+The one miss is H36 (who renews the license): page 6 (5.4 Expiry warnings) was retrieved in both runs, but this
+time the answer said "not in docs" instead of giving the warning banners and the e-mail request (run 20: partial,
+cites 6 and 16). Same code and same passages, so run-to-run variation, not a regression. Its reply also has a
+garbled phrase ("קוד ושגיאת").
+
+Read by hand:
+- V05: version rule passes, but the reply says the fix is in 4.2.3 "newer than the installed 4.2.3" while the
+  ticket's version is 4.2.2, and has a garbled word ("לesל"). Known weak spot, now in a new way.
+- T24: asks for details, as in run 20; one garbled word ("קוד השג הודעה").
+- H44: still stretches article 4.1 (4 of 4 runs).

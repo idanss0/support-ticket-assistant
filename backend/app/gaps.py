@@ -184,9 +184,15 @@ def build(tickets: list, vectors: Optional[TicketVectors], advisor: GapAdvisor, 
     """tickets: already filtered by the dashboard's filters (dates, site, ...)."""
     real = [t for t in tickets if not t.demo and t.answer_status in STATUSES[partial]]
     demo_left_out = sum(1 for t in tickets if t.demo and t.answer_status in STATUSES[partial])
-    vecs = vectors.ensure(real) if (vectors is not None and real) else {}
+    vecs = vectors.ensure(real, wait=False) if (vectors is not None and real) else {}
     groups = cluster(real, vecs, join_score())[:MAX_GROUPS]
-    state = advisor.name(groups, force=refresh) if groups else "ok"
+    # right after a restart the tickets' vectors are still being built: the groups are then only by category,
+    # so they are shown without asking the model to name them (that would spend a call on groups that change)
+    warming = vectors is not None and vectors.busy and any(t.id not in vecs for t in real)
+    if warming:
+        state = "warming"
+    else:
+        state = advisor.name(groups, force=refresh) if groups else "ok"
     out_groups = []
     for g in groups:
         name = advisor.get(g)
