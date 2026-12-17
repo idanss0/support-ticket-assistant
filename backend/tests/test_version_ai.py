@@ -98,17 +98,20 @@ def test_bad_version_never_reaches_the_prompt():
     assert all("ignore all rules" not in u and "ignore all rules" not in s for s, u, _ in Records.calls)
 
 
-def test_fixed_issue_below_the_top_6_is_added(monkeypatch):
+def test_only_the_top_6_reach_the_answer(monkeypatch):
+    # ranks 7-12 used to add fixed or known issues; that led to a fix claimed for an unrelated ticket (T23)
     Records.calls = []
     rp = Pipeline(Records())
     fixed, known = chunk(rp, "4.2.3: Directory sign-in"), chunk(rp, "KI-4201")
     guide = [c for c in rp.kb.chunks if c["doc_id"] == "guide"][:10]
-    wide = guide[:6] + [guide[6], fixed, guide[7], known, chunk(rp, "4.2.1: Worklist"), guide[8]]
-    monkeypatch.setattr(rp, "retrieve", lambda *a, **k: [dict(c, rrf=0, cosine=0, chunk_id=c["id"]) for c in wide])
+    wide = guide[:6] + [guide[6], fixed, guide[7], known]
+
+    def retrieve(*a, k=6, **kw):
+        return [dict(c, rrf=0, cosine=0, chunk_id=c["id"]) for c in wide[:k]]
+    monkeypatch.setattr(rp, "retrieve", retrieve)
     a = rp.analyze("Directory sign-in fails for one user with a long user name, AQ-604", "en", "4.2.2")
     user = _answer_user()
-    assert "4.2.3: Directory sign-in" in user and "KI-4201" in user
-    assert "4.2.1: Worklist" not in user  # at most 2 extra
+    assert "4.2.3: Directory sign-in" not in user and "KI-4201" not in user
     assert [r["chunk_id"] for r in a.retrieved] == [c["id"] for c in guide[:6]]
 
 
