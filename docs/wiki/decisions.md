@@ -145,3 +145,13 @@ Confirmed by Idan on 2026-12-16.
    test sets, so those tickets still test that path. PDFs are generated from the .md files by
    scripts/build_pdfs.py (reportlab, python-bidi), with fixed build settings so the same source gives the same
    bytes, and a layout file per Hebrew PDF because text extracted from an RTL PDF comes out reversed.
+
+13. Dark mode with a manual switch (2026-12-17, Idan asked for dark mode on every screen; defaults chosen by Claude).
+   The app already turned dark when the device was set to dark (a `prefers-color-scheme` block in style.css), but
+   there was no way to choose. Now a three-way switch, אוטומטי / בהיר / כהה, sits at the bottom of the side menu on a
+   computer and in the header of ניהול on every screen size (the phone hides the side menu's footer). The choice is
+   kept in the browser's localStorage only, so it needs no admin code and no server change. `frontend/theme.js` runs
+   in `<head>` before the page paints, resolves the choice to `<html data-theme="light|dark">` and follows the device
+   live while on אוטומטי; style.css keys every dark color on that attribute. In dark mode, text on the light-blue
+   primary color (buttons, the AQ mark, error toasts) is now dark (`--on-primary`), because white on it measured
+   2.4:1; every text and badge pair is now at least 4.5:1 in both modes.
