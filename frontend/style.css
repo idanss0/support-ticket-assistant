@@ -459,3 +459,17 @@ table.agents.admin-table tbody tr:hover { background: transparent; }
   .similar-head { flex-wrap: wrap; }
   .similar-head .subject { white-space: normal; flex-basis: 100%; order: 3; }
 }
+
+/* ---------- knowledge gaps (dashboard) ---------- */
+.gaps-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; margin: 8px 0; }
+.switch-label { display: inline-flex; gap: 8px; align-items: center; cursor: pointer; }
+.gaps-list { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.gap-item { border: 1px solid var(--border); border-inline-start: 4px solid var(--warn, #d97706); border-radius: 10px; padding: 10px 12px; display: grid; gap: 6px; min-width: 0; }
+.gap-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: baseline; }
+.gap-count { font-weight: 600; font-size: .9em; }
+.gap-article p { margin: 2px 0; }
+.gap-article ul { margin: 4px 0 0; padding-inline-start: 18px; }
+.gap-tickets summary { cursor: pointer; }
+.gap-tickets ul { margin: 6px 0 0; padding-inline-start: 18px; }
+.gap-tickets li { overflow-wrap: anywhere; }
+@media (max-width: 720px) { .gaps-list { grid-template-columns: 1fr; } }

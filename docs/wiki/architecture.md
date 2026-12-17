@@ -56,7 +56,21 @@ the document list from `data/manuals/catalog.json`.
 | MAX_MODEL_CALLS_PER_DAY | 400 | cap on Gemini calls per server per day (public demo, no sign-in) |
 | ALLOWED_ORIGINS | * | frontend origins for CORS |
 | ADMIN_KEY | - | Admin code for saving in the admin screens (agents, SLA). 8+ characters; unset or shorter = saving is off (503). Viewing stays open. Set only in Railway, never in the repo. |
+| SIMILAR_MIN_SCORE | 0.80 | lowest similarity (cosine, 0-1) for a ticket to show under "פניות דומות" |
+| GAP_JOIN_SCORE | 0.80 | lowest similarity for a ticket to join a knowledge gap group |
 | DATABASE_URL | - | Postgres connection (Supabase shared pooler). Without it tickets live in memory only. See [database.md](database.md). |
 
 ## Evaluation
 `scripts/eval.py`, results in [evaluation.md](evaluation.md).
+
+## Similar tickets and knowledge gaps (2026-12-17)
+- app/similar.py: one vector per real ticket from its category and English search query (gemini-embedding-001,
+  SEMANTIC_SIMILARITY, 768 dims), embedded in one batch call, cached in /tmp by a hash of the text, so a ticket is
+  embedded again only when its query changes. GET /tickets/{id}/similar: up to 3 earlier real tickets at or above
+  SIMILAR_MIN_SCORE, resolved first on a tie, with what was done (the sent answer, an agent's edit or the AI draft)
+  and their citations. Demo tickets are left out on both sides: their texts and answers are canned.
+- app/gaps.py: GET /dashboard/gaps takes the dashboard's filters (last 30 days by default) and groups the real
+  "not in docs" tickets (partial=1 adds "partial") by the same vectors, greedy by closeness to a group's average.
+  One Gemini call names every new group (Hebrew topic, title for the missing article, 3-5 questions it must answer);
+  it gets no manual text and is told not to write steps or values. Names are cached per group (its ticket ids).
+  Without a model the groups are the categories. POST /dashboard/gaps/refresh names them again, once a minute.
