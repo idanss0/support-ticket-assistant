@@ -1202,9 +1202,12 @@ function slaBadge(t) {
   const line = slaLine(t.sla);
   if (!line || !t.sla.next || t.status === "resolved") return null;
   // one unit only, so the badge fits a table cell: 45 דק', 3 שע', 2 ימים
+  // Hebrew says one and two hours or days as words (שעה, שעתיים, יום, יומיים), not as "1 שע'".
   const m = Math.abs(t.sla.left_min);
-  const rough = m < 60 ? `${m} דק'` : m < 1440 ? `${Math.floor(m / 60)} שע'`
-    : Math.floor(m / 1440) === 1 ? "יום" : `${Math.floor(m / 1440)} ימים`;
+  const unit = (n, one, two, many) => (n === 1 ? one : n === 2 ? two : `${n} ${many}`);
+  const rough = m < 60 ? unit(m, "דקה", "2 דק'", "דק'")
+    : m < 1440 ? unit(Math.floor(m / 60), "שעה", "שעתיים", "שע'")
+    : unit(Math.floor(m / 1440), "יום", "יומיים", "ימים");
   const short = line.tone === "over" ? `חריגה ${rough}` : line.tone === "paused" ? "⏸ עצור" : `נותרו ${rough}`;
   return h("span", { class: `badge sla tone-${line.tone}`, title: `SLA ${line.part}: ${line.text}` }, short);
 }
