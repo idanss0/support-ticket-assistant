@@ -627,13 +627,13 @@ async function viewDashboard(root) {
     rangeNote.textContent = `${fmtDay(range.from)} עד ${fmtDay(range.to)} · לפי שעון ישראל`;
     try {
       const d = await api(`/dashboard?${qs(params)}`);
-      render(d);
+      render(d, params);
     } catch (e) {
       body.replaceChildren(errorBox(e, load));
     }
   }
 
-  function render(d) {
+  function render(d, params) {
     const k = d.kpis;
     const kpi = (value, label, sub, onclick, cls = "") =>
       h("button", { class: `kpi ${cls}`, onclick }, h("span", { class: "kpi-label" }, label), h("strong", {}, value),
@@ -682,10 +682,73 @@ async function viewDashboard(root) {
           + `הועברה בלי המלצה: ${r.escalated_not_suggested}`),
         h("h3", { class: "sub-title" }, "קטגוריות עם הכי הרבה \"אין תשובה במסמכים\""),
         barList(ai.not_in_docs_by_category, { labels: { ...L.category, unclassified: "טרם סווג" }, cls: () => "warn",
-          empty: "אין פניות כאלה בטווח" })));
+          empty: "אין פניות כאלה בטווח" })),
+      gapsCard(params, f));
   }
 
   load();
+}
+
+// ---------- Knowledge gaps (app/gaps.py): what the manuals don't answer, grouped by topic ----------
+
+const GAPS_NAMES = {
+  model_off: "הצעות המאמר דורשות חיבור למודל. הקבוצות כאן לפי קטגוריה.",
+  unavailable: "הצעות המאמר לא זמינות כרגע (מכסת המודל). אפשר לרענן בעוד דקה.",
+  later: "לקבוצות חדשות עוד אין הצעה. הן יופיעו בטעינה הבאה, בעוד כחצי דקה.",
+};
+
+function gapsCard(params, f) {
+  const list = h("div", { class: "gaps-list" }, loading());
+  const note = h("p", { class: "muted small" });
+  const partialBox = h("input", { type: "checkbox", checked: !!f.gapPartial,
+    onchange: (e) => { f.gapPartial = e.target.checked; load(); } });
+  const refreshBtn = h("button", { class: "btn small", type: "button", onclick: () => load(true) }, "רענון ההצעות");
+  const card = h("section", { class: "card dash-card gaps-card" },
+    h("div", { class: "dash-card-head" }, h("h2", {}, "פערי ידע"), h("span", { class: "badge ai" }, "AI")),
+    h("p", { class: "muted small" }, "פניות אמיתיות שלא קיבלו תשובה מהמסמכים, מקובצות לפי נושא, עם הצעה למאמר שחסר במאגר. ההצעה היא נקודת פתיחה לצוות המוצר: היא לא כוללת שלבים או ערכים."),
+    h("div", { class: "gaps-tools" },
+      h("label", { class: "switch-label" }, partialBox, h("span", {}, "לצרף גם פניות עם תשובה חלקית")),
+      refreshBtn),
+    note, list);
+  async function load(refresh = false) {
+    const q = qs({ ...params, partial: f.gapPartial ? "1" : "0" });
+    mount(list, loading());
+    try {
+      const d = refresh ? await api(`/dashboard/gaps/refresh?${q}`, { method: "POST" }) : await api(`/dashboard/gaps?${q}`);
+      refreshBtn.disabled = !d.can_refresh;
+      const parts = [`${d.total} פניות בטווח`];
+      if (d.shown < d.total) parts.push(`מוצגות ${d.shown} ב-${d.groups.length} הקבוצות הגדולות`);
+      if (d.demo_left_out) parts.push(`${d.demo_left_out} פניות דמו לא נכללות, כי הטקסט שלהן קבוע`);
+      note.textContent = [parts.join(" · "), GAPS_NAMES[d.names] || ""].filter(Boolean).join(". ");
+      if (!d.groups.length) { mount(list, h("p", { class: "muted small" }, "אין פערים בטווח הזה.")); return; }
+      mount(list, d.groups.map(gapItem));
+    } catch (e) {
+      list.replaceChildren(errorBox(e, () => load()));
+    }
+  }
+  load();
+  return card;
+}
+
+function gapItem(g) {
+  const s = g.suggestion;
+  const cats = g.categories.map((c) => L.category[c] || c).join(", ");
+  return h("article", { class: "gap-item" },
+    h("div", { class: "gap-head" },
+      h("strong", { dir: "auto" }, s ? s.topic : cats),
+      h("span", { class: "gap-count" }, `${g.count} פניות`),
+      g.partial > 0 && h("span", { class: "muted small" }, `${g.partial} עם תשובה חלקית`)),
+    s && h("div", { class: "gap-article" },
+      h("span", { class: "res-label" }, "מאמר מוצע"),
+      h("p", { dir: "auto" }, s.article_title),
+      s.questions.length > 0 && h("ul", { class: "small" }, s.questions.map((x) => h("li", { dir: "auto" }, x))),
+      s.mixed && h("p", { class: "muted small" }, "הקבוצה כוללת כמה בעיות שונות. ההצעה מתייחסת לנפוצה שבהן.")),
+    h("details", { class: "gap-tickets" },
+      h("summary", { class: "small" }, `הפניות (${cats})`),
+      h("ul", {}, g.tickets.map((t) => h("li", {},
+        h("a", { href: `#/ticket/${t.id}` }, h("span", { class: "tid" }, t.id), " ",
+          h("span", { dir: "auto" }, t.subject)),
+        h("span", { class: "muted small" }, ` · ${timeAgo(t.created_at)}`))))));
 }
 
 async function viewTicket(root, id) {

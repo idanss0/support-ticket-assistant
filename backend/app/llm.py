@@ -216,6 +216,10 @@ class FakeProvider:
                     "category": "clinical_question" if clinical else "other", "impact": "none",
                     "procedure_in_progress": False, "measurements_may_be_wrong": False, "likely_sections": [],
                     "search_query": re.sub(r"\s+", " ", ticket)[:200]}
+        if "groups" in props:  # knowledge gaps (app/gaps.py): a plain name per group
+            return {"groups": [{"group": int(n), "topic": f"נושא {n}", "article_title": f"מאמר חסר {n}",
+                                "questions": ["מה הבעיה?", "איך פותרים אותה?", "למי פונים?"], "mixed": False}
+                               for n in re.findall(r'<group n="(\d+)"', user)]}
         ids = re.findall(r"\[(c\d+)\]", user)
         if "passages" in props:  # second look: the fake finds nothing new
             return {"passages": [{"id": i, "helps": False, "part": ""} for i in ids]}

@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 import os
 import threading
 from pathlib import Path
-from datetime import date
+from datetime import date, timedelta
 from typing import Optional
 
 from dotenv import load_dotenv
@@ -18,11 +18,12 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 from .admin import AgentIn, AgentPatch, SettingsIn, gate, registry
-from .dashboard import Filters, build as build_dashboard, matches, with_ as with_filters
+from .dashboard import Filters, build as build_dashboard, il_day, matches, with_ as with_filters
 from .db import open_database
 from .kb import HEB, get_kb, tokenize
 from .llm import ModelError, get_provider
 from .rag import Analysis, Pipeline
+from .gaps import GapAdvisor, build as build_gaps
 from .similar import TicketVectors, similar_to
 from .tickets import (CATEGORIES, EscalateIn, FeedbackIn, RetrievedChunk, Source, Ticket,
                       TicketCreate, TicketStore, TicketUpdate, agent_name, now)
@@ -35,6 +36,7 @@ log = logging.getLogger("api")
 _provider = get_provider()
 pipeline: Optional[Pipeline] = Pipeline(_provider) if _provider else None
 ticket_vectors: Optional[TicketVectors] = TicketVectors(_provider) if _provider else None  # similar tickets
+gap_advisor = GapAdvisor(_provider)  # names for the knowledge gap groups (app/gaps.py)
 _analysis_locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 
@@ -311,6 +313,30 @@ def list_tickets(p: _FilterParams = Depends()) -> list[dict]:
 def dashboard(p: _FilterParams = Depends()) -> dict:
     """All the numbers of the team manager dashboard (docs/DASHBOARD_SPEC.md). Without from / to: last 30 days."""
     return build_dashboard(store.list(), p.filters, now(), _agents_out())
+
+
+def _gap_pool(f: Filters) -> list:
+    """The tickets in the dashboard's range and filters (last 30 days by default), any answer status."""
+    today = il_day(now())
+    f = with_filters(f, date_from=f.date_from or today - timedelta(days=29), date_to=f.date_to or today,
+                     answer_status=None)
+    t_now = now()
+    return [t for t in store.list() if matches(t, f, t_now)]
+
+
+@app.get("/dashboard/gaps")
+def knowledge_gaps(p: _FilterParams = Depends(), partial: str = Query(default="0", pattern="^[01]$")) -> dict:
+    """Knowledge gaps: real tickets the manuals could not answer, grouped by topic, with a suggested article
+    for each group (app/gaps.py). partial=1 adds the tickets that got a partial answer."""
+    return build_gaps(_gap_pool(p.filters), ticket_vectors, gap_advisor, partial == "1")
+
+
+@app.post("/dashboard/gaps/refresh")
+def refresh_knowledge_gaps(p: _FilterParams = Depends(), partial: str = Query(default="0", pattern="^[01]$")) -> dict:
+    """Name every group again (one model call). At most once a minute."""
+    if not gap_advisor.can_refresh():
+        raise HTTPException(429, "refreshed less than a minute ago")
+    return build_gaps(_gap_pool(p.filters), ticket_vectors, gap_advisor, partial == "1", refresh=True)
 
 
 @app.post("/tickets", response_model=Ticket)
