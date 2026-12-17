@@ -18,8 +18,8 @@ Spec: docs/PRD.md. Dashboard spec: docs/DASHBOARD_SPEC.md (Hebrew). Decisions: d
 ```bash
 # backend (Python 3.12, FastAPI)
 cd backend && pip install -r requirements.txt
-GEMINI_API_KEY= DATABASE_URL= pytest -q                                   # full suite, offline
-GEMINI_API_KEY= DATABASE_URL= pytest -q tests/test_sla.py::test_targets_match_the_spec
+GEMINI_API_KEY= DATABASE_URL= python -m pytest -q                                   # full suite, offline
+GEMINI_API_KEY= DATABASE_URL= python -m pytest -q tests/test_sla.py::test_targets_match_the_spec
 uvicorn app.main:app --reload --port 8000
 
 # frontend (static, no build step)
