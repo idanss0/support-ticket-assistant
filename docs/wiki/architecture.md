@@ -4,7 +4,7 @@
 frontend (static SPA)  --HTTP-->  backend (FastAPI)
                                     |- tickets.py   ticket store: memory + write-through to Postgres
                                     |- db.py        Supabase Postgres (tickets, feedback, escalations)
-                                    |- kb.py        manual chunks + BM25 keyword search (+ Hebrew glossary)
+                                    |- kb.py        document chunks + BM25 keyword search (+ Hebrew glossary, Hebrew prefixes)
                                     |- llm.py       Gemini over REST (generate JSON, embed), FakeProvider for tests
                                     |- rag.py       VectorIndex + hybrid retrieval + classify + answer
                                     '- main.py      endpoints
@@ -13,7 +13,7 @@ frontend (static SPA)  --HTTP-->  backend (FastAPI)
 ## Flow for one ticket
 1. **Classify** (`rag.Pipeline.classify`): Gemini returns JSON with a fixed schema: category (8 values),
    urgency (severity table, guide section 12.2), an English search query, and a one-line reason.
-2. **Retrieve** (`rag.Pipeline.retrieve`): the English query is embedded and compared with the 113 chunk
+2. **Retrieve** (`rag.Pipeline.retrieve`): the English query is embedded and compared with the 156 chunk
    vectors (cosine). BM25 runs on the English query and on the original ticket text. The three rankings are
    merged with reciprocal rank fusion; the top 6 chunks go on.
 3. **Answer** (`rag.Pipeline.draft_answer`): Gemini gets only those 6 chunks, numbered [c1]..[c6], and must
@@ -23,8 +23,25 @@ frontend (static SPA)  --HTTP-->  backend (FastAPI)
    escalation to Tier 2.
 
 ## Index
-Built once per server start in a background thread (113 chunks in 3 embedding calls), cached under /tmp.
-Chunks come from `scripts/build_kb.py` (one per manual section, one per table row, with PDF page numbers).
+Built once per server start in a background thread (156 chunks), cached under /tmp by a hash of the chunk texts.
+Chunks come from `scripts/build_kb.py` (one per section, one per table row, with PDF page numbers), which reads
+the document list from `data/manuals/catalog.json`.
+
+## Documents (2026-12-17)
+- English, used for answers (`rag: true`): User and Service Guide (97 chunks), Release Notes 4.2 (16),
+  IT and Network Deployment Guide (34, cited as "IT 2.4"), Knowledge Articles (9, cited as "KA 1.1").
+- Hebrew customer guides (`rag: false`, `customer_ok: true`): update, license, sign-in, images, disk; 21 chunks.
+  They are in the knowledge base screen and its search, never embedded and never in an answer.
+- Two views of one knowledge base: `get_kb()` (all documents: KB screen, `/kb/search`, `/kb/docs`) and
+  `get_rag_kb()` (English only: the Pipeline and `eval.py`).
+- Each Hebrew guide lists the English sections it is based on (`covers`). `GET /tickets/{id}` returns
+  `customer_docs`: the Hebrew guides whose covered sections the answer cited. The ticket page shows them under
+  the sources ("מסמך ללקוח בעברית") with a PDF link and a copy-link button.
+- `/kb/search` takes `lang` (en/he) and `customer=true`. A Hebrew query in hybrid mode puts up to 3 Hebrew guide
+  keyword hits first; the rest is the usual hybrid search. Hebrew BM25 tokens also drop a 1-2 letter prefix
+  (ו ה ב ל מ ש כ) and the plural endings ים/ות, so "ברישיון" finds "רישיון". English tokens are unchanged.
+- References between documents are followed like guide sections: "see IT 5.2" or "KA 2.1" in a passage brings
+  that section in as an extra passage.
 
 ## Env vars (backend)
 | Var | Default | What |

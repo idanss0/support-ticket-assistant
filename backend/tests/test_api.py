@@ -52,8 +52,12 @@ def test_missing_ticket():
 def test_kb_search_error_code_and_hebrew():
     r = client.get("/kb/search", params={"q": "AQ-203"}).json()
     assert r["results"][0]["title"].startswith("AQ-203") and r["results"][0]["page"] == 12
+    # a Hebrew query finds the Hebrew customer guide by its own words, and the English guide through the glossary
     r = client.get("/kb/search", params={"q": "שכחתי סיסמה"}).json()
-    assert r["glossary_terms"] and r["results"][0]["section"].startswith("6.")
+    assert r["glossary_terms"] and r["results"][0]["doc_id"] == "he_signin"
+    assert r["results"][0]["language"] == "he" and r["results"][0]["customer_ok"] is True
+    r = client.get("/kb/search", params={"q": "שכחתי סיסמה", "lang": "en"}).json()
+    assert r["results"][0]["section"].startswith("6.") and r["results"][0]["language"] == "en"
 
 
 def test_kb_search_validation():
@@ -63,7 +67,8 @@ def test_kb_search_validation():
 
 def test_kb_docs_and_pages():
     docs = client.get("/kb/docs").json()
-    assert {d["id"] for d in docs} == {"guide", "release_notes"}
+    assert {d["id"] for d in docs} == {"guide", "release_notes", "it_guide", "articles",
+                                       "he_update", "he_license", "he_signin", "he_images", "he_disk"}
     p = client.get("/kb/pages/guide/14").json()
     assert "11.1" in p["text"]
     assert client.get("/kb/pages/guide/99").status_code == 404

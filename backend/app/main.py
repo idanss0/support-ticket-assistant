@@ -20,7 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from .admin import AgentIn, AgentPatch, SettingsIn, gate, registry
 from .dashboard import Filters, build as build_dashboard, matches, with_ as with_filters
 from .db import open_database
-from .kb import get_kb, tokenize
+from .kb import HEB, get_kb, tokenize
 from .llm import ModelError, get_provider
 from .rag import Analysis, Pipeline
 from .tickets import (CATEGORIES, EscalateIn, FeedbackIn, RetrievedChunk, Source, Ticket,
@@ -192,6 +192,26 @@ def analyze_ticket(t: Ticket, force: bool = False) -> Ticket:
     return t
 
 
+def customer_docs(sources: list) -> list[dict]:
+    """The Hebrew customer guides that cover a section the answer cites (catalog "covers"), so the agent can
+    send the customer a guide in their language. Worked out when the ticket is read, so it follows the catalog."""
+    cited = set()
+    for s in sources:
+        s = s if isinstance(s, dict) else s.model_dump()
+        num = (s.get("section") or "").split(" ")[0].rstrip(".")
+        if num:
+            cited.add((s.get("doc_id"), num))
+    out = []
+    for d in get_kb().docs:
+        if d.get("kind") != "customer_guide":
+            continue
+        hits = [f"{cov['doc_id']} {n}" for cov in d.get("covers", []) for n in cov["sections"] if (cov["doc_id"], n) in cited]
+        if hits:
+            out.append({"id": d["id"], "title": d["title"], "short_he": d.get("short_he", ""), "language": d["language"],
+                        "pdf": d["pdf"], "pages": d["pages"], "covers_cited": hits})
+    return out
+
+
 def _related_from(t: Ticket) -> dict:
     kb = get_kb()
     by_id = {c["id"]: c for c in kb.chunks}
@@ -199,8 +219,7 @@ def _related_from(t: Ticket) -> dict:
     for r in t.retrieved:
         c = by_id.get(r.chunk_id)
         if c:
-            results.append({"chunk_id": c["id"], "doc_id": c["doc_id"], "doc": c["doc"], "section": c["section"],
-                            "title": c["title"], "page": c["page"], "page_end": c["page_end"],
+            results.append({**kb.result_meta(c),
                             "snippet": c["text"] if len(c["text"]) <= 260 else c["text"][:259].rsplit(" ", 1)[0] + "…",
                             "score": r.rrf})
     return {"query": t.search_query, "terms": [], "glossary_terms": [], "results": results, "mode": "hybrid"}
@@ -307,7 +326,7 @@ def get_ticket(tid: str) -> dict:
     if pipeline is not None and not t.analyzed_at and not t.analysis_error:
         analyze_ticket(t)  # sample tickets are analyzed the first time they are opened
     related = _related_from(t) if t.retrieved else get_kb().search(t.text, limit=5)
-    return {**t.model_dump(mode="json"), "related": related}
+    return {**t.model_dump(mode="json"), "related": related, "customer_docs": customer_docs(t.sources)}
 
 
 @app.post("/tickets/{tid}/analyze", response_model=Ticket)
@@ -462,25 +481,32 @@ def kb_docs() -> list[dict]:
 
 @app.get("/kb/search")
 def kb_search(q: str = Query(min_length=2, max_length=300), limit: int = Query(default=8, ge=1, le=20),
-              mode: str = Query(default="auto", pattern="^(auto|keyword)$")) -> dict:
+              mode: str = Query(default="auto", pattern="^(auto|keyword)$"),
+              lang: str = Query(default="", pattern="^(|en|he)$"), customer: bool = False) -> dict:
     """auto = hybrid (embeddings + keywords) when the model is connected; keyword = BM25 only
-    (used for search-as-you-type, so typing does not spend embedding calls)."""
+    (used for search-as-you-type, so typing does not spend embedding calls).
+    lang / customer filter by the document's language and whether it can be sent to a customer.
+    Hybrid search covers the English documents the AI answers from; for a Hebrew query the Hebrew customer
+    guides that match its words (up to 3) come first."""
     kb = get_kb()
-    if pipeline is not None and mode == "auto":
+    if pipeline is not None and mode == "auto" and lang != "he":
         try:
-            hits = pipeline.retrieve(q, extra_keyword_query=q, k=limit)
+            hits = pipeline.retrieve(q, extra_keyword_query=q, k=limit if not customer else 20)
             words = set(tokenize(q))
-            results = [{"chunk_id": h["chunk_id"], "doc_id": h["doc_id"], "doc": h["doc"], "section": h["section"],
-                        "title": h["title"], "page": h["page"], "page_end": h["page_end"],
-                        "snippet": kb._snippet(h["text"], words), "score": h["rrf"]} for h in hits]
+            by_id = {c["id"]: c for c in kb.chunks}
+            results = [{**kb.result_meta(by_id[h["chunk_id"]]), "snippet": kb._snippet(h["text"], words),
+                        "score": h["rrf"]} for h in hits if kb.doc_ok(h["doc_id"], lang, customer)][:limit]
             if results:
                 top = results[0]["score"] or 1.0
                 for r in results:
                     r["score"] = round(r["score"] / top, 3)
+            if lang != "en" and HEB.search(q):  # a Hebrew query: the matching Hebrew guides come first
+                guides = kb.search(q, 3, lang="he")["results"]
+                results = guides + results[:max(limit - len(guides), 1)]
             return {"query": q, "terms": [], "glossary_terms": [], "results": results, "mode": "hybrid"}
         except ModelError as e:
             log.warning("semantic search failed, keyword only: %s", e)
-    return {**kb.search(q, limit), "mode": "keyword"}
+    return {**kb.search(q, limit, lang=lang, customer_only=customer), "mode": "keyword"}
 
 
 @app.get("/kb/pages/{doc_id}/{page}")
