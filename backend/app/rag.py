@@ -210,8 +210,9 @@ Rules:
      error code), not when it only shares a word. Never say that a version fixes something unless a passage
      says so.
    - Fixed in a newer version than the installed one, and it is the ticket's problem: say in which version it
-     was fixed and say in plain words that updating to that version or later is recommended, together with
-     any steps or workaround the other passages give for now.
+     was fixed and say in plain words that updating to that version or later is recommended. Until then,
+     add a workaround only if a passage gives one for this same problem; do not add steps meant for a
+     different situation as a stopgap.
    - The installed version already has the fix for the ticket's problem: say that the installed version
      already includes that fix and do not say that updating would fix it. Then give the steps from the other
      passages.

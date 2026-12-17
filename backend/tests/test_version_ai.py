@@ -149,4 +149,5 @@ def test_answer_prompt_drops_steps_the_ticket_rules_out():
     system = next(s for s, u, sch in reversed(Records.calls) if "status" in sch.get("properties", {}))
     assert "only when the ticket itself rules out its situation" in system
     assert "Vague tickets rule nothing out" in system
+    assert "do not add steps meant for a\n     different situation as a stopgap" in system
     assert "updating to that version or later is recommended" in system
