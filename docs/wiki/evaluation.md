@@ -399,3 +399,62 @@ Still wrong or open:
 - H42 urgency comes out critical (expected medium); 12.2 supports critical when measurements may be wrong. Urgency labels on the blind sets still wait for Idan.
 
 How much to trust this: answers move between runs with no code change (5-8 tickets change status run to run), so a one-ticket difference is noise. T30, T35, H36 and H41 were looked at while fixing, so they no longer count as clean tests. Blind set 4 was seen before runs 8 and 9. No fully unseen set has been run on the final version.
+
+## Runs 12-14: version-aware answers (dev, 2026-12-17)
+
+What changed (decision 11): the ticket's installed version goes to triage and to the answer step, and every
+fixed or known issue passage from the release notes gets a "Version check" line computed in code. New set:
+data/tickets/version_tickets.json, six paired tickets written with their expectations before the first run:
+
+| Ticket | Version | Problem | Expected |
+|---|---|---|---|
+| V01 (he) / V02 (en) | 4.2.0 / 4.2.3 | worklist fails on Hebrew names, AQ-108 | V01: fixed in 4.2.1, recommend updating. V02: fix already installed, no update advice |
+| V03 (en) / V04 (he) | 4.2.1 / 4.2.2 | Node service stops on runs over 2000 frames, AQ-903 | V03: fixed in 4.2.2, update. V04: fix already installed, restart and collect logs |
+| V05 (he) | 4.2.2 | sign-in fails for a 24-character user name, AQ-604 | fixed in 4.2.3, update |
+| V06 (en) | 4.2.3 | LV analysis won't start at 7.5 fps, AQ-405 | known issue KI-4203, record at 15 fps or more, no fixed version |
+
+The score "Version rule" checks that the fix version is named where it should be and that no version newer
+than the installed one is mentioned where none fixes it (versions after "section" are ignored).
+
+Each run: the 27 held-out tickets (T21-H47) plus V01-V06 through the deployed backend
+(ANALYZE_HOLDOUT_ON_START=1), logs in data/eval/holdout4-6_versions_gemini_2026-12-17.log.
+
+- Run 12 (92bfa62): held-out tickets with no version, and up to 2 fixed or known issue passages from ranks 7-12
+  added to the answer. Version set 6/6 on the version rule. Held-out answer vs escalate 26/27 (T24 partial).
+  Two problems: T23 ("not enough memory" message) was told its problem was fixed in 4.2.2, from one of the
+  added passages (4.2.2 fixed the Node service stopping on large series, a different problem); and with
+  "unknown" in the prompt most replies asked for the version. On all six version tickets the right release
+  note ranked first anyway, so the added passages helped nothing. Dropped them.
+- Run 13 (5336eb6): held-out tickets with version 4.2.3 (HOLDOUT_VERSION), top 6 only. T23 no longer claims a
+  fix. Version set 6/6. But 17 of 27 replies still asked the customer for the version that the form gave:
+  the answer rule that asks for missing details listed "the version" as an example.
+- Run 14 (79724d3): the request for details leaves the version out when it is known, and when the installed
+  version already has the fix the reply says so. 1 of 27 replies still asks for the version (T28).
+
+| Set | Measure | Run 11 | Run 12 | Run 13 | Run 14 |
+|---|---|---|---|---|---|
+| Version tickets (6) | version rule | - | 6/6 | 6/6 | 6/6 |
+| Version tickets (6) | answer vs escalate | - | 6/6 | 6/6 | 6/6 |
+| Version tickets (6) | cites an expected page | - | 5/6 | 6/6 | 6/6 |
+| Idan's 10 | answer vs escalate | 10/10 | 9/10 | 10/10 | 10/10 |
+| Idan's 10 | cites an expected page | 7/8 | 6/8 | 6/8 | 7/8 |
+| Blind 2 (5) | answer vs escalate | 4/5 | 5/5 | 5/5 | 5/5 |
+| Blind 3 (6) | answer vs escalate | 6/6 | 6/6 | 5/6 | 6/6 |
+| Blind 4 (6) | answer vs escalate | 5/6 | 6/6 | 6/6 | 6/6 |
+
+Read by hand in run 14:
+- V02 and V04 now open with "the installed version already includes this fix, so updating would not fix this
+  problem", then the guide's steps (Verify on the worklist node; restart the Node service, and collect
+  diagnostics if it stops again).
+- V01 says the fix is in 4.2.1, newer than the installed 4.2.0, so the site doesn't have it yet, but it doesn't
+  say "update" in so many words, and it adds the generic AQ-108 cause (worklist server down or wrong AE title),
+  which doesn't fit a list that loads fine with English names.
+- V05 recommends 4.2.3, then gives the generic AQ-604 cause (domain controller unreachable) and the emergency
+  local account. The guide gives that account for when nobody can sign in, not for one user. Wrong for this
+  ticket; it is the old "neighbouring topic" weakness, not a version problem.
+- T34 (calibration "invalid" after an update) gets a line that the 4.2.1 calibration fix is already installed.
+  A different calibration problem, so the line is noise, though not wrong.
+
+How much to trust this: the six version tickets were written by the same session that wrote the rules, and
+runs 13-14 were tuned on them, so they show the mechanism works, not how often it works on new tickets.
+Runs move a ticket or two with no code change (H36 flipped to "not in docs" in run 13 and back in run 14).
