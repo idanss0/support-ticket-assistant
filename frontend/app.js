@@ -931,6 +931,19 @@ async function viewTicket(root, id, keepScroll = false) {
   }
   showTitle();
 
+  // The installed version, changed in place like status and urgency (options from the settings list).
+  const versionField = versionSelect(t.product_version);
+  versionField.setAttribute("aria-label", "גרסה");
+  versionField.removeAttribute("dir"); // same side as the other selects in the panel
+  versionField.addEventListener("change", (e) => {
+    const v = e.target.value;
+    if (!v || v === t.product_version) return;
+    // the draft was written for the old version (fixed in a later version, known issues)
+    patch({ product_version: v }, t.analyzed_at && t.answer_by === "model"
+      ? "הגרסה עודכנה. הטיוטה נכתבה לפי הגרסה הקודמת, ואפשר להריץ ניתוח מחדש."
+      : "הגרסה עודכנה");
+  });
+
   // One panel with every field of the ticket, as in Zendesk's and Jira's side bar.
   const field = (label, control) => h("div", { class: "prop" }, h("span", { class: "prop-label muted small" }, label), control);
   const details = h("section", { class: "card details-panel" },
@@ -943,7 +956,7 @@ async function viewTicket(root, id, keepScroll = false) {
       field("קטגוריה", selectField("category", L.category, t.category)),
       field("נפתחה על ידי", h("span", {}, t.opened_by ? agentName(t.opened_by) : "לא ידוע")),
       field("ערוץ", h("span", {}, L.channel[t.channel] || t.channel)),
-      field("גרסה", h("span", { dir: "ltr" }, t.product_version || "לא ידועה")),
+      field("גרסה", versionField),
       field("שפה", h("span", {}, t.language === "he" ? "עברית" : "English")),
       field("התקבלה", h("span", {}, fmtTime(t.created_at))),
       field("עדכון אחרון", h("span", { title: fmtTime(t.updated_at) }, timeAgo(t.updated_at)))));

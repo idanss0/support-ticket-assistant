@@ -95,13 +95,31 @@ def test_create_requires_a_version_from_the_list():
 def test_version_can_be_changed_and_is_logged():
     tid = client.post("/tickets", json=NEW).json()["id"]
     assert client.patch(f"/tickets/{tid}", json={"product_version": "5.0.0"}).status_code == 422
+    before = client.get(f"/tickets/{tid}").json()["product_version"]
     t = client.patch(f"/tickets/{tid}", json={"product_version": "4.2.3"}).json()
-    assert t["product_version"] == "4.2.3" and t["events"][-1]["text"] == "גרסה: 4.2.3"
+    assert t["product_version"] == "4.2.3" and t["events"][-1]["type"] == "version"
+    assert t["events"][-1]["text"] == f"הגרסה שונתה מ-{before} ל-4.2.3"
     n = len(t["events"])
     t = client.patch(f"/tickets/{tid}", json={"product_version": "4.2.3"}).json()
     assert len(t["events"]) == n  # unchanged: no new event
     t = client.patch(f"/tickets/{tid}", json={"status": "open"}).json()
     assert t["product_version"] == "4.2.3"  # other changes keep the version
+
+
+def test_version_set_on_a_ticket_with_no_version_is_logged_as_set():
+    tid = client.post("/tickets", json=NEW).json()["id"]
+    t = main.store.get(tid)
+    t.product_version = ""  # a ticket saved before the field existed
+    main.store.save(t)
+    t = client.patch(f"/tickets/{tid}", json={"product_version": "4.2.2"}).json()
+    assert t["product_version"] == "4.2.2" and t["events"][-1]["text"] == "הגרסה נקבעה: 4.2.2"
+
+
+def test_version_patch_rejects_empty_and_junk():
+    tid = client.post("/tickets", json=NEW).json()["id"]
+    for bad in ["", "   ", "<b>4.2.2</b>", "x" * 21]:
+        assert client.patch(f"/tickets/{tid}", json={"product_version": bad}).status_code == 422
+    assert client.get(f"/tickets/{tid}").json()["product_version"] == "4.2.1"
 
 
 def test_meta_lists_versions_and_each_sites_latest():
