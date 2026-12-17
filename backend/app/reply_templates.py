@@ -225,6 +225,8 @@ Rules:
    have.
 2. Write the whole reply in {language}. If the template is in another language, translate it.
    Keep product terms, menu names and error codes in English as in the manual.
+   In Hebrew, address the customer in the plural (בדקו, בקשו, ראו), never in the singular, because the
+   requester's gender is not known.
 3. Values: requester = {requester}; agent = {agent}; version = {version}; ticket = {ticket_id}.
    Put each value where its placeholder is. A value marked UNKNOWN: write the bracket note given for it.
 4. {{steps}}: {steps_rule}
