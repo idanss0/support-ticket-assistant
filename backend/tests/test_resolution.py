@@ -195,3 +195,17 @@ def test_notes_are_capped_per_ticket(api):
     r = api.patch(f"/tickets/{tid}", json={"status": "pending", "status_note": "waiting for logs"})
     assert r.status_code == 409
     assert api.get(f"/tickets/{tid}").json()["status"] == "new"
+
+
+def test_demo_resolutions_fit_the_category():
+    from app.demo import CLOSE_MIX, HARDWARE
+    for t in generate(datetime(2026, 12, 17, tzinfo=timezone.utc)):
+        if t.status != "resolved":
+            continue
+        code = t.resolution_code
+        if t.category == "clinical_question":
+            assert code == "referred"
+        if code == "field_service":
+            assert t.category in HARDWARE
+        if t.escalation is None and t.answer_status not in ("needs_more_info", "clinical"):
+            assert code in CLOSE_MIX[t.category], (t.id, t.category, code)
