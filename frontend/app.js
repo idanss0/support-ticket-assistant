@@ -478,7 +478,7 @@ function lineChart(series) {
     s("text", { x: L - 6, y: y(g * step) + 4, class: "tick", "text-anchor": "end" }, g * step)));
   const every = Math.ceil(pts.length / 6);
   const xt = pts.map((p, i) => (i % every === 0 || i === pts.length - 1) &&
-    s("text", { x: x(i), y: H - 8, class: "tick", "text-anchor": "middle" }, fmtDay(p.start)));
+    s("text", { x: x(i), y: H - 8, class: "tick", "text-anchor": i === pts.length - 1 && i ? "end" : "middle" }, fmtDay(p.start)));
   const path = (key, from, to) => pts.slice(from, to).map((p, j) =>
     `${j ? "L" : "M"}${x(from + j).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
   const line = (key) => partial
@@ -808,6 +808,8 @@ function answerSegments(text) {
 }
 
 function withCitations(text, terms) {
+  // "...the catheter size (Guide, p. 15)." -> "...the catheter size. [p. 15]", so a lone full stop never wraps after the chip
+  text = text.replace(new RegExp(`\\s*(${CITE_RE.source})([.,;:])`, "g"), "$3 $1");
   const out = [];
   let last = 0;
   for (const m of text.matchAll(CITE_RE)) {
