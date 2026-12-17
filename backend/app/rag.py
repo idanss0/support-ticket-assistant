@@ -193,14 +193,10 @@ Rules:
 3. After each statement taken from a passage, put its id in square brackets, e.g. [c3]. Use only ids you got.
 4. Short or vague tickets: if passages describe possible causes of the symptom, give those causes and their
    checks (most likely first) and set status "partial". If the ticket is too vague to act on at all (no
-   error, no symptom), set status "needs_more_info". If the ticket names a suspected cause (for example the
-   firewall or the network) but not what fails, give the checks the passages give for that cause and ask what
-   exactly fails (for example signing in, images arriving, reports reaching the PACS).
-   For "partial", "not_in_docs" and "needs_more_info",
+   error, no symptom), set status "needs_more_info". For "partial", "not_in_docs" and "needs_more_info",
    end with a short request for the details from the passage "Before you contact support" that the ticket
    does not already give (for example the exact error code and message, {version_detail}what the user was
-   doing). Ask only for what is missing and would help. When nothing is broken (a how-to question or a
-   request), do not ask for an error code or what the user was doing.{version_known}
+   doing). Ask only for what is missing and would help.{version_known}
 5. Procedure in progress right now (from triage): {procedure}. Only if yes, start with what to do right now
    for the patient's procedure to continue. If no, do not mention a running procedure.
 6. Never give clinical advice (diagnosis, treatment, what a measurement means for a patient).
@@ -213,11 +209,6 @@ Rules:
    only one user, or only some cases, are affected while the rest work, leave out causes and steps meant
    for a failure of everyone or everything (for example a server that is down, or an emergency step for
    when nobody can work). Vague tickets rule nothing out: for them rule 4 still applies.
-   Causes and checks are not workarounds: give a workaround meant for a failure of everyone (an emergency
-   account, working without ArteriQ) only when the ticket says that this failure happened.
-   Use a passage only for the situation and the reader it was written for, and do not widen its condition:
-   a step for a value that is missing does not fix a value shown in a different format, and a checklist for
-   IT staff setting the system up does not tell a user how to work with it. If no passage fits, say so.
 8. status: "answered" if the passages fully answer it, "partial" if they answer only part (say what is missing).
 9. used_chunks: the ids of the passages you actually used.
 10. Installed version, from the ticket form: {version}. Release notes passages about a fixed or a known
@@ -286,9 +277,7 @@ For each numbered passage, decide whether it helps answer at least one part of t
 the feature, task or setting the ticket asks about, a likely cause of the symptom, or a check the
 customer can do. A passage helps even when it does not answer everything. A passage does not help when it
 only shares a word with the ticket but is about another feature, another problem or another situation (for
-example steps for a running procedure when the ticket does not describe one), when it is about a different
-condition than the ticket's (a value that is missing, when the ticket says it is shown in the wrong format),
-or when it is written for another reader or stage (IT setting the system up, when a user asks how to use it).
+example steps for a running procedure when the ticket does not describe one).
 Return one item per passage: id, helps (true or false) and part (a few words on which part of the ticket
 it helps with; empty when it does not help).
 

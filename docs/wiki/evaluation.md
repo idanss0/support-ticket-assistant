@@ -586,3 +586,48 @@ update). N51 shows none, which is right since nothing it cited is covered by a g
 How much to trust this: one run, and runs move a ticket or two with no code change. The new documents did not
 cost anything on routing (32/32 held-out, 19/20 samples). Two of Idan's five tickets get a weak answer, and one
 was cut off. Not fixed here: the cut answer would need a check that retries when the reply ends mid-word.
+
+## Run 19: fixes for run 18 (dev, 2026-12-17)
+
+Commit a387234 on dev, on Idan's "fix first". Two kinds of change:
+- Code: a reply that ends in the middle of a sentence (last character a letter, a digit or a comma) is sent back
+  to the model once with the reason, like a reply in the wrong language. In 256 logged replies only N50's cut
+  reply ended that way. Gemini's finishReason is now logged when it is not STOP.
+- Prompt: rules aimed at N49 (ask what fails when the ticket only names a suspected cause, no emergency account
+  unless everyone fails), N51 (a checklist for IT setting the system up is not a guide for a user) and H44 (a step
+  for a missing value does not fix a wrong format), plus "don't ask for an error code when nothing is broken".
+  These rules were written while looking at N49, N51 and H44, so those three are no longer unseen tickets.
+
+Same startup run as run 18 (all 58 tickets, flags reset to 0 afterwards). Log:
+data/eval/run19_fixes_gemini_2026-12-17.log.
+
+| Set | Measure | Run 18 | Run 19 |
+|---|---|---|---|
+| Samples (20) | answer vs escalate | 19/20 | 19/20 |
+| Version tickets (6) | version rule | 6/6 | 6/6 |
+| Held-out (32) | answer vs escalate | 32/32 | 30/32 |
+| Held-out (24) | cites an expected page | 18/24 | 19/24 |
+
+Read by hand:
+- N50: no longer cut. The reply is whole (license move, guide 5.5). The code fix works.
+- N49: not fixed. It still offers the emergency local account and still doesn't ask what fails.
+- N51: not fixed. It still lists the IT acceptance checklist as if it were first steps for a user.
+- H44: partly. It still says "empty or wrong" for a field the article only covers when empty, but now says the
+  date format itself is not covered.
+- New failures: T24 (freeze on export) used to ask for details and now lists general slowness causes as if they
+  answered it. H45 (two records for one patient after an emergency registration) now answers only "don't merge
+  studies of different patients" and drops the line that the merge itself is not covered. That is the passage
+  stretched to a situation it was not written for, the exact thing the new rule tried to stop.
+- V05 kept clean (recommends 4.2.3, no emergency account). T08 (nobody can sign in) still gets the emergency
+  account, which is right.
+
+Decision: the prompt rules came out (dev, branch feature/revert-prompt-rules). They fixed none of their three
+targets and broke two tickets that were right. The cut-reply check and the finishReason log stay. After the
+revert the answer and check prompts are the same as in run 18, so run 18's quality numbers describe them;
+the only code difference is the cut-reply retry, which runs only on a reply that ends mid-sentence. Not rerun
+with Gemini after the revert.
+
+Known weak spots that stay open: N49 (firewall ticket gets the emergency account), N51 (first-time use gets the IT
+checklist), H44 (stretches article 4.1). Flash-lite did not follow narrow prompt rules for these; a real fix
+would need a different approach (for example a separate check of each cited step against the ticket's
+situation), not more prompt text.
