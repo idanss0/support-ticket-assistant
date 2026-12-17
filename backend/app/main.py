@@ -92,10 +92,13 @@ def _analyze_holdout() -> None:
     path = Path(__file__).parent / "kb" / "holdout_tickets.json"
     items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
+    # HOLDOUT_VERSION: the version to use for held-out tickets that have none (empty = unknown)
+    default_version = os.getenv("HOLDOUT_VERSION", "")
     for h in items:
         try:
-            a = pipeline.analyze(h["text"], h["language"], h.get("version", ""))
-            rec = {"id": h["id"], "holdout": True, "language": h["language"], "version": h.get("version", ""),
+            version = h.get("version") or default_version
+            a = pipeline.analyze(h["text"], h["language"], version)
+            rec = {"id": h["id"], "holdout": True, "language": h["language"], "version": version,
                    "category": a.category,
                    "urgency": a.urgency, "answer_status": a.answer_status, "search_query": a.search_query,
                    "sources": a.sources, "retrieved": [{"doc": r["doc"], "page": r["page"], "title": r["title"][:60]}

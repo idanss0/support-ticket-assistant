@@ -109,3 +109,19 @@ Confirmed by Idan on 2026-12-16.
    the ticket. The inbox filters by version (including "unknown") and the dashboard has a breakdown by version
    with drill-down. The release days are invented; the release notes themselves have no dates.
 
+
+11. Version-aware answers (2026-12-17, Idan accepted the defaults).
+   The ticket's version goes to triage and to the answer step. Whether a release notes passage applies is
+   worked out in code, not left to the model: for a fixed issue (release notes 2, "Version: X") and a known issue
+   with a range (release notes 3, "Affects: A to B") the passage gets a "Version check" line that says whether
+   the installed version already has the fix, is older than the fix, or falls in the affected range. Comparing
+   version strings is the kind of thing models get wrong, and a wrong "update to 4.2.2" sends a hospital
+   through an upgrade for nothing. The answer rules then say: use a fixed or known issue only when it is the
+   same problem as the ticket; name the fix version and recommend updating only when it is newer than the
+   installed one; never say a version fixes something unless a passage says so; with an unknown version, name
+   the fix version and ask for theirs (Help > About). A first version also passed up to 2 fixed or known issue
+   passages from ranks 7 to 12 to the answer step. The dev run showed it was not needed (on all six version
+   tickets the release note ranked first) and that it did harm (T23, "not enough memory", was told its problem
+   was fixed in 4.2.2, which fixed a different memory problem), so only the top 6 go to the answer. The version is cleaned against the version pattern before it reaches a prompt,
+   so a free-text value can't carry instructions. Changing a ticket's version does not re-run the analysis; the
+   screen says the draft was written for the old version and offers a re-analysis.

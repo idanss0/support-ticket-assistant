@@ -289,7 +289,6 @@ CLINICAL_REPLY = {
 
 _FIXED_IN = re.compile(r"^Version:\s*(\d{1,3}\.\d{1,3}\.\d{1,3})\b")
 _AFFECTS = re.compile(r"Affects:\s*(\d{1,3}\.\d{1,3}\.\d{1,3})\s+to\s+(\d{1,3}\.\d{1,3}\.\d{1,3})\b")
-MAX_VERSION_EXTRA = 2  # fixed or known issue passages added from ranks below the top 6
 
 
 def clean_version(version: str | None) -> str:
@@ -539,11 +538,9 @@ class Pipeline:
         return _SECTION_REF.sub(sub, c["text"])
 
     def draft_answer(self, text: str, language: str, chunks: list[dict], procedure_in_progress: bool = False,
-                     picked: list[str] | None = None, version: str = "",
-                     version_extra: list[dict] | None = None) -> dict:
+                     picked: list[str] | None = None, version: str = "") -> dict:
         version = clean_version(version)
-        extra = [c for c in version_extra or [] if c not in chunks]
-        extra += [c for c in self.referenced_sections(chunks) if c not in extra]
+        extra = list(self.referenced_sections(chunks))
         extra += [c for c in self.picked_sections(chunks + extra, picked or []) if c not in extra]
         given = chunks + extra
         if not procedure_in_progress:
@@ -670,11 +667,10 @@ class Pipeline:
             reset()
         version = clean_version(version)
         cls = self.classify(text, version)
-        wide = self.retrieve(cls["search_query"], extra_keyword_query=text, k=TOP_K * 2)
-        chunks = wide[:TOP_K]
-        # a fixed or known issue that ranked just below the top 6 still goes to the answer step, where the
-        # version check says whether it applies; the retrieved list (and the eval) stays the top 6
-        version_extra = [c for c in wide[TOP_K:] if is_version_issue(c)][:MAX_VERSION_EXTRA]
+        # Only the top 6 go to the answer step. An earlier version also added fixed or known issues from
+        # ranks 7-12; on the dev run of 2026-12-17 that added nothing for the six version tickets (their
+        # release note ranked first) and led to a fix being claimed for an unrelated ticket (T23).
+        chunks = self.retrieve(cls["search_query"], extra_keyword_query=text, k=TOP_K)
         retrieved = [{k: c[k] for k in ("chunk_id", "doc_id", "doc", "section", "title", "page", "rrf", "cosine")}
                      for c in chunks]
         triage = {k: cls.get(k) for k in ("impact", "procedure_in_progress", "measurements_may_be_wrong",
@@ -686,7 +682,7 @@ class Pipeline:
             return Analysis(**base, answer_status="clinical", answer=CLINICAL_REPLY[language],
                             escalation_suggested="clinical", model=_model_label(self.provider))
         ans = self.draft_answer(text, language, chunks, bool(cls.get("procedure_in_progress")),
-                                cls.get("likely_sections") or [], version, version_extra)
+                                cls.get("likely_sections") or [], version)
         escalate = "not_in_docs" if ans["status"] == "not_in_docs" else None
         return Analysis(**base, answer_status=ans["status"], answer=ans["answer"], sources=ans["sources"],
                         escalation_suggested=escalate, model=_model_label(self.provider))
