@@ -139,3 +139,13 @@ def test_unknown_version_may_be_asked_for():
     Pipeline(Records()).analyze("Node service stops, AQ-903", "en", "")
     system = next(s for s, u, sch in reversed(Records.calls) if "status" in sch.get("properties", {}))
     assert "message, the version," in system and "already known from the form" not in system
+
+
+def test_answer_prompt_drops_steps_the_ticket_rules_out():
+    """V05 (run 14): one user failed AQ-604 and the answer still gave the 'nobody can sign in'
+    emergency account. The prompt now tells the model to drop causes and steps the ticket rules out."""
+    Records.calls = []
+    Pipeline(Records()).analyze("One user gets AQ-604, all other users sign in fine", "en", "4.2.2")
+    system = next(s for s, u, sch in reversed(Records.calls) if "status" in sch.get("properties", {}))
+    assert "only if it fits what the ticket says" in system
+    assert "updating to that version or later is recommended" in system

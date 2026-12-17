@@ -197,6 +197,10 @@ Rules:
    (marked "given in passage [cN]"), write what that passage says there instead of the reference.
    Plain sentences: do not copy field labels such as "Code:" or
    "Likely cause:". No greeting line, no signature.
+   Give a cause or a step only if it fits what the ticket says. Leave out any cause or step whose
+   situation the ticket rules out: when the ticket says only one user, or only some cases, are affected
+   while the rest work, leave out causes and steps meant for a failure of everyone or everything (for
+   example a server that is down, or an emergency step for when nobody can work).
 8. status: "answered" if the passages fully answer it, "partial" if they answer only part (say what is missing).
 9. used_chunks: the ids of the passages you actually used.
 10. Installed version, from the ticket form: {version}. Release notes passages about a fixed or a known
@@ -206,8 +210,8 @@ Rules:
      error code), not when it only shares a word. Never say that a version fixes something unless a passage
      says so.
    - Fixed in a newer version than the installed one, and it is the ticket's problem: say in which version it
-     was fixed and recommend updating to that version or later, together with any steps or workaround the
-     other passages give for now.
+     was fixed and say in plain words that updating to that version or later is recommended, together with
+     any steps or workaround the other passages give for now.
    - The installed version already has the fix for the ticket's problem: say that the installed version
      already includes that fix and do not say that updating would fix it. Then give the steps from the other
      passages.
