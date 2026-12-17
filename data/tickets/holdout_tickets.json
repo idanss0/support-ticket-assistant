@@ -794,5 +794,193 @@
       "answer_should": "A second or room display is not described; only display requirements (1920x1080 minimum, 2560x1440 medical grade recommended) and graphics card requirements are given; escalate.",
       "labels": "draft by Claude, urgency to confirm by Idan"
     }
+  },
+  {
+    "id": "N48",
+    "language": "he",
+    "text": "אני מקבל הודעת שגיאה שיש לי חסימה של המשתמש",
+    "author": "Idan, 2026-12-17, written for the new documents after he was told which topics they cover (topic-aware, not blind); expectations drafted by Claude from the documents before the run",
+    "expected": {
+      "category": "access",
+      "acceptable_categories": [
+        "access"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 7
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        }
+      ],
+      "answer_should": "Account locked after 5 failed sign-ins (AQ-602): wait 15 minutes or an administrator unlocks it (Settings > Users > Unlock); with Directory sign-in, lockouts are handled by hospital IT. Hebrew sign-in guide offered to the customer.",
+      "labels": "draft by Claude from the documents, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "N49",
+    "language": "he",
+    "text": "לא מצליח להתחבר למערכת, חומת אש לא תקינה",
+    "author": "Idan, 2026-12-17, written for the new documents after he was told which topics they cover (topic-aware, not blind); expectations drafted by Claude from the documents before the run",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images",
+        "access",
+        "installation_update",
+        "other"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ IT and Network Deployment Guide",
+          "page": 2
+        },
+        {
+          "doc": "ArteriQ IT and Network Deployment Guide",
+          "page": 3
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 12
+        }
+      ],
+      "answer_should": "Vague: ask what does not connect (images, PACS, sign-in, license). Give the firewall facts from the IT guide: connection list (2.4), the workstation inbound rule for TCP 11112 that a group policy can remove (3.1), testing with Verify and the echo from the other side (3.2); LDAPS 636 for directory sign-in (6.3). No invented ports.",
+      "labels": "draft by Claude from the documents, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "N50",
+    "language": "he",
+    "text": "קיבלת מחשב חדש ואני לא מצליח להכנס למערכת",
+    "author": "Idan, 2026-12-17, written for the new documents after he was told which topics they cover (topic-aware, not blind); expectations drafted by Claude from the documents before the run",
+    "expected": {
+      "category": "licensing",
+      "acceptable_categories": [
+        "licensing",
+        "access",
+        "installation_update"
+      ],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 6
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 15
+        },
+        {
+          "doc": "ArteriQ Knowledge Articles",
+          "page": 1
+        }
+      ],
+      "answer_should": "A new PC changes the hardware ID, so the node-locked license must be transferred (UG 5.5, AQ-203 in 11.7): deactivate on the old PC if it works, otherwise send support both hardware IDs; a temporary 7-day license is possible; KA 1.2 for the full move. Ask for the exact error, since it may be a sign-in problem instead.",
+      "labels": "draft by Claude from the documents, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "N51",
+    "language": "he",
+    "text": "איך אני משתמש במערכת בפעם הראשונה?",
+    "author": "Idan, 2026-12-17, written for the new documents after he was told which topics they cover (topic-aware, not blind); expectations drafted by Claude from the documents before the run",
+    "expected": {
+      "category": "other",
+      "acceptable_categories": [
+        "other",
+        "analysis_reports",
+        "installation_update",
+        "access"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info",
+        "not_in_docs"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        },
+        {
+          "doc": "ArteriQ Knowledge Articles",
+          "page": 3
+        },
+        {
+          "doc": "ArteriQ IT and Network Deployment Guide",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 7
+        }
+      ],
+      "answer_should": "No getting-started guide exists. A fair reply points to the daily workflow (UG 8: open a study, choose frames, calibrate, measure, report) and the training studies (KA 6.1), and asks what the user wants to do or which role they have. Must not invent a tutorial.",
+      "labels": "draft by Claude from the documents, urgency to confirm by Idan"
+    }
+  },
+  {
+    "id": "N52",
+    "language": "he",
+    "text": "איך אני מעדכן לגרסה העדכנית?",
+    "author": "Idan, 2026-12-17, written for the new documents after he was told which topics they cover (topic-aware, not blind); expectations drafted by Claude from the documents before the run",
+    "expected": {
+      "category": "installation_update",
+      "acceptable_categories": [
+        "installation_update"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 5
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 5
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        }
+      ],
+      "answer_should": "UG 4.3 steps: no open analysis or incoming images, not on a procedure day; back up the database (9.4); run the installer; C-ECHO to the PACS and open a study after. From 3.x: migration up to 30 minutes, license conversion (RN 4). Must not invent a version number or a download link. Hebrew update guide offered to the customer.",
+      "labels": "draft by Claude from the documents, urgency to confirm by Idan"
+    }
   }
 ]
