@@ -10,7 +10,7 @@ Spec: docs/PRD.md. Dashboard spec: docs/DASHBOARD_SPEC.md (Hebrew). Decisions: d
 1. Always plan before you change code. Show the plan, then execute. Plan with the stronger model and execute with the faster one: in Claude Code, run `/model opusplan` (a CLAUDE.md line cannot switch the model by itself).
 2. After each change: an end-to-end check (frontend -> /tickets), a regression run of the full test suite (below), and edge cases (empty text, very long text, Hebrew, English, a question the manuals don't cover).
 3. Run the /security-review skill at every stage. API keys only in env vars, never in code or commits.
-4. Git: the project lives in the GitHub repo with two long-lived branches, `main` and `dev`. Every new feature gets its own branch from `dev` and merges back into `dev`. Nothing ever goes into `main` without an explicit instruction from Idan. Commit after each finished piece of code.
+4. Git: the project lives in the GitHub repo with two long-lived branches, `main` and `dev`. Every new feature gets its own branch from `dev` and merges back into `dev`. Once a feature branch is merged into `dev`, delete it (locally and on GitHub). Nothing ever goes into `main` without an explicit instruction from Idan. Commit after each finished piece of code.
 5. Project memory (the Obsidian-style second memory) lives in docs/wiki/: after every stage of code, update docs/wiki/log.md, and the relevant page (architecture, database, decisions, evaluation).
 6. For a separate kind of work (UI, infrastructure, evaluation) use a sub-agent.
 
