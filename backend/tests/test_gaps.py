@@ -195,3 +195,8 @@ def test_groups_are_not_named_while_the_vectors_are_built():
     assert out["names"] == "warming"
     assert out["groups"] and all(g["suggestion"] is None for g in out["groups"])
     assert p.prompts == []
+
+
+def test_first_refresh_works_right_after_the_machine_starts(monkeypatch):
+    monkeypatch.setattr(gaps.time, "monotonic", lambda: 5.0)  # machine booted 5 seconds ago
+    assert GapAdvisor(FakeProvider()).can_refresh()
