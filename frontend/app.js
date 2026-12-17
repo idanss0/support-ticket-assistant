@@ -81,22 +81,26 @@ function h(tag, attrs = {}, ...children) {
   return el;
 }
 
+// opts.body: sent as JSON. opts.file: a File sent as the raw body (uploads), with a longer wait for slow phones.
 async function api(path, opts = {}) {
+  const { file, ...rest } = opts;
   const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), 30000);
+  const timer = setTimeout(() => ctrl.abort(), file ? 180000 : 30000);
   const slow = setTimeout(() => setServerState("waking"), 2500);
   try {
     const res = await fetch(API + path, {
-      ...opts,
+      ...rest,
       signal: ctrl.signal,
-      headers: { ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) },
-      body: opts.body ? JSON.stringify(opts.body) : undefined,
+      headers: { ...(file ? { "Content-Type": file.type || "application/octet-stream" }
+        : opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) },
+      body: file || (opts.body ? JSON.stringify(opts.body) : undefined),
     });
     setServerState("ok");
     if (!res.ok) {
       let msg = `שגיאה מהשרת (${res.status})`;
       if (res.status === 404) msg = "לא נמצא";
       if (res.status === 422) msg = "הנתונים ששלחת לא תקינים";
+      if (res.status === 413) msg = "הקובץ גדול מדי (עד 10MB)";
       const detail = res.status >= 400 && res.status !== 422 ? (await res.json().catch(() => ({}))).detail : "";
       const known = {
         "wrong admin code": "קוד המנהל שגוי",
@@ -337,7 +341,9 @@ async function viewInbox(root) {
     select("category", { ...L.category, unclassified: "ממתינות לסיווג" }, "כל הקטגוריות", "mid"),
     h("select", { "aria-label": "מיון", onchange: (e) => { f.sort = e.target.value; load(); } },
       h("option", { value: "newest", selected: f.sort === "newest" }, "החדשות קודם"),
-      h("option", { value: "urgency", selected: f.sort === "urgency" }, "הדחופות קודם")),
+      h("option", { value: "urgency", selected: f.sort === "urgency" }, "הדחופות קודם"),
+      h("option", { value: "updated", selected: f.sort === "updated" }, "עודכנו לאחרונה"),
+      h("option", { value: "sla", selected: f.sort === "sla" }, "הכי קרובות לחריגת SLA")),
     h("button", { class: "btn more-filters", type: "button", "aria-expanded": hiddenOn ? "true" : "false",
       onclick: (e) => {
         const closed = filtersEl.classList.toggle("closed");
@@ -414,15 +420,22 @@ async function viewInbox(root) {
       let items = await api(`/tickets?${qs(params)}`);
       if (sort === "urgency") {
         items = items.slice().sort((a, b) => (URGENCY_RANK[a.urgency] ?? 9) - (URGENCY_RANK[b.urgency] ?? 9));
+      } else if (sort === "updated") {
+        items = items.slice().sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
+      } else if (sort === "sla") {
+        // open tickets with a running clock first, the least time left (or most over) on top
+        const left = (t) => (t.sla && t.sla.next && t.status !== "resolved" ? t.sla.left_min : Infinity);
+        items = items.slice().sort((a, b) => left(a) - left(b));
       }
       if (!items.length) {
         listEl.replaceChildren(h("div", { class: "empty" }, "אין פניות שמתאימות לסינון."));
         return;
       }
       const shown = items.slice(0, state.inboxLimit);
+      const asTable = tableQuery.matches;
       listEl.replaceChildren(
         h("p", { class: "muted small list-count" }, `${items.length} פניות`),
-        ...shown.map(ticketRow),
+        ...(asTable ? [ticketTable(shown)] : shown.map(ticketRow)),
         ...(items.length > shown.length
           ? [h("button", { class: "btn more", onclick: () => { state.inboxLimit += 100; load(); } },
               `להציג עוד (${items.length - shown.length} נוספות)`)]
@@ -432,7 +445,32 @@ async function viewInbox(root) {
     }
   }
   state.inboxLimit = 100;
+  // A table on a wide screen, cards on a phone. Turning the phone or resizing the window redraws the list.
+  const tableQuery = window.matchMedia("(min-width: 1000px)");
+  tableQuery.onchange = () => { if (listEl.isConnected) load(); };
   load();
+}
+
+// The inbox as a table: one line per ticket, columns to scan down. Each row is a link to the ticket.
+function ticketTable(items) {
+  const cols = ["מס'", "נושא", "דחיפות", "סטטוס", "SLA", "מטפל/ת", "עודכנה"];
+  return h("div", { class: "ticket-table", role: "table", "aria-label": "פניות" },
+    h("div", { class: "trow thead", role: "row" }, cols.map((c) => h("span", { role: "columnheader" }, c))),
+    items.map((t) => {
+      const who = [t.requester, t.requester_site].filter(Boolean).join(", ");
+      return h("a", { class: `trow urg-${t.urgency || "none"}`, href: `#/ticket/${t.id}`, role: "row" },
+        h("span", { class: "tid", role: "cell" }, t.id),
+        h("span", { class: "tsubject", role: "cell" },
+          h("span", { class: "subject", dir: "auto" }, t.subject,
+            t.files > 0 && h("span", { class: "muted small", title: `${t.files} קבצים מצורפים` }, ` 📎${t.files > 1 ? t.files : ""}`),
+            t.demo && h("span", { class: "badge demo" }, "דמו")),
+          who && h("span", { class: "muted small who", dir: "auto" }, who)),
+        h("span", { role: "cell" }, t.urgency ? badge("urgency", t.urgency) : h("span", { class: "muted small" }, "טרם סווג")),
+        h("span", { role: "cell" }, badge("status", t.status)),
+        h("span", { role: "cell" }, slaBadge(t) || h("span", { class: "muted small" }, "–")),
+        h("span", { class: `small ${t.assigned_to ? "" : "muted"}`, role: "cell" }, t.assigned_to ? agentName(t.assigned_to) : "לא משויכת"),
+        h("span", { class: "muted small", role: "cell", title: fmtTime(t.updated_at) }, timeAgo(t.updated_at)));
+    }));
 }
 
 // Two lines: what it is (number, subject, age), then how urgent, where it stands, who asked and who has it.
@@ -443,11 +481,13 @@ function ticketRow(t) {
     h("div", { class: "row-top" },
       h("span", { class: "tid" }, t.id),
       h("span", { class: "subject", dir: "auto" }, t.subject),
+      t.files > 0 && h("span", { class: "muted small", title: `${t.files} קבצים מצורפים` }, `📎${t.files > 1 ? t.files : ""}`),
       t.demo && h("span", { class: "badge demo" }, "דמו"),
       h("span", { class: "row-time muted small" }, timeAgo(t.created_at))),
     h("div", { class: "row-meta" },
       badge("urgency", t.urgency),
       badge("status", t.status),
+      slaBadge(t),
       t.status === "resolved" && t.resolution_code && h("span", { class: "badge resolution" }, resolutionLabel(t.resolution_code)),
       t.category && badge("category", t.category),
       who && h("span", { class: "muted small who", dir: "auto" }, who),
@@ -761,8 +801,11 @@ function gapItem(g) {
         h("span", { class: "muted small" }, ` · ${timeAgo(t.created_at)}`))))));
 }
 
-async function viewTicket(root, id) {
-  root.replaceChildren(loading());
+// A refresh after a change on the page (a note, a file, a status) keeps the agent where they were
+// on the page, instead of jumping back to the top behind a loading line.
+async function viewTicket(root, id, keepScroll = false) {
+  const y = window.scrollY;
+  if (!keepScroll) root.replaceChildren(loading());
   let t;
   try {
     await metaReady;
@@ -771,7 +814,9 @@ async function viewTicket(root, id) {
     root.replaceChildren(errorBox(e, () => viewTicket(root, id)));
     return;
   }
-  const refresh = () => viewTicket(root, id);
+  // The agent may have moved to another page while this one was loading.
+  if (keepScroll && decodeURIComponent(location.hash.replace(/^#\/ticket\//, "").split("?")[0]) !== id) return;
+  const refresh = () => viewTicket(root, id, true);
   const reanalyze = async (e) => {
     if (e && e.target) { e.target.disabled = true; e.target.textContent = "מנתח..."; }
     try { await api(`/tickets/${id}/analyze`, { method: "POST" }); refresh(); } catch (err) { toast(err.message, "err"); refresh(); }
@@ -848,7 +893,7 @@ async function viewTicket(root, id) {
 
   // Status: closing asks for the resolution, "waiting on customer" for what we wait for, reopening for why.
   // A cancelled dialog puts the select back on the current status.
-  const statusSelect = h("select", { onchange: (e) => {
+  const statusSelect = h("select", { "aria-label": "סטטוס", onchange: (e) => {
     const to = e.target.value;
     const back = () => { e.target.value = t.status; };
     if (to === "resolved") resolveDialog(t, refresh, back);
@@ -856,33 +901,76 @@ async function viewTicket(root, id) {
     else if (t.status === "resolved") statusNoteDialog(t, to, "למה הפנייה נפתחת מחדש?", "למשל: הלקוח דיווח שהתקלה חזרה", refresh, back);
     else patch({ status: to }, "נשמר");
   } }, Object.entries(L.status).map(([v, txt]) => h("option", { value: v, selected: v === t.status }, txt)));
+  const assignSelect = h("select", { "aria-label": "מטפל/ת",
+    onchange: (e) => patch({ assigned_to: e.target.value }, e.target.value ? `שויכה ל${agentName(e.target.value)}` : "השיוך הוסר") },
+    h("option", { value: "", selected: !t.assigned_to }, "לא משויכת"),
+    Object.entries(agentOptions(t.assigned_to)).map(([v, txt]) => h("option", { value: v, selected: v === t.assigned_to }, txt)));
+
+  // The subject is the ticket's title in the inbox; the agent can fix it here.
+  const title = h("div", { class: "subject-line" });
+  const showTitle = () => mount(title,
+    h("h1", { dir: "auto" }, t.subject),
+    h("button", { class: "icon-btn edit-subject", type: "button", title: "עריכת הנושא", "aria-label": "עריכת הנושא",
+      onclick: editTitle }, "✎"));
+  function editTitle() {
+    const input = h("input", { type: "text", value: t.subject, maxlength: 150, dir: "auto", "aria-label": "נושא" });
+    const save = async () => {
+      const v = input.value.replace(/\s+/g, " ").trim();
+      if (v.length < 3) { toast("הנושא קצר מדי (לפחות 3 תווים)", "err"); input.focus(); return; }
+      if (v === t.subject) { showTitle(); return; }
+      await patch({ subject: v }, "הנושא עודכן");
+    };
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") { e.preventDefault(); save(); }
+      if (e.key === "Escape") showTitle();
+    });
+    mount(title, h("div", { class: "subject-edit" }, input,
+      h("button", { class: "btn primary small", type: "button", onclick: save }, "שמירה"),
+      h("button", { class: "btn small", type: "button", onclick: showTitle }, "ביטול")));
+    input.focus(); input.select();
+  }
+  showTitle();
+
+  // One panel with every field of the ticket, as in Zendesk's and Jira's side bar.
+  const field = (label, control) => h("div", { class: "prop" }, h("span", { class: "prop-label muted small" }, label), control);
+  const details = h("section", { class: "card details-panel" },
+    h("h2", {}, "פרטי הפנייה"),
+    slaBox(t),
+    h("div", { class: "props" },
+      field("סטטוס", statusSelect),
+      field("מטפל/ת", assignSelect),
+      field("דחיפות", selectField("urgency", L.urgency, t.urgency)),
+      field("קטגוריה", selectField("category", L.category, t.category)),
+      field("נפתחה על ידי", h("span", {}, t.opened_by ? agentName(t.opened_by) : "לא ידוע")),
+      field("ערוץ", h("span", {}, L.channel[t.channel] || t.channel)),
+      field("גרסה", h("span", { dir: "ltr" }, t.product_version || "לא ידועה")),
+      field("שפה", h("span", {}, t.language === "he" ? "עברית" : "English")),
+      field("התקבלה", h("span", {}, fmtTime(t.created_at))),
+      field("עדכון אחרון", h("span", { title: fmtTime(t.updated_at) }, timeAgo(t.updated_at)))));
 
   mount(root,
     h("a", { class: "back", href: "#/inbox" }, "→ חזרה לתיבת הפניות"),
     h("header", { class: "page-head ticket-head" },
-      h("div", {},
+      h("div", { class: "head-main" },
         h("div", { class: "row-top" }, h("span", { class: "tid" }, t.id), badge("status", t.status), t.urgency && badge("urgency", t.urgency),
           t.demo && h("span", { class: "badge demo", title: "פנייה מהיסטוריית הדמו של הדשבורד. התשובה נכתבה מראש, בלי מודל." }, "דמו")),
-        h("h1", { dir: "auto" }, t.subject),
-        h("p", { class: "muted small" }, `התקבלה ${fmtTime(t.created_at)} · ${L.channel[t.channel]} · ${t.language === "he" ? "עברית" : "English"}`,
-          t.requester && ` · ${t.requester}`, t.opened_by && ` · נפתחה על ידי ${agentName(t.opened_by)}`)),
-      h("div", { class: "head-actions" },
-        h("label", { class: "inline" }, "סטטוס ", statusSelect),
-        h("label", { class: "inline" }, "מטפל/ת ",
-          h("select", { onchange: (e) => patch({ assigned_to: e.target.value }, e.target.value ? `שויכה ל${agentName(e.target.value)}` : "השיוך הוסר") },
-            h("option", { value: "", selected: !t.assigned_to }, "לא משויכת"),
-            Object.entries(agentOptions(t.assigned_to)).map(([v, txt]) => h("option", { value: v, selected: v === t.assigned_to }, txt)))),
-        h("div", { class: "head-buttons" },
-          t.status !== "resolved" && h("button", { class: "btn good", onclick: () => resolveDialog(t, refresh) }, "סימון כנפתרה"),
-          t.status !== "escalated" && h("button", { class: "btn warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2")))),
+        title,
+        h("p", { class: "muted small" }, [t.requester, t.requester_site].filter(Boolean).join(", ") || "פונה לא ידוע",
+          ` · ${timeAgo(t.created_at)}`)),
+      h("div", { class: "head-buttons" },
+        t.status !== "resolved" && h("button", { class: "btn good", onclick: () => resolveDialog(t, refresh) }, "סימון כנפתרה"),
+        t.status !== "escalated" && h("button", { class: "btn warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2"))),
     t.escalation && h("div", { class: "notice warn" },
       h("strong", {}, `הועברה לדרג 2 · ${L.reason[t.escalation.reason]}`),
       t.escalation.note && h("p", { dir: "auto" }, t.escalation.note),
       h("small", { class: "muted" }, fmtTime(t.escalation.at))),
+    t.category === "clinical_question" && h("p", { class: "notice warn" }, "שאלה קלינית לא נענית על ידי התמיכה. מעבירים לרופא המטפל."),
     t.status === "resolved" && resolutionNotice(t, refresh),
-    h("div", { class: "ticket-grid" },
-      h("div", { class: "col" },
-        h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text", dir: "auto" }, t.text)),
+    h("div", { class: "ticket-layout" },
+      h("div", { class: "area-details" }, details),
+      h("div", { class: "col area-main" },
+        h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text", dir: "auto" }, t.text),
+          attachmentsBox(t, refresh)),
         h("section", { class: "card answer-card" },
           h("div", { class: "card-head" },
             h("h2", {}, "תשובה ללקוח"),
@@ -907,43 +995,287 @@ async function viewTicket(root, id) {
               try { await navigator.clipboard.writeText(answer.value); toast("התשובה הועתקה"); } catch { toast("ההעתקה לא הצליחה", "err"); }
             } }, "העתקה")),
           feedback),
-        notesCard(t, refresh),
+        activityCard(t, refresh),
         similarCard(t, (text) => {
           answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + text;
           editing = true; showAnswer(); answer.focus();
           toast("התשובה מהפנייה הדומה נוספה לטיוטה. כדאי להתאים אותה לפנייה הזו ולשמור.");
-        }),
+        })),
+      h("aside", { class: "col side area-side" },
         requesterCard(t, patch),
         h("section", { class: "card" },
-          h("h2", {}, "ניתוח"),
-          modelNotice(),
-          h("div", { class: "fields" },
-            h("label", {}, "קטגוריה", selectField("category", L.category, t.category)),
-            h("label", {}, "דחיפות", selectField("urgency", L.urgency, t.urgency))),
-          t.category === "clinical_question" && h("p", { class: "notice warn" }, "שאלה קלינית לא נענית על ידי התמיכה. מעבירים לרופא המטפל."),
-          t.analysis_error && h("div", { class: "notice warn" }, h("span", {}, t.analysis_error), " ",
-            h("button", { class: "btn small", onclick: reanalyze }, "ניסיון נוסף")),
-          (t.classification_reason || t.search_query) && h("details", { class: "how" },
-            h("summary", {}, "איך המערכת הבינה את הפנייה"),
-            t.classification_reason && h("div", { class: "kv" }, h("span", { class: "muted small" }, "סיכום המודל"),
-              h("span", { class: "small", dir: "ltr" }, t.classification_reason)),
-            t.search_query && h("div", { class: "kv" }, h("span", { class: "muted small" }, "מה חיפשה במדריכים"),
-              h("span", { class: "small", dir: "ltr" }, t.search_query))),
-          state.modelConnected && t.analyzed_at && !t.demo && h("div", { class: "editor-actions" },
-            h("button", { class: "btn small", onclick: reanalyze }, "ניתוח מחדש"))),
-        h("section", { class: "card" }, h("h2", {}, "היסטוריה"),
-          h("ol", { class: "timeline" }, foldEvents(t.events).map((ev) =>
-            h("li", {}, h("span", {}, eventText(ev), ev.count > 1 && h("span", { class: "muted small" }, ` (נותחה ${ev.count} פעמים, זו האחרונה)`)),
-              h("small", { class: "muted" }, fmtTime(ev.at))))))),
-      h("aside", { class: "col side" },
-        h("section", { class: "card sticky" },
           h("h2", {}, "מהמאגר: קטעים שעשויים לעזור"),
           h("p", { class: "muted small" }, t.related.mode === "hybrid"
             ? "הקטעים שהמערכת שלפה מהמדריכים (חיפוש סמנטי וחיפוש מילים), והמודל ענה רק מהם."
             : "חיפוש אוטומטי לפי טקסט הפנייה."),
-          kbSearch, relatedEl))));
+          kbSearch, relatedEl),
+        h("section", { class: "card" },
+          h("h2", {}, "ניתוח המערכת"),
+          modelNotice(),
+          t.analysis_error && h("div", { class: "notice warn" }, h("span", {}, t.analysis_error), " ",
+            h("button", { class: "btn small", onclick: reanalyze }, "ניסיון נוסף")),
+          (t.classification_reason || t.search_query) ? h("details", { class: "how" },
+            h("summary", {}, "איך המערכת הבינה את הפנייה"),
+            t.classification_reason && h("div", { class: "kv" }, h("span", { class: "muted small" }, "סיכום המודל"),
+              h("span", { class: "small", dir: "ltr" }, t.classification_reason)),
+            t.search_query && h("div", { class: "kv" }, h("span", { class: "muted small" }, "מה חיפשה במדריכים"),
+              h("span", { class: "small", dir: "ltr" }, t.search_query)))
+            : !t.analysis_error && h("p", { class: "muted small" }, "הפנייה עוד לא נותחה."),
+          state.modelConnected && t.analyzed_at && !t.demo && h("div", { class: "editor-actions" },
+            h("button", { class: "btn small", onclick: reanalyze }, "ניתוח מחדש"))))));
+  if (keepScroll) window.scrollTo(0, y);
 }
 
+
+// ---------- attachments (backend app/attachments.py) ----------
+// Pictures show as thumbnails, other files as a row to download. The server checks every file again; these checks
+// only save the agent a wasted upload. Files are never sent to the model.
+const FILE_MAX = 10 * 1024 * 1024;
+const FILES_PER_TICKET = 10;
+const FILE_EXTS = ["png", "jpg", "jpeg", "gif", "webp", "pdf", "docx", "xlsx", "pptx", "txt", "log", "csv", "zip", "mp4"];
+const FILE_ACCEPT = FILE_EXTS.map((x) => `.${x}`).join(",");
+const FILE_KIND_ICON = { image: "🖼", pdf: "📄", office: "📝", text: "📃", zip: "🗜", video: "🎞" };
+const fileExt = (name) => (name.includes(".") ? name.split(".").pop().toLowerCase() : "");
+const fileUrl = (tid, a, download = false) =>
+  `${API}/tickets/${encodeURIComponent(tid)}/attachments/${a.id}${download ? "?download=1" : ""}`;
+
+function fmtSize(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+// Why a picked file can't go up, or "" when it can.
+function fileProblem(file) {
+  if (!FILE_EXTS.includes(fileExt(file.name))) return "סוג קובץ שלא נתמך";
+  if (file.size === 0) return "הקובץ ריק";
+  if (file.size > FILE_MAX) return "גדול מ-10MB";
+  return "";
+}
+
+// Sends the files one by one. Returns the names that failed with the server's reason.
+async function uploadFiles(tid, files, by, onStep = () => {}) {
+  const failed = [];
+  for (const [i, file] of files.entries()) {
+    onStep(i, file);
+    try {
+      await api(`/tickets/${encodeURIComponent(tid)}/attachments?${new URLSearchParams({ name: file.name, by })}`,
+        { method: "POST", file });
+    } catch (e) { failed.push(`${file.name}: ${e.message}`); }
+  }
+  return failed;
+}
+
+// A list of picked files with a remove button each, for the new-ticket form.
+function filePicker() {
+  const picked = [];
+  const input = h("input", { type: "file", multiple: true, accept: FILE_ACCEPT, hidden: true });
+  const list = h("ul", { class: "file-list" });
+  const render = () => mount(list, picked.map((f, i) => h("li", { class: "file-item" },
+    h("span", { class: "file-ico", "aria-hidden": "true" }, "📎"),
+    h("span", { class: "file-name", dir: "auto" }, f.name),
+    h("span", { class: "muted small" }, fmtSize(f.size)),
+    h("button", { class: "chip-x", type: "button", "aria-label": `הסרת ${f.name}`,
+      onclick: () => { picked.splice(i, 1); render(); } }, "✕"))));
+  input.addEventListener("change", () => {
+    const bad = [];
+    for (const f of input.files) {
+      const why = fileProblem(f);
+      if (why) bad.push(`${f.name}: ${why}`);
+      else if (picked.length >= FILES_PER_TICKET) bad.push(`${f.name}: עד ${FILES_PER_TICKET} קבצים לפנייה`);
+      else picked.push(f);
+    }
+    input.value = "";
+    render();
+    if (bad.length) toast(bad.join(" · "), "err");
+  });
+  const el = h("div", { class: "file-picker" },
+    h("div", { class: "file-picker-head" },
+      h("button", { class: "btn", type: "button", onclick: () => input.click() }, "📎 צירוף קבצים"),
+      h("small", { class: "muted" }, "צילומי מסך, לוגים, PDF, Office, ZIP או וידאו. עד 10MB לקובץ.")),
+    h("p", { class: "muted small" }, "לא לצרף קבצים עם פרטי מטופלים."),
+    input, list);
+  return { el, files: () => picked.slice() };
+}
+
+// The files on a ticket page: thumbnails for pictures, rows for the rest, add and remove.
+function attachmentsBox(t, refresh) {
+  const files = t.attachments || [];
+  const input = h("input", { type: "file", multiple: true, accept: FILE_ACCEPT, hidden: true });
+  const addBtn = h("button", { class: "btn small", type: "button", onclick: () => input.click(),
+    disabled: files.length >= FILES_PER_TICKET }, "📎 צירוף קובץ");
+  // the agent this browser opens tickets as; the server falls back to the handler when it is empty
+  const saved = localStorage.getItem("agent") || "";
+  const by = state.agents.some((x) => x.id === saved && x.active !== false) ? saved : "";
+  input.addEventListener("change", async () => {
+    const chosen = [...input.files];
+    input.value = "";
+    const room = FILES_PER_TICKET - files.length;
+    const bad = chosen.map((f) => fileProblem(f) && `${f.name}: ${fileProblem(f)}`).filter(Boolean);
+    const ok = chosen.filter((f) => !fileProblem(f)).slice(0, room);
+    if (chosen.filter((f) => !fileProblem(f)).length > room) bad.push(`עד ${FILES_PER_TICKET} קבצים לפנייה`);
+    if (!ok.length) { if (bad.length) toast(bad.join(" · "), "err"); return; }
+    addBtn.disabled = true;
+    const failed = await uploadFiles(t.id, ok, by,
+      (i) => { addBtn.textContent = `מעלה ${i + 1} מתוך ${ok.length}...`; });
+    const all = [...bad, ...failed];
+    if (all.length) toast(all.join(" · "), "err");
+    else toast(ok.length > 1 ? `${ok.length} קבצים צורפו` : "הקובץ צורף");
+    refresh();
+  });
+  const remove = async (a) => {
+    if (!confirm(`למחוק את ${a.name}?`)) return;
+    try {
+      await api(`/tickets/${encodeURIComponent(t.id)}/attachments/${a.id}?${new URLSearchParams({ by })}`, { method: "DELETE" });
+      toast("הקובץ נמחק"); refresh();
+    } catch (e) { toast(e.message, "err"); }
+  };
+  const meta = (a) => `${fmtSize(a.size)} · ${a.by ? agentName(a.by) + " · " : ""}${fmtTime(a.at)}`;
+  const images = files.filter((a) => a.kind === "image");
+  const others = files.filter((a) => a.kind !== "image");
+  return h("div", { class: "attachments" },
+    h("div", { class: "attachments-head" },
+      h("span", { class: "muted small" }, files.length ? `קבצים מצורפים (${files.length})` : "אין קבצים מצורפים"),
+      addBtn, input),
+    images.length > 0 && h("div", { class: "thumbs" }, images.map((a) => h("figure", { class: "thumb" },
+      h("a", { href: fileUrl(t.id, a), target: "_blank", rel: "noopener noreferrer", title: a.name },
+        h("img", { src: fileUrl(t.id, a), alt: a.name, loading: "lazy" })),
+      h("figcaption", { class: "small" },
+        h("span", { class: "file-name", dir: "auto", title: meta(a) }, a.name),
+        h("a", { class: "icon-link", href: fileUrl(t.id, a, true), "aria-label": `הורדת ${a.name}`, title: "הורדה" }, "⤓"),
+        h("button", { class: "chip-x", type: "button", "aria-label": `מחיקת ${a.name}`, title: "מחיקה",
+          onclick: () => remove(a) }, "✕"))))),
+    others.length > 0 && h("ul", { class: "file-list" }, others.map((a) => h("li", { class: "file-item" },
+      h("span", { class: "file-ico", "aria-hidden": "true" }, FILE_KIND_ICON[a.kind] || "📎"),
+      h("a", { class: "file-name", href: fileUrl(t.id, a, true), dir: "auto" }, a.name),
+      h("span", { class: "muted small" }, meta(a)),
+      h("button", { class: "chip-x", type: "button", "aria-label": `מחיקת ${a.name}`, title: "מחיקה",
+        onclick: () => remove(a) }, "✕")))));
+}
+
+// ---------- SLA on the ticket (backend app/sla.py ticket_clock) ----------
+
+// 200 -> "3 שע' 20 דק'", 3000 -> "2 ימים 2 שע'"
+function fmtSpan(m) {
+  m = Math.max(0, Math.round(m));
+  if (m < 60) return `${m} דק'`;
+  const d = Math.floor(m / 1440), hrs = Math.floor((m % 1440) / 60), min = m % 60;
+  const hw = hrs === 1 ? "שעה" : hrs === 2 ? "שעתיים" : `${hrs} שע'`;
+  if (d) return `${d === 1 ? "יום" : d === 2 ? "יומיים" : `${d} ימים`}${hrs ? ` ו${hw}` : ""}`;
+  return `${hw}${min ? ` ו-${min} דק'` : ""}`;
+}
+
+const SLA_PART = { response: "תגובה ראשונה", resolution: "פתרון" };
+
+// What the clock says now, in one line, and how worried to be: ok, soon (under a quarter left), over, paused, done.
+function slaLine(sla) {
+  if (!sla) return null;
+  if (!sla.next) return sla.overall === "breached"
+    ? { tone: "over", text: "נפתרה מעבר ליעד ה-SLA" } : { tone: "done", text: "נפתרה בתוך יעד ה-SLA" };
+  const part = sla[sla.next];
+  const left = sla.left_min;
+  if (left < 0) return { tone: "over", part: SLA_PART[sla.next], text: `חריגה של ${fmtSpan(-left)}` };
+  if (sla.paused) return { tone: "paused", part: SLA_PART[sla.next], text: `השעון עצור, נותרו ${fmtSpan(left)}` };
+  return { tone: left < part.target_min / 4 ? "soon" : "ok", part: SLA_PART[sla.next], text: `נותרו ${fmtSpan(left)}` };
+}
+
+function slaBox(t) {
+  const line = slaLine(t.sla);
+  if (!line) return h("div", { class: "sla-box none" }, h("span", { class: "muted small" }, "יעד SLA ייקבע אחרי הסיווג לפי הדחיפות"));
+  const row = (key) => {
+    const p = t.sla[key];
+    const state = p.state === "met" ? "עמדה ביעד" : p.state === "breached" ? (p.left_min == null ? "חרגה" : "בחריגה") : "בזמן";
+    return h("div", { class: `sla-part ${p.state}` },
+      h("span", {}, SLA_PART[key]),
+      h("span", { class: "muted small" }, `יעד ${fmtSpan(p.target_min)} · ${state}`));
+  };
+  return h("div", { class: `sla-box tone-${line.tone}` },
+    h("div", { class: "sla-now" },
+      h("span", { class: "sla-label small" }, line.part ? `SLA · ${line.part}` : "SLA"),
+      h("strong", {}, line.text)),
+    t.sla.paused && line.tone !== "over" && h("p", { class: "small muted" }, "הפנייה ממתינה ללקוח, והזמן הזה לא נספר."),
+    h("div", { class: "sla-parts" }, row("response"), row("resolution")));
+}
+
+// Small badge for an inbox row: only open tickets, only when there's something to say.
+function slaBadge(t) {
+  const line = slaLine(t.sla);
+  if (!line || !t.sla.next || t.status === "resolved") return null;
+  // one unit only, so the badge fits a table cell: 45 דק', 3 שע', 2 ימים
+  // Hebrew says one and two hours or days as words (שעה, שעתיים, יום, יומיים), not as "1 שע'".
+  const m = Math.abs(t.sla.left_min);
+  const unit = (n, one, two, many) => (n === 1 ? one : n === 2 ? two : `${n} ${many}`);
+  const rough = m < 60 ? unit(m, "דקה", "2 דק'", "דק'")
+    : m < 1440 ? unit(Math.floor(m / 60), "שעה", "שעתיים", "שע'")
+    : unit(Math.floor(m / 1440), "יום", "יומיים", "ימים");
+  const short = line.tone === "over" ? `חריגה ${rough}` : line.tone === "paused" ? "⏸ עצור" : `נותרו ${rough}`;
+  return h("span", { class: `badge sla tone-${line.tone}`, title: `SLA ${line.part}: ${line.text}` }, short);
+}
+
+// ---------- activity: work notes and history in one stream ----------
+
+const ACTIVITY_TABS = { all: "הכל", notes: "הערות", history: "היסטוריה" };
+
+function activityCard(t, refresh) {
+  const who = t.assigned_to || t.opened_by;
+  const by = h("select", { "aria-label": "נכתבה על ידי" },
+    Object.entries(agentOptions(who)).map(([v, txt]) => h("option", { value: v, selected: v === who }, txt)));
+  const text = h("textarea", { rows: 3, dir: "auto", maxlength: 2000,
+    placeholder: "הערה פנימית: מה נבדק, מה נוסה, מה הלקוח אמר. לא נשלחת ללקוח." });
+  const btn = h("button", { class: "btn primary" }, "הוספת הערה");
+  btn.addEventListener("click", async () => {
+    if (!text.value.trim()) { text.focus(); return; }
+    btn.disabled = true;
+    try {
+      await api(`/tickets/${encodeURIComponent(t.id)}/notes`, { method: "POST", body: { by: by.value, text: text.value.trim() } });
+      toast("ההערה נשמרה"); refresh();
+    } catch (e) { toast(e.message, "err"); btn.disabled = false; }
+  });
+
+  // newest first; consecutive re-analyses fold into one line
+  const items = [
+    ...(t.notes || []).map((n) => ({ note: true, at: n.at, by: n.by, text: n.text, kind: n.kind })),
+    ...t.events.map((ev) => ({ note: false, at: ev.at, text: ev, type: ev.type })),
+  ].sort((a, b) => new Date(b.at) - new Date(a.at));
+  const stream = [];
+  for (const it of items) {
+    const prev = stream[stream.length - 1];
+    if (prev && !it.note && !prev.note && it.type === "analyzed" && prev.type === "analyzed") { prev.count += 1; continue; }
+    stream.push({ ...it, count: 1 });
+  }
+  const counts = { all: stream.length, notes: stream.filter((x) => x.note).length, history: stream.filter((x) => !x.note).length };
+  const list = h("ol", { class: "activity" });
+  const tabs = h("div", { class: "seg", role: "tablist" });
+  function show(tab) {
+    state.activityTab = tab;
+    mount(tabs, Object.entries(ACTIVITY_TABS).map(([k, label]) => h("button", {
+      class: `seg-btn${k === tab ? " on" : ""}`, role: "tab", "aria-selected": k === tab ? "true" : "false",
+      onclick: () => show(k) }, `${label} (${counts[k]})`)));
+    const shown = stream.filter((x) => tab === "all" || (tab === "notes") === x.note);
+    if (!shown.length) {
+      mount(list, h("li", { class: "muted small empty-line" }, tab === "notes"
+        ? "אין עדיין הערות. כאן מתעדים את שלבי הטיפול, כדי שמי שממשיך יראה מה כבר נעשה." : "אין עדיין אירועים."));
+      return;
+    }
+    mount(list, shown.map((x) => x.note
+      ? h("li", { class: `act note kind-${x.kind}` },
+        h("div", { class: "note-meta small" },
+          h("strong", {}, agentName(x.by)),
+          h("span", { class: "badge internal" }, "הערה פנימית"),
+          NOTE_KIND[x.kind] && h("span", { class: "badge note-kind" }, NOTE_KIND[x.kind]),
+          h("span", { class: "muted" }, fmtTime(x.at))),
+        h("p", { dir: "auto" }, x.text))
+      : h("li", { class: `act event type-${x.type}` },
+        h("span", {}, eventText(x.text), x.count > 1 && h("span", { class: "muted small" }, ` (נותחה ${x.count} פעמים, זו האחרונה)`)),
+        h("small", { class: "muted" }, fmtTime(x.at)))));
+  }
+  show(state.activityTab || "all");
+  return h("section", { class: "card activity-card" },
+    h("div", { class: "card-head" }, h("h2", {}, "פעילות"), tabs),
+    h("div", { class: "note-compose" }, text,
+      h("div", { class: "editor-actions" }, h("label", { class: "inline small" }, "נכתבה על ידי ", by), btn)),
+    list);
+}
 
 // ---------- similar tickets (backend app/similar.py) ----------
 // Earlier real tickets about the same problem and what was done in them. Loaded after the ticket, so the ticket
@@ -1160,24 +1492,13 @@ function answerView(text, terms) {
       : h("p", {}, ...withCitations(sg.text, terms))));
 }
 
-// ---------- history: Hebrew labels, repeated re-analysis folded into one line ----------
+// ---------- history: Hebrew labels ----------
 
 // Only the events the server writes with codes in them (analysis, a manual category or urgency change).
 function eventText(ev) {
   const text = String(ev.text || "");
   if (!["analyzed", "category", "urgency"].includes(ev.type)) return text;
   return text.replace(/\b([a-z_]+)\b/g, (w) => L.category[w] || L.urgency[w] || w);
-}
-
-function foldEvents(events) {
-  // newest first; a run of "analyzed" events becomes one line that says how many times
-  const out = [];
-  for (const ev of events.slice().reverse()) {
-    const prev = out[out.length - 1];
-    if (prev && ev.type === "analyzed" && prev.type === "analyzed") { prev.count += 1; continue; }
-    out.push({ ...ev, count: 1 });
-  }
-  return out;
 }
 
 // ---------- product version (a pick from the settings list) ----------
@@ -1344,36 +1665,6 @@ function resolutionNotice(t, refresh) {
       .filter(Boolean).join(" · ")));
 }
 
-// Internal work notes: who, when, what. Only added, never edited (like an audit log), and never sent to the customer.
-function notesCard(t, refresh) {
-  const who = t.assigned_to || t.opened_by;
-  const by = h("select", { "aria-label": "נכתבה על ידי" },
-    Object.entries(agentOptions(who)).map(([v, txt]) => h("option", { value: v, selected: v === who }, txt)));
-  const text = h("textarea", { rows: 3, dir: "auto", maxlength: 2000,
-    placeholder: "מה נבדק, מה נוסה, מה הלקוח אמר. ההערה פנימית ולא נשלחת ללקוח." });
-  const btn = h("button", { class: "btn primary" }, "הוספת הערה");
-  btn.addEventListener("click", async () => {
-    if (!text.value.trim()) { text.focus(); return; }
-    btn.disabled = true;
-    try {
-      await api(`/tickets/${encodeURIComponent(t.id)}/notes`, { method: "POST", body: { by: by.value, text: text.value.trim() } });
-      toast("ההערה נשמרה"); refresh();
-    } catch (e) { toast(e.message, "err"); btn.disabled = false; }
-  });
-  const notes = (t.notes || []).slice().reverse();  // newest first
-  return h("section", { class: "card notes-card" },
-    h("div", { class: "card-head" }, h("h2", {}, "הערות עבודה"), h("span", { class: "badge internal" }, "פנימי")),
-    h("div", { class: "note-compose" }, text,
-      h("div", { class: "editor-actions" }, h("label", { class: "inline small" }, "נכתבה על ידי ", by), btn)),
-    notes.length ? h("ol", { class: "notes" }, notes.map((n) => h("li", { class: `note kind-${n.kind}` },
-      h("div", { class: "note-meta small" },
-        h("strong", {}, agentName(n.by)),
-        NOTE_KIND[n.kind] && h("span", { class: "badge note-kind" }, NOTE_KIND[n.kind]),
-        h("span", { class: "muted" }, fmtTime(n.at))),
-      h("p", { dir: "auto" }, n.text))))
-      : h("p", { class: "muted small" }, "אין עדיין הערות. כאן מתעדים את שלבי הטיפול, כדי שמי שממשיך יראה מה כבר נעשה."));
-}
-
 function escalateDialog(t, done) {
   const root = document.getElementById("modal-root");
   const close = () => root.replaceChildren();
@@ -1400,8 +1691,12 @@ function escalateDialog(t, done) {
 
 async function viewNew(root) {
   await metaReady;
+  // Subject and description apart, as in any ticketing system. The subject is the ticket's title in the inbox.
+  const subject = h("input", { type: "text", dir: "auto", required: true, minlength: 3, maxlength: 150,
+    placeholder: "לדוגמה: תמונות מהאנגיו לא מגיעות ל-ArteriQ" });
   const text = h("textarea", { rows: 8, dir: "auto", required: true, minlength: 5, maxlength: 4000,
-    placeholder: "לדוגמה: התמונות מהאנגיו לא מגיעות ל-ArteriQ מאז הבוקר" });
+    placeholder: "מה קרה, ממתי, באיזה חדר או תחנה, ומה כבר נוסה. אפשר להדביק את מה שהלקוח כתב." });
+  const files = filePicker();
   const requester = h("input", { type: "text", maxlength: 120, required: true, placeholder: "שם מלא" });
   const site = h("input", { type: "text", maxlength: 120, placeholder: "למשל: מרכז רפואי הדרים, צנתורים" });
   const phone = h("input", { type: "tel", maxlength: 30, dir: "ltr", placeholder: "03-000-1234" });
@@ -1436,16 +1731,19 @@ async function viewNew(root) {
   const button = h("button", { class: "btn primary", type: "submit" }, "יצירת פנייה");
 
   text.addEventListener("input", () => { counter.textContent = `${text.value.length} / 4000`; });
-  text.addEventListener("input", debounce(async () => {
-    const q = text.value.trim();
+  const searchKb = debounce(async () => {
+    const q = `${subject.value} ${text.value}`.trim();
     if (q.length < 4) return;
     try { suggest.replaceChildren(kbResultsList(await api(`/kb/search?${new URLSearchParams({ q: q.slice(0, 300), limit: 4, mode: "keyword" })}`))); }
     catch { /* suggestions are optional */ }
-  }, 500));
+  }, 500);
+  subject.addEventListener("input", searchKb);
+  text.addEventListener("input", searchKb);
 
   const form = h("form", { class: "card form", onsubmit: async (e) => {
     e.preventDefault();
-    if (text.value.trim().length < 5) { toast("הפנייה קצרה מדי", "err"); return; }
+    if (subject.value.trim().length < 3) { toast("חסר נושא לפנייה", "err"); subject.focus(); return; }
+    if (text.value.trim().length < 5) { toast("התיאור קצר מדי", "err"); text.focus(); return; }
     if (!requester.value.trim()) { toast("חסר שם הפונה", "err"); requester.focus(); return; }
     if (!phone.value.trim() && !email.value.trim()) { toast("צריך טלפון או מייל של הפונה", "err"); phone.focus(); return; }
     const err = contactError(phone.value.trim(), email.value.trim());
@@ -1456,14 +1754,21 @@ async function viewNew(root) {
     button.disabled = true;
     if (state.modelConnected) button.textContent = "מסווג ומנסח טיוטה...";
     try {
-      const t = await api("/tickets", { method: "POST", body: { text: text.value, requester: requester.value,
+      const t = await api("/tickets", { method: "POST", body: { subject: subject.value, text: text.value, requester: requester.value,
         requester_site: site.value, requester_phone: phone.value.trim(), requester_email: email.value.trim(),
         product_version: version.value, channel: channel.value, opened_by: openedBy.value, assigned_to: assigned.value } });
-      toast(`פנייה ${t.id} נוצרה`);
+      // Files go up after the ticket exists, one by one; a file that fails doesn't undo the ticket.
+      const picked = files.files();
+      const failed = await uploadFiles(t.id, picked, openedBy.value,
+        (i) => { button.textContent = `מעלה קובץ ${i + 1} מתוך ${picked.length}...`; });
+      if (failed.length) toast(`פנייה ${t.id} נוצרה, אבל ${failed.length === 1 ? "קובץ אחד לא צורף" : `${failed.length} קבצים לא צורפו`}: ${failed.join(" · ")}`, "err");
+      else toast(`פנייה ${t.id} נוצרה`);
       location.hash = `#/ticket/${t.id}`;
     } catch (err) { toast(err.message, "err"); button.disabled = false; button.textContent = "יצירת פנייה"; }
   } },
-    h("label", { class: "main-field" }, "מה הלקוח כתב או אמר *", text, counter),
+    h("label", { class: "main-field" }, "נושא *", subject),
+    h("label", { class: "main-field" }, "תיאור הפנייה *", text, counter),
+    files.el,
     h("fieldset", {}, h("legend", {}, "הפונה"),
       h("div", { class: "fields" }, h("label", {}, "שם *", requester), h("label", {}, "בית חולים / אתר", site)),
       h("div", { class: "fields" }, h("label", {}, "גרסת ArteriQ מותקנת *", version, versionHint), h("span", {})),
@@ -1474,10 +1779,10 @@ async function viewNew(root) {
     h("div", { class: "editor-actions" }, button));
 
   mount(root,
-    h("header", { class: "page-head" }, h("div", {}, h("h1", {}, "פנייה חדשה"), h("p", { class: "muted" }, "מדביקים את מה שהלקוח כתב או אמר."))),
+    h("header", { class: "page-head" }, h("div", {}, h("h1", {}, "פנייה חדשה"), h("p", { class: "muted" }, "נושא קצר, תיאור מלא, וקבצים אם יש."))),
     h("div", { class: "ticket-grid" }, h("div", { class: "col" }, form),
       h("aside", { class: "col side" }, h("section", { class: "card" }, h("h2", {}, "אולי זה כבר במאגר"), suggest))));
-  text.focus();
+  subject.focus();
 }
 
 async function viewKb(root, initialQuery = "") {

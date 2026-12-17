@@ -14,10 +14,11 @@ from datetime import date, timedelta
 from typing import Optional
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi import Path as Path_
 from fastapi.middleware.cors import CORSMiddleware
 
+from . import attachments as att
 from .admin import AgentIn, AgentPatch, SettingsIn, gate, registry
 from .dashboard import Filters, build as build_dashboard, il_day, matches, with_ as with_filters
 from .db import open_database
@@ -27,8 +28,9 @@ from .rag import Analysis, Pipeline
 from .gaps import GapAdvisor, build as build_gaps
 from .reply_templates import TemplateFiller, TemplateIn, TemplatePatch, templates
 from .similar import TicketVectors, similar_to
+from .sla import ticket_clock
 from .tickets import (CATEGORIES, MAX_NOTES, RESOLUTION_CODES, Event, EscalateIn, FeedbackIn, NoteIn, RetrievedChunk, Source, Ticket,
-                      TicketCreate, TicketStore, TicketUpdate, agent_name, now)
+                      TicketCreate, TicketStore, TicketUpdate, agent_name, clean_agent, make_subject, now)
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -159,7 +161,7 @@ origins = [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.s
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins or ["*"],
-    allow_methods=["GET", "POST", "PATCH", "PUT"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE"],
     allow_headers=["Content-Type", "X-Admin-Key"],
 )
 
@@ -190,6 +192,14 @@ def _log_analysis(t: Ticket, triage: Optional[dict] = None) -> None:
     log.info("ANALYSIS_JSON %s", json.dumps(rec, ensure_ascii=False))
 
 
+def model_text(t: Ticket) -> str:
+    """What the model reads: the text, with the subject on top when the agent wrote one (a subject made from the
+    text's first line would only repeat it, so tickets without their own subject read as before)."""
+    if t.subject and t.subject != make_subject(t.text):
+        return f"{t.subject}\n\n{t.text}"
+    return t.text
+
+
 def analyze_ticket(t: Ticket, force: bool = False) -> Ticket:
     """Run the RAG flow on a ticket. A model error is stored on the ticket, the request does not fail."""
     if pipeline is None or t.demo:
@@ -200,7 +210,7 @@ def analyze_ticket(t: Ticket, force: bool = False) -> Ticket:
         if t.analyzed_at and not force:
             return t
         try:
-            a = pipeline.analyze(t.text, t.language, t.product_version)
+            a = pipeline.analyze(model_text(t), t.language, t.product_version)
             _apply(t, a)
             _log_analysis(t, a.triage)
             note = f"סווג אוטומטית: {t.category}, {t.urgency}. {ANSWER_STATUS_HE.get(t.answer_status, '')}"
@@ -323,7 +333,12 @@ def list_tickets(p: _FilterParams = Depends()) -> list[dict]:
     escalated). category: one category, or "unclassified". assigned_to: an agent id, or "none".
     from / to: created between these days (Israel time). demo=0 leaves the demo history out."""
     t_now = now()
-    return [t.model_dump(include=LIST_FIELDS) for t in store.list() if matches(t, p.filters, t_now)]
+    return [{**t.model_dump(include=LIST_FIELDS), "sla": clock_of(t, t_now), "files": len(t.attachments)}
+            for t in store.list() if matches(t, p.filters, t_now)]
+
+
+def clock_of(t: Ticket, at) -> Optional[dict]:
+    return ticket_clock(t.urgency, t.created_at, t.first_response_at, t.resolved_at, t.status_history, at, t.status)
 
 
 @app.get("/dashboard")
@@ -359,7 +374,7 @@ def refresh_knowledge_gaps(p: _FilterParams = Depends(), partial: str = Query(de
 @app.post("/tickets", response_model=Ticket)
 def create_ticket(body: TicketCreate) -> Ticket:
     try:
-        t = store.create(body.text, body.requester, body.channel, requester_phone=body.requester_phone,
+        t = store.create(body.text, body.requester, body.channel, subject=body.subject, requester_phone=body.requester_phone,
                          requester_email=body.requester_email, requester_site=body.requester_site,
                          product_version=body.product_version, opened_by=body.opened_by, assigned_to=body.assigned_to)
     except OverflowError:
@@ -373,7 +388,8 @@ def get_ticket(tid: str) -> dict:
     if pipeline is not None and not t.analyzed_at and not t.analysis_error:
         analyze_ticket(t)  # sample tickets are analyzed the first time they are opened
     related = _related_from(t) if t.retrieved else get_kb().search(t.text, limit=5)
-    return {**t.model_dump(mode="json"), "related": related, "customer_docs": customer_docs(t.sources)}
+    return {**t.model_dump(mode="json"), "related": related, "customer_docs": customer_docs(t.sources),
+            "sla": clock_of(t, now())}
 
 
 @app.get("/tickets/{tid}/similar")
@@ -403,6 +419,10 @@ def update_ticket(tid: str, body: TicketUpdate) -> Ticket:
         _resolution_from(body, t)
     if body.status_note and body.status_note.strip():
         _check_note_room(t)
+    if body.subject is not None and body.subject and body.subject != t.subject:
+        old_subject = t.subject
+        t.subject = body.subject
+        store.touch(t, "subject", f"הנושא שונה (היה: {old_subject[:80]})")
     if body.answer is not None and body.answer != t.answer:
         t.answer = body.answer
         t.answer_by = "agent" if body.answer.strip() else "none"
@@ -503,6 +523,91 @@ def add_note(tid: str, body: NoteIn) -> Ticket:
 def _check_note_room(t: Ticket) -> None:
     if len(t.notes) >= MAX_NOTES:
         raise HTTPException(409, f"לפנייה הזו כבר יש {MAX_NOTES} הערות, וזה המקסימום")
+
+
+# ---------- attachments (app/attachments.py) ----------
+
+AID = Path_(pattern=r"^f[0-9a-f]{20}$")
+
+
+@app.post("/tickets/{tid}/attachments", response_model=Ticket)
+async def upload_attachment(tid: str, request: Request, name: str = Query(min_length=1, max_length=255),
+                            by: str = Query(default="", max_length=40)) -> Ticket:
+    """One file per request, the raw bytes as the body (no multipart). name: the file's name (its extension
+    decides the type, the content must match it). by: the agent who attached it (default: the handler)."""
+    t = _get(tid)
+    try:
+        by = clean_agent(by) or t.assigned_to or t.opened_by
+    except ValueError:
+        raise HTTPException(422, "by: one of the active agents")
+    if len(t.attachments) >= att.MAX_PER_TICKET:
+        raise HTTPException(409, f"לפנייה כבר יש {att.MAX_PER_TICKET} קבצים, וזה המקסימום")
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > att.MAX_FILE_BYTES:
+        raise HTTPException(413, att.HE["big"])
+    chunks, size = [], 0
+    async for chunk in request.stream():  # read with a cap, whatever the header says
+        size += len(chunk)
+        if size > att.MAX_FILE_BYTES:
+            raise HTTPException(413, att.HE["big"])
+        chunks.append(chunk)
+    data = b"".join(chunks)
+    clean = att.clean_name(name)
+    try:
+        mime, kind = att.check(clean, data)
+    except att.Rejected as e:
+        raise HTTPException(415, str(e))
+    if store.attachment_bytes() + len(data) > att.MAX_TOTAL_BYTES:
+        raise HTTPException(507, "נגמר המקום לקבצים בסביבה הזו")
+    a = att.Attachment(id=att.new_id(), name=clean, size=len(data), type=mime, kind=kind, by=by, at=now())
+    try:
+        store.add_attachment(t, a, data, f"צורף קובץ: {clean}" + (f" ({agent_name(by)})" if by else ""))
+    except Exception as e:  # noqa: BLE001 - the database refused: the upload fails, nothing half-saved
+        log.error("attachment save failed for %s: %s", tid, type(e).__name__)
+        raise HTTPException(503, "שמירת הקובץ נכשלה, אפשר לנסות שוב")
+    return t
+
+
+@app.get("/tickets/{tid}/attachments/{aid}")
+def download_attachment(tid: str, aid: str = AID, download: str = Query(default="0", pattern="^[01]$")) -> Response:
+    """Pictures open in the browser (the ticket shows them as thumbnails); every other file downloads. The
+    headers keep the browser from running anything in the file."""
+    from urllib.parse import quote
+    t = _get(tid)
+    a = next((x for x in t.attachments if x.id == aid), None)
+    data = att.files.get(store.db, tid, aid) if a else None
+    if a is None or data is None:
+        raise HTTPException(404, "file not found")
+    inline = a.kind == "image" and download != "1"
+    ascii_name = "".join(ch if ch.isascii() and ch.isprintable() and ch not in '"\\;' else "_" for ch in a.name)
+    return Response(content=data, media_type=a.type, headers={
+        "Content-Disposition": f"{'inline' if inline else 'attachment'}; filename=\"{ascii_name}\"; "
+                               f"filename*=UTF-8''{quote(a.name)}",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "Cache-Control": "private, max-age=3600",
+    })
+
+
+@app.delete("/tickets/{tid}/attachments/{aid}", response_model=Ticket)
+def delete_attachment(tid: str, aid: str = AID, by: str = Query(default="", max_length=40)) -> Ticket:
+    """Removes the file for good (for example one sent by mistake with patient details); the history keeps its
+    name and who removed it."""
+    t = _get(tid)
+    a = next((x for x in t.attachments if x.id == aid), None)
+    if a is None:
+        raise HTTPException(404, "file not found")
+    try:
+        by = clean_agent(by) or t.assigned_to or t.opened_by
+    except ValueError:
+        raise HTTPException(422, "by: one of the active agents")
+    try:
+        store.remove_attachment(t, a, f"קובץ נמחק: {a.name}" + (f" ({agent_name(by)})" if by else ""))
+    except Exception as e:  # noqa: BLE001
+        log.error("attachment delete failed for %s: %s", tid, type(e).__name__)
+        raise HTTPException(503, "מחיקת הקובץ נכשלה, אפשר לנסות שוב")
+    return t
 
 
 @app.post("/tickets/{tid}/feedback", response_model=Ticket)
