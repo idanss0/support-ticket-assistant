@@ -19,6 +19,7 @@ import re
 from pathlib import Path
 
 from bidi.algorithm import get_display
+from reportlab import rl_config
 from reportlab.lib import colors
 from reportlab.lib.enums import TA_LEFT
 from reportlab.lib.pagesizes import A4
@@ -28,6 +29,8 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import BaseDocTemplate, Flowable, Frame, PageTemplate, Paragraph, Spacer, Table, TableStyle
 from xml.sax.saxutils import escape
+
+rl_config.invariant = 1  # same input, same bytes: rebuilding does not change the PDFs in git
 
 ROOT = Path(__file__).resolve().parent.parent
 MANUALS = ROOT / "data" / "manuals"
@@ -97,6 +100,17 @@ _LTR_RUN = re.compile(r"[A-Za-z0-9][A-Za-z0-9.\-_/:>@ ]*[A-Za-z0-9]|[A-Za-z0-9]"
 
 def visual(line: str) -> str:
     return get_display(_LTR_RUN.sub(lambda m: "\u202a" + m.group(0) + "\u202c", line), base_dir="R")
+
+def cell_text(cell) -> str:
+    """A table cell's text in reading order (reportlab may copy cells when a table splits across pages)."""
+    if isinstance(cell, (list, tuple)):
+        return " ".join(cell_text(c) for c in cell)
+    if getattr(cell, "_logical", ""):
+        return cell._logical
+    if hasattr(cell, "getPlainText"):
+        return cell.getPlainText()
+    return str(cell or "")
+
 
 class RTLPara(Flowable):
     """A right-aligned Hebrew paragraph. Wraps in logical order, draws each line in display order.
@@ -197,7 +211,7 @@ class Doc(BaseDocTemplate):
     def afterFlowable(self, flowable):
         text = getattr(flowable, "_logical", "")
         if not text and isinstance(flowable, Table):
-            text = "\n".join(" | ".join(getattr(cell, "_logical", "") for cell in row) for row in flowable._cellvalues)
+            text = "\n".join(" | ".join(cell_text(cell) for cell in row) for row in flowable._cellvalues)
         if text:
             while len(self.page_text) < self.page:
                 self.page_text.append([])

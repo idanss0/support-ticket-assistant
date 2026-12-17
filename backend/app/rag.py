@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .kb import KnowledgeBase, get_kb
+from .kb import KnowledgeBase, get_rag_kb
 from .llm import ModelError, Provider, schema_obj
 from .versions import VERSION_RE, vkey
 
@@ -45,7 +45,15 @@ _SECTION_REF = re.compile(r"\bsections?\s+(\d{1,2}\.\d{1,2})\b", re.I)
 RETRY_INDEX_AFTER = 90  # seconds to wait after an embedding quota error before trying again
 CACHE_DIR = Path("/tmp/arteriq-kb-cache")
 
-DOC_SHORT = {"guide": "User and Service Guide", "release_notes": "Release Notes 4.2"}
+DOC_SHORT = {"guide": "User and Service Guide", "release_notes": "Release Notes 4.2",
+             "it_guide": "IT and Network Deployment Guide", "articles": "Knowledge Articles"}
+# how the table of contents names a section of each document ("6.5", "RN 3", "IT 3.1", "KA 1.2")
+KEY_PREFIX = {"guide": "", "release_notes": "RN ", "it_guide": "IT ", "articles": "KA "}
+TOC_PREFIX = {"guide": "", "release_notes": "Release notes: ", "it_guide": "IT guide: ", "articles": "Knowledge article: "}
+# "(UG 5.2 or 5.3)", "(IT 3.1)" in the knowledge articles; "User and Service Guide, section 5.3" in the IT guide
+_DOC_REF = re.compile(r"\b(UG|IT|KA)\s+(\d{1,2}\.\d{1,2})(?:\s+or\s+(\d{1,2}\.\d{1,2}))?\b")
+_UG_REF = re.compile(r"User and Service Guide,\s+sections?\s+(\d{1,2}\.\d{1,2})\b")
+_REF_DOC = {"UG": "guide", "IT": "it_guide", "KA": "articles"}
 
 
 # ---------------------------------------------------------------- vector index
@@ -422,7 +430,7 @@ def _model_label(provider: Provider) -> str:
 class Pipeline:
     def __init__(self, provider: Provider, kb: KnowledgeBase | None = None):
         self.provider = provider
-        self.kb = kb or get_kb()
+        self.kb = kb or get_rag_kb()
         self.index = VectorIndex(self.kb, provider)
         self.sections = self._section_index()
 
@@ -434,17 +442,30 @@ class Pipeline:
             num = c["section"].split(" ")[0].rstrip(".")
             if not re.fullmatch(r"\d+(\.\d+)?", num):
                 continue
-            key = num if c["doc_id"] == "guide" else f"RN {num}"
+            if c["doc_id"] not in KEY_PREFIX:
+                continue
+            key = KEY_PREFIX[c["doc_id"]] + num
             if key not in out:
                 name = c["section"].split(" ", 1)[1] if " " in c["section"] else c["section"]
-                prefix = "" if c["doc_id"] == "guide" else "Release notes: "
-                out[key] = {"title": prefix + name, "chunk": c}
+                out[key] = {"title": TOC_PREFIX[c["doc_id"]] + name, "chunk": c}
         return out
 
     @staticmethod
     def _key(c: dict) -> str:
         num = c["section"].split(" ")[0].rstrip(".")
-        return num if c["doc_id"] == "guide" else f"RN {num}"
+        return KEY_PREFIX.get(c["doc_id"], c["doc_id"] + " ") + num
+
+    @staticmethod
+    def _refs(c: dict) -> list[tuple[str, str]]:
+        """(doc_id, section number) of every section this passage points to, in order."""
+        out: list[tuple[str, str]] = []
+        if c["doc_id"] == "guide":  # the guide's own "(section 5.5)"
+            out += [("guide", n) for n in _SECTION_REF.findall(c["text"])]
+        if c["doc_id"] in ("it_guide", "articles"):
+            out += [("guide", n) for n in _UG_REF.findall(c["text"])]
+            for doc, a, b in _DOC_REF.findall(c["text"]):
+                out += [(_REF_DOC[doc], n) for n in (a, b) if n]
+        return out
 
     # -- retrieval
     def retrieve(self, query: str, extra_keyword_query: str = "", k: int = TOP_K) -> list[dict]:
@@ -509,19 +530,19 @@ class Pipeline:
     def referenced_sections(self, chunks: list[dict], limit: int = MAX_REFERENCED) -> list[dict]:
         """Chunks of the guide sections that the retrieved chunks point to ("Request a license transfer
         (section 5.5)") and that retrieval did not bring. Without them the model can only repeat the pointer
-        (T04); with them it can give the steps. Only the guide cross-references itself."""
-        have = {c["section"].split(" ")[0] for c in chunks if c["doc_id"] == "guide"}
-        wanted: list[str] = []
+        (T04); with them it can give the steps. The guide points to its own sections; the IT guide and the
+        knowledge articles point to the guide ("UG 5.5", "User and Service Guide, section 5.3") and to each
+        other ("IT 3.1")."""
+        have = {(c["doc_id"], c["section"].split(" ")[0]) for c in chunks}
+        wanted: list[tuple[str, str]] = []
         for c in chunks:
-            if c["doc_id"] != "guide":
-                continue
-            for num in _SECTION_REF.findall(c["text"]):
-                if num not in have and num not in wanted:
-                    wanted.append(num)
+            for ref in self._refs(c):
+                if ref not in have and ref not in wanted:
+                    wanted.append(ref)
         out: list[dict] = []
-        for num in wanted:
+        for doc_id, num in wanted:
             for c in self.kb.chunks:
-                if c["doc_id"] == "guide" and c["section"].split(" ")[0] == num:
+                if c["doc_id"] == doc_id and c["section"].split(" ")[0] == num:
                     out.append(c)
                     break  # the first chunk of the section holds its opening steps
             if len(out) >= limit:
@@ -532,17 +553,20 @@ class Pipeline:
     def _link_references(c: dict, refs: dict[str, dict]) -> str:
         """"Request a license transfer (section 5.5)" -> "... (section 5.5, given in passage [c4])", so the
         model sees that the steps are in front of it (run 3: T04 still repeated the pointer)."""
-        if c["doc_id"] != "guide":
-            return c["text"]
         where = {}
         for ref, other in refs.items():
-            if other["doc_id"] == "guide":
-                where.setdefault(other["section"].split(" ")[0], ref)
+            where.setdefault((other["doc_id"], other["section"].split(" ")[0]), ref)
 
-        def sub(m: re.Match) -> str:
-            ref = where.get(m.group(1))
-            return f"{m.group(0)}, given in passage [{ref}]" if ref and refs[ref] is not c else m.group(0)
-        return _SECTION_REF.sub(sub, c["text"])
+        def given(doc_id: str, num: str) -> str:
+            ref = where.get((doc_id, num))
+            return f", given in passage [{ref}]" if ref and refs[ref] is not c else ""
+
+        if c["doc_id"] == "guide":
+            return _SECTION_REF.sub(lambda m: m.group(0) + given("guide", m.group(1)), c["text"])
+        if c["doc_id"] not in ("it_guide", "articles"):
+            return c["text"]
+        text = _UG_REF.sub(lambda m: m.group(0) + given("guide", m.group(1)), c["text"])
+        return _DOC_REF.sub(lambda m: m.group(0) + given(_REF_DOC[m.group(1)], m.group(2)), text)
 
     def draft_answer(self, text: str, language: str, chunks: list[dict], procedure_in_progress: bool = False,
                      picked: list[str] | None = None, version: str = "") -> dict:

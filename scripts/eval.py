@@ -143,8 +143,8 @@ def summary(rows: list[dict]) -> dict:
 # ---------------------------------------------------------------- runners
 
 def run_keyword(tickets):
-    from app.kb import get_kb
-    kb = get_kb()
+    from app.kb import get_rag_kb
+    kb = get_rag_kb()  # the documents the AI answers from, as in the app
     rows = []
     for t in tickets:
         res = kb.search(t["text"], 6)["results"]

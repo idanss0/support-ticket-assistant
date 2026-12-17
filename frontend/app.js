@@ -29,7 +29,17 @@ const state = {
   inboxLimit: 100,
   inboxFilters: null,  // set below, after INBOX_DEFAULTS
   dashFilters: { range: "30" },
+  docs: [],           // the knowledge base documents (/kb/docs): language, whether it can go to a customer
 };
+// Until /kb/docs answers, the English documents still get their Hebrew names.
+const DOC_FALLBACK = { guide: "מדריך משתמש ושירות", release_notes: "הערות גרסה", it_guide: "מדריך IT ורשת", articles: "מאמרי ידע" };
+const docInfo = (id) => state.docs.find((d) => d.id === id) || { id, short_he: DOC_FALLBACK[id] || id, language: "en" };
+const docLabel = (id) => docInfo(id).short_he || id;
+const absUrl = (path) => new URL(path, location.href).href;
+// The badges a document or a search result carries: its language, and whether it can be sent to a customer.
+const docBadges = (x) => [
+  x.language === "he" ? h("span", { class: "badge lang" }, "עברית") : h("span", { class: "badge lang" }, "English"),
+  x.customer_ok && h("span", { class: "badge customer" }, "אפשר לשלוח ללקוח")];
 const agentName = (id) => (state.agents.find((a) => a.id === id) || {}).name || id;
 // For picking an opener or handler: active agents only (plus keep, the ticket's current agent, if inactive).
 // For filters over the history: every agent, inactive ones marked.
@@ -157,7 +167,8 @@ function pageLabel(r) {
 function highlight(text, terms) {
   const clean = (terms || []).filter((t) => t.length > 1).map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
   if (!clean.length) return [text];
-  const re = new RegExp(`\\b(${clean.join("|")})[a-z0-9-]*`, "gi");
+  // a word that starts with a term; a Hebrew word may also have a one- or two-letter prefix (ו, ה, ב, ל, מ, ש, כ)
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])[והבלמשכ]{0,2}(?:${clean.join("|")})[\\p{L}\\p{N}-]*`, "giu");
   const out = [];
   let last = 0;
   for (const m of text.matchAll(re)) {
@@ -207,7 +218,7 @@ async function openPage(docId, page, terms) {
       h("button", { class: "btn", disabled: p.page <= 1, onclick: () => openPage(docId, p.page - 1, terms) }, "→ עמוד קודם"),
       h("a", { class: "btn", href: `${p.pdf}#page=${p.page}`, target: "_blank", rel: "noopener" }, "פתיחת ה-PDF"),
       h("button", { class: "btn", disabled: p.page >= p.pages, onclick: () => openPage(docId, p.page + 1, terms) }, "עמוד הבא ←"));
-    body.replaceChildren(h("pre", { class: "page-text", dir: "ltr" }, ...highlight(p.text, terms)), nav);
+    body.replaceChildren(h("pre", { class: "page-text", dir: docInfo(docId).language === "he" ? "rtl" : "ltr" }, ...highlight(p.text, terms)), nav);
   } catch (e) {
     body.replaceChildren(errorBox(e));
   }
@@ -216,15 +227,19 @@ async function openPage(docId, page, terms) {
 // ---------- knowledge base result card ----------
 
 function kbResult(r, terms, onInsert) {
-  return h("article", { class: "kb-result" },
+  const he = r.language === "he";
+  const dir = he ? "rtl" : "ltr";
+  return h("article", { class: `kb-result${he ? " he" : ""}` },
     h("div", { class: "kb-result-head" },
-      h("span", { class: "kb-title", dir: "ltr" }, r.title),
-      h("span", { class: "kb-source" }, `${r.doc === "ArteriQ User and Service Guide" ? "מדריך משתמש ושירות" : "Release Notes"} · ${pageLabel(r)}`)),
-    r.title !== r.section && h("div", { class: "kb-section", dir: "ltr" }, r.section),
-    h("p", { class: "kb-snippet", dir: "ltr" }, ...highlight(r.snippet, terms)),
+      h("span", { class: "kb-title", dir }, r.title),
+      h("span", { class: "kb-source" }, `${docLabel(r.doc_id)} · ${pageLabel(r)}`)),
+    h("div", { class: "kb-badges" }, ...docBadges(r)),
+    r.title !== r.section && h("div", { class: "kb-section", dir }, r.section),
+    h("p", { class: "kb-snippet", dir }, ...highlight(r.snippet, terms)),
     h("div", { class: "kb-actions" },
       h("button", { class: "btn small", onclick: () => openPage(r.doc_id, r.page, terms) }, "הצגת העמוד"),
-      onInsert && h("button", { class: "btn small", onclick: () => onInsert(r) }, "הוספה לתשובה")));
+      // a Hebrew customer guide goes to the customer as a link to its PDF, not pasted into the answer
+      onInsert && h("button", { class: "btn small", onclick: () => onInsert(r) }, he ? "הוספת קישור לתשובה" : "הוספה לתשובה")));
 }
 
 function kbResultsList(data, onInsert) {
@@ -691,7 +706,9 @@ async function viewTicket(root, id) {
   answer.addEventListener("input", () => { editBtn.hidden = !answer.value.trim(); });
   showAnswer();
   const insert = (r) => {
-    const cite = `${r.snippet}\n(${r.doc}, ${pageLabel(r).replace("עמ'", "p.")})`;
+    const guide = r.language === "he" && docInfo(r.doc_id).pdf;
+    const cite = guide ? `${docInfo(r.doc_id).title}: ${absUrl(docInfo(r.doc_id).pdf)}`
+      : `${r.snippet}\n(${r.doc}, ${pageLabel(r).replace("עמ'", "p.")})`;
     answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + cite;
     editing = true; showAnswer();
     answer.focus();
@@ -762,6 +779,7 @@ async function viewTicket(root, id) {
           t.sources.length > 0 && h("div", { class: "sources" }, h("span", { class: "muted small" }, "מקורות:"),
             t.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, terms),
               title: s.section || "" }, h("span", { dir: "ltr" }, `${s.section || s.doc}`), ` · עמ' ${s.page}`))),
+          customerDocsBox(t.customer_docs),
           h("div", { class: "editor-actions" },
             h("button", { class: "btn primary", onclick: () => patch({ answer: answer.value }, "הטיוטה נשמרה") }, "שמירת טיוטה"),
             editBtn,
@@ -801,13 +819,32 @@ async function viewTicket(root, id) {
 }
 
 
+// ---------- Hebrew customer guides for the sections the answer cites ----------
+// The answer itself always comes from the English documents. When a cited section has a Hebrew customer
+// guide (data/manuals/catalog.json "covers"), the agent can open it or copy its link for the customer.
+
+function customerDocsBox(docs) {
+  if (!docs || !docs.length) return null;
+  return h("div", { class: "customer-docs" },
+    h("span", { class: "muted small" }, "מסמך ללקוח בעברית:"),
+    docs.map((d) => h("div", { class: "customer-doc" },
+      h("a", { class: "btn small", href: d.pdf, target: "_blank", rel: "noopener" }, `📄 ${d.title}`),
+      h("button", { class: "btn small", type: "button", onclick: async () => {
+        try { await navigator.clipboard.writeText(absUrl(d.pdf)); toast("הקישור למסמך הועתק"); } catch { toast("ההעתקה לא הצליחה", "err"); }
+      } }, "העתקת קישור"))));
+}
+
+
 // ---------- the draft answer: a read view built from the plain text ----------
 // The model writes one paragraph with "(User and Service Guide, p. 15)" citations and inline "1. 2. 3." steps.
 // For reading, each step goes on its own line and each citation becomes a small page chip. The saved and
 // copied text stays exactly as written. Everything is built with h() (textContent), never innerHTML.
 
 const CITE_RE = /\(([^()]*\b(?:p\.|page)\s?\d+[^()]*)\)/g;
-const docIdOf = (name) => (/release/i.test(name || "") ? "release_notes" : "guide");
+// "User and Service Guide", "Release Notes 4.2", "IT and Network Deployment Guide", "Knowledge Articles"
+const docIdOf = (name) => (/release/i.test(name || "") ? "release_notes"
+  : /deployment|\bIT and network/i.test(name || "") ? "it_guide"
+  : /knowledge articles?/i.test(name || "") ? "articles" : "guide");
 
 function citeRefs(inner) {
   // "User and Service Guide, p. 15; Release Notes 4.2, p. 3" -> [{doc_id, page}]
@@ -849,7 +886,7 @@ function withCitations(text, terms) {
     if (!refs.length) continue;
     out.push(text.slice(last, m.index).replace(/\s+$/, ""));
     out.push(...refs.map((r) => h("button", { class: "cite", type: "button", title: "הצגת העמוד במדריך",
-      onclick: () => openPage(r.doc_id, r.page, terms) }, `${r.doc_id === "release_notes" ? "הערות גרסה" : "מדריך"} · עמ' ${r.page}`)));
+      onclick: () => openPage(r.doc_id, r.page, terms) }, `${r.doc_id === "guide" ? "מדריך" : docLabel(r.doc_id)} · עמ' ${r.page}`)));
     last = m.index + m[0].length;
   }
   out.push(text.slice(last));
@@ -1067,42 +1104,69 @@ async function viewNew(root) {
 async function viewKb(root, initialQuery = "") {
   const results = h("div", {});
   const docsEl = h("div", { class: "docs" }, loading());
+  let lastQuery = "";
+  // all / English / Hebrew / can go to a customer: filters both the search and the document list
+  const FILTERS = { all: "הכל", en: "אנגלית", he: "עברית", customer: "אפשר לשלוח ללקוח" };
+  let filter = "all";
+  const filterBar = h("div", { class: "kb-filter", role: "group", "aria-label": "סינון לפי שפה" });
+  const drawFilters = () => filterBar.replaceChildren(...Object.entries(FILTERS).map(([k, label]) =>
+    h("button", { class: `btn small${filter === k ? " on" : ""}`, type: "button", "aria-pressed": filter === k,
+      onclick: () => { filter = k; drawFilters(); drawDocs(); if (lastQuery) run(lastQuery); } }, label)));
   const input = h("input", { type: "search", class: "big-search", value: initialQuery, autofocus: true,
-    placeholder: "חיפוש במדריכים: קוד שגיאה, תקלה או נושא", oninput: debounce((e) => run(e.target.value), 350) });
-  const chips = ["AQ-104", "license expired", "רישיון", "איטי", "firewall", "גיבוי", "PACS"];
+    placeholder: "חיפוש במסמכים: קוד שגיאה, תקלה או נושא", oninput: debounce((e) => run(e.target.value), 350) });
+  const chips = ["AQ-104", "license expired", "רישיון", "איטי", "firewall", "גיבוי", "PACS", "הדיסק מלא"];
+  const docOk = (d) => filter === "all" || (filter === "customer" ? d.customer_ok : d.language === filter);
 
   async function run(q) {
     q = q.trim();
+    lastQuery = q;
     history.replaceState(null, "", q ? `#/kb?q=${encodeURIComponent(q)}` : "#/kb");
     if (q.length < 2) { results.replaceChildren(); docsEl.hidden = false; return; }
     docsEl.hidden = true;
     results.replaceChildren(loading());
+    const params = { q, limit: 12 };
+    if (filter === "en" || filter === "he") params.lang = filter;
+    if (filter === "customer") params.customer = "true";
     try {
-      const data = await api(`/kb/search?${new URLSearchParams({ q, limit: 12 })}`);
+      const data = await api(`/kb/search?${new URLSearchParams(params)}`);
+      if (q !== lastQuery) return;  // a newer search already started
       results.replaceChildren(h("p", { class: "muted small" }, `${data.results.length} תוצאות`), kbResultsList(data));
     } catch (e) { results.replaceChildren(errorBox(e, () => run(q))); }
   }
 
+  function drawDocs() {
+    const docs = state.docs.filter(docOk);
+    docsEl.replaceChildren(h("h2", {}, `המסמכים במאגר (${docs.length})`), ...docs.map((d) => {
+      const dir = d.language === "he" ? "rtl" : "ltr";
+      return h("section", { class: "card doc" },
+        h("div", { class: "doc-head" },
+          h("div", {}, h("h3", { dir }, d.title),
+            h("div", { class: "kb-badges" }, ...docBadges(d),
+              !d.rag && h("span", { class: "badge muted" }, "לא בשימוש בתשובות ה-AI")),
+            h("span", { class: "muted small" }, `${d.short_he} · ${d.pages} עמודים · ${d.sections.length} סעיפים`)),
+          h("a", { class: "btn small", href: d.pdf, target: "_blank", rel: "noopener" }, "פתיחת PDF")),
+        h("details", {}, h("summary", {}, "תוכן העניינים"),
+          h("ul", { class: `toc${d.language === "he" ? " he" : ""}`, dir }, d.sections.map((s) =>
+            h("li", { class: /^\d+\.\s|^Appendix/.test(s.section) && d.language !== "he" ? "chapter" : "" },
+              h("button", { class: "link", onclick: () => openPage(d.id, s.page, []) }, s.section),
+              h("span", { class: "muted" }, d.language === "he" ? `עמ' ${s.page}` : `p. ${s.page}`))))));
+    }));
+  }
+
+  drawFilters();
   mount(root,
     h("header", { class: "page-head" }, h("div", {}, h("h1", {}, "מאגר ידע"),
-      h("p", { class: "muted" }, "חיפוש במדריך המשתמש והשירות וב-Release Notes של ArteriQ 4.2. המסמכים באנגלית, אפשר לחפש גם בעברית."))),
-    h("div", { class: "card search-card" }, input,
+      h("p", { class: "muted" }, "המסמכים באנגלית הם המקור של תשובות ה-AI. מדריכי הלקוח בעברית מבוססים עליהם ונשלחים ללקוחות. אפשר לחפש בעברית ובאנגלית."))),
+    h("div", { class: "card search-card" }, input, filterBar,
       h("div", { class: "chips" }, chips.map((c) => h("button", { class: "chip", onclick: () => { input.value = c; run(c); } }, c)))),
     results, docsEl);
 
   if (initialQuery) run(initialQuery);
-  try {
-    const docs = await api("/kb/docs");
-    docsEl.replaceChildren(h("h2", {}, "המסמכים במאגר"), ...docs.map((d) =>
-      h("section", { class: "card doc" },
-        h("div", { class: "doc-head" },
-          h("div", {}, h("h3", { dir: "ltr" }, d.title), h("span", { class: "muted small" }, `${d.pages} עמודים · ${d.sections.length} סעיפים`)),
-          h("a", { class: "btn small", href: d.pdf, target: "_blank", rel: "noopener" }, "פתיחת PDF")),
-        h("details", {}, h("summary", {}, "תוכן העניינים"),
-          h("ul", { class: "toc", dir: "ltr" }, d.sections.map((s) =>
-            h("li", { class: /^\d+\.\s|^Appendix/.test(s.section) ? "chapter" : "" },
-              h("button", { class: "link", onclick: () => openPage(d.id, s.page, []) }, s.section), h("span", { class: "muted" }, `p. ${s.page}`))))))));
-  } catch (e) { docsEl.replaceChildren(errorBox(e)); }
+  await metaReady;
+  if (!state.docs.length) {
+    try { state.docs = await api("/kb/docs"); } catch (e) { docsEl.replaceChildren(errorBox(e)); return; }
+  }
+  drawDocs();
 }
 
 
@@ -1361,6 +1425,7 @@ const metaReady = Promise.all([
     state.answerStatuses = m.answer_statuses || {};
   }).catch(() => {}),
   api("/health").then((hl) => { state.modelConnected = !!hl.model_connected; }).catch(() => {}),
+  api("/kb/docs").then((d) => { state.docs = d || []; }).catch(() => {}),
 ]);
 
 state.inboxFilters = { ...INBOX_DEFAULTS };

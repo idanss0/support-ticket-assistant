@@ -2,6 +2,13 @@
  {
   "id": "guide",
   "title": "ArteriQ User and Service Guide",
+  "short_he": "מדריך משתמש ושירות",
+  "key": "",
+  "language": "en",
+  "kind": "manual",
+  "rag": true,
+  "customer_ok": false,
+  "covers": [],
   "pages": 17,
   "pdf": "manuals/arteriq_user_and_service_guide.pdf",
   "sections": [
@@ -294,6 +301,13 @@
  {
   "id": "release_notes",
   "title": "ArteriQ Release Notes 4.2",
+  "short_he": "הערות גרסה",
+  "key": "RN ",
+  "language": "en",
+  "kind": "release_notes",
+  "rag": true,
+  "customer_ok": true,
+  "covers": [],
   "pages": 5,
   "pdf": "manuals/arteriq_release_notes_4_2.pdf",
   "sections": [
@@ -324,6 +338,423 @@
    {
     "section": "4. Upgrade Notes",
     "page": 5
+   }
+  ]
+ },
+ {
+  "id": "it_guide",
+  "title": "ArteriQ IT and Network Deployment Guide",
+  "short_he": "מדריך IT ורשת",
+  "key": "IT ",
+  "language": "en",
+  "kind": "manual",
+  "rag": true,
+  "customer_ok": true,
+  "covers": [],
+  "pages": 4,
+  "pdf": "manuals/arteriq_it_network_guide.pdf",
+  "sections": [
+   {
+    "section": "1. Scope and Responsibilities",
+    "page": 1
+   },
+   {
+    "section": "1.1 Who does what",
+    "page": 1
+   },
+   {
+    "section": "1.2 What to prepare before installation day",
+    "page": 1
+   },
+   {
+    "section": "2. Network Planning",
+    "page": 1
+   },
+   {
+    "section": "2.1 Placement",
+    "page": 1
+   },
+   {
+    "section": "2.2 Bandwidth",
+    "page": 1
+   },
+   {
+    "section": "2.3 Time synchronization",
+    "page": 2
+   },
+   {
+    "section": "2.4 Full list of connections",
+    "page": 2
+   },
+   {
+    "section": "3. Firewall Configuration",
+    "page": 2
+   },
+   {
+    "section": "3.1 Windows Defender Firewall on the workstation",
+    "page": 2
+   },
+   {
+    "section": "3.2 Network firewalls",
+    "page": 2
+   },
+   {
+    "section": "3.3 Proxy servers",
+    "page": 2
+   },
+   {
+    "section": "4. Antivirus and Endpoint Protection",
+    "page": 2
+   },
+   {
+    "section": "4.1 Required exclusions",
+    "page": 2
+   },
+   {
+    "section": "4.2 Scheduled full scans",
+    "page": 3
+   },
+   {
+    "section": "4.3 Application control",
+    "page": 3
+   },
+   {
+    "section": "5. Windows Updates",
+    "page": 3
+   },
+   {
+    "section": "5.1 Recommended policy",
+    "page": 3
+   },
+   {
+    "section": "5.2 After a Windows update",
+    "page": 3
+   },
+   {
+    "section": "6. Accounts and Permissions",
+    "page": 3
+   },
+   {
+    "section": "6.1 Windows accounts",
+    "page": 3
+   },
+   {
+    "section": "6.2 The Node service account",
+    "page": 3
+   },
+   {
+    "section": "6.3 Directory sign-in prerequisites",
+    "page": 3
+   },
+   {
+    "section": "7. Readiness Checklist",
+    "page": 4
+   },
+   {
+    "section": "7.1 Before the first clinical use",
+    "page": 4
+   },
+   {
+    "section": "7.2 Information to give Northwind support after installation",
+    "page": 4
+   }
+  ]
+ },
+ {
+  "id": "articles",
+  "title": "ArteriQ Knowledge Articles",
+  "short_he": "מאמרי ידע",
+  "key": "KA ",
+  "language": "en",
+  "kind": "articles",
+  "rag": true,
+  "customer_ok": true,
+  "covers": [],
+  "pages": 3,
+  "pdf": "manuals/arteriq_knowledge_articles.pdf",
+  "sections": [
+   {
+    "section": "1. Licensing",
+    "page": 1
+   },
+   {
+    "section": "1.1 How do I check which modules are licensed and when the license expires?",
+    "page": 1
+   },
+   {
+    "section": "1.2 How do I move ArteriQ to a new PC?",
+    "page": 1
+   },
+   {
+    "section": "2. DICOM and Images",
+    "page": 1
+   },
+   {
+    "section": "2.1 How do I connect a new angiography room?",
+    "page": 1
+   },
+   {
+    "section": "2.2 How do I get an older study back from the PACS?",
+    "page": 2
+   },
+   {
+    "section": "3. Users and Sign-in",
+    "page": 2
+   },
+   {
+    "section": "3.1 What changes when we switch from local accounts to Directory sign-in?",
+    "page": 2
+   },
+   {
+    "section": "4. Reports",
+    "page": 2
+   },
+   {
+    "section": "4.1 How do I add a field to the report template?",
+    "page": 2
+   },
+   {
+    "section": "5. Diagnostics and Logs",
+    "page": 2
+   },
+   {
+    "section": "5.1 How do I collect diagnostics when ArteriQ does not start?",
+    "page": 2
+   },
+   {
+    "section": "5.2 What happens to reports that stay in the Send Queue?",
+    "page": 2
+   },
+   {
+    "section": "6. Training",
+    "page": 3
+   },
+   {
+    "section": "6.1 How can new staff practise without patient studies?",
+    "page": 3
+   }
+  ]
+ },
+ {
+  "id": "he_update",
+  "title": "עדכון גרסה",
+  "short_he": "מדריך ללקוח: עדכון גרסה",
+  "key": "",
+  "language": "he",
+  "kind": "customer_guide",
+  "rag": false,
+  "customer_ok": true,
+  "covers": [
+   {
+    "doc_id": "guide",
+    "sections": [
+     "4.3",
+     "9.4"
+    ]
+   },
+   {
+    "doc_id": "release_notes",
+    "sections": [
+     "4"
+    ]
+   }
+  ],
+  "pages": 1,
+  "pdf": "manuals/arteriq_he_update.pdf",
+  "sections": [
+   {
+    "section": "1. לפני העדכון",
+    "page": 1
+   },
+   {
+    "section": "2. ביצוע העדכון",
+    "page": 1
+   },
+   {
+    "section": "3. בדיקה אחרי העדכון",
+    "page": 1
+   },
+   {
+    "section": "4. מתי פונים לתמיכה",
+    "page": 1
+   }
+  ]
+ },
+ {
+  "id": "he_license",
+  "title": "רישיון: הפעלה, חידוש והעברה",
+  "short_he": "מדריך ללקוח: רישיון",
+  "key": "",
+  "language": "he",
+  "kind": "customer_guide",
+  "rag": false,
+  "customer_ok": true,
+  "covers": [
+   {
+    "doc_id": "guide",
+    "sections": [
+     "5.2",
+     "5.3",
+     "5.4",
+     "5.5",
+     "11.7"
+    ]
+   },
+   {
+    "doc_id": "articles",
+    "sections": [
+     "1.1"
+    ]
+   }
+  ],
+  "pages": 1,
+  "pdf": "manuals/arteriq_he_license.pdf",
+  "sections": [
+   {
+    "section": "1. הפעלה מקוונת",
+    "page": 1
+   },
+   {
+    "section": "2. הפעלה במחשב בלי אינטרנט",
+    "page": 1
+   },
+   {
+    "section": "3. חידוש רישיון ופס ההתראה",
+    "page": 1
+   },
+   {
+    "section": "4. החלפת לוח אם או מעבר למחשב חדש",
+    "page": 1
+   }
+  ]
+ },
+ {
+  "id": "he_signin",
+  "title": "כניסה למערכת: סיסמה, נעילה ויציאה אוטומטית",
+  "short_he": "מדריך ללקוח: כניסה למערכת",
+  "key": "",
+  "language": "he",
+  "kind": "customer_guide",
+  "rag": false,
+  "customer_ok": true,
+  "covers": [
+   {
+    "doc_id": "guide",
+    "sections": [
+     "6.3",
+     "6.4",
+     "6.5",
+     "11.6"
+    ]
+   }
+  ],
+  "pages": 1,
+  "pdf": "manuals/arteriq_he_signin.pdf",
+  "sections": [
+   {
+    "section": "1. המשתמש ננעל (AQ-602)",
+    "page": 1
+   },
+   {
+    "section": "2. שכחתי את הסיסמה",
+    "page": 1
+   },
+   {
+    "section": "3. אף אחד לא מצליח להיכנס (AQ-604)",
+    "page": 1
+   },
+   {
+    "section": "4. המערכת מוציאה אותי אחרי זמן מה",
+    "page": 1
+   }
+  ]
+ },
+ {
+  "id": "he_images",
+  "title": "תמונות מהאנגיו לא מגיעות",
+  "short_he": "מדריך ללקוח: תמונות לא מגיעות",
+  "key": "",
+  "language": "he",
+  "kind": "customer_guide",
+  "rag": false,
+  "customer_ok": true,
+  "covers": [
+   {
+    "doc_id": "guide",
+    "sections": [
+     "7.2",
+     "7.4",
+     "11.1"
+    ]
+   }
+  ],
+  "pages": 1,
+  "pdf": "manuals/arteriq_he_images.pdf",
+  "sections": [
+   {
+    "section": "1. בדיקה ראשונה: יומן הקבלה",
+    "page": 1
+   },
+   {
+    "section": "2. ההגדרות צריכות להתאים בשני הצדדים",
+    "page": 1
+   },
+   {
+    "section": "3. בדיקת חיבור (Verify)",
+    "page": 1
+   },
+   {
+    "section": "4. חומת אש",
+    "page": 1
+   },
+   {
+    "section": "5. פתרון זמני",
+    "page": 1
+   }
+  ]
+ },
+ {
+  "id": "he_disk",
+  "title": "הדיסק מתמלא: התראה ופינוי מקום",
+  "short_he": "מדריך ללקוח: דיסק מלא",
+  "key": "",
+  "language": "he",
+  "kind": "customer_guide",
+  "rag": false,
+  "customer_ok": true,
+  "covers": [
+   {
+    "doc_id": "guide",
+    "sections": [
+     "9.1",
+     "9.2"
+    ]
+   },
+   {
+    "doc_id": "articles",
+    "sections": [
+     "2.2"
+    ]
+   }
+  ],
+  "pages": 1,
+  "pdf": "manuals/arteriq_he_disk.pdf",
+  "sections": [
+   {
+    "section": "1. איך ArteriQ מנהלת את המקום בדיסק",
+    "page": 1
+   },
+   {
+    "section": "2. הודעת AQ-901: הדיסק מלא",
+    "page": 1
+   },
+   {
+    "section": "3. ניקוי ידני",
+    "page": 1
+   },
+   {
+    "section": "4. צריך בדיקה ישנה שכבר נמחקה מהתחנה",
+    "page": 1
    }
   ]
  }

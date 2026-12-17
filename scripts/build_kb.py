@@ -9,7 +9,7 @@ those folders. Run it after any change in data/manuals or data/tickets:
 Outputs:
   backend/app/kb/chunks.json   searchable chunks: one per section, one per table row, with page number
   backend/app/kb/pages.json    full text of every PDF page (for "show page")
-  backend/app/kb/docs.json     document list
+  backend/app/kb/docs.json     document list (from data/manuals/catalog.json: language, rag, customer_ok, covers)
   backend/app/kb/seed_tickets.json  the 20 sample tickets, WITHOUT the expected answers (text, fictional requester and agents)
   backend/app/kb/holdout_tickets.json  the held-out test tickets, text only (analyzed only with ANALYZE_HOLDOUT_ON_START=1)
   frontend/manuals/*.pdf       copies of the PDFs, so the UI can open a page
@@ -28,12 +28,8 @@ MANUALS = ROOT / "data" / "manuals"
 OUT = ROOT / "backend" / "app" / "kb"
 PDF_OUT = ROOT / "frontend" / "manuals"
 
-DOCS = [
-    {"id": "guide", "title": "ArteriQ User and Service Guide",
-     "md": "arteriq_user_and_service_guide.md", "pdf": "arteriq_user_and_service_guide.pdf"},
-    {"id": "release_notes", "title": "ArteriQ Release Notes 4.2",
-     "md": "arteriq_release_notes_4_2.md", "pdf": "arteriq_release_notes_4_2.pdf"},
-]
+# every document, with its language and whether the AI answers from it: data/manuals/catalog.json
+CATALOG = json.loads((MANUALS / "catalog.json").read_text(encoding="utf-8"))["docs"]
 
 
 def norm(s: str) -> str:
@@ -41,6 +37,10 @@ def norm(s: str) -> str:
 
 
 def pdf_pages(path: Path) -> list[str]:
+    # a generated PDF has a sidecar with each page's text in reading order (pypdf reads Hebrew backwards)
+    layout = path.with_suffix(".layout.json")
+    if layout.exists():
+        return json.loads(layout.read_text(encoding="utf-8"))["pages"]
     pages = []
     for p in pypdf.PdfReader(path).pages:
         lines = p.extract_text().splitlines()
@@ -102,7 +102,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     PDF_OUT.mkdir(parents=True, exist_ok=True)
     chunks, pages_out, docs_out = [], {}, []
-    for doc in DOCS:
+    for doc in CATALOG:
         pages = pdf_pages(MANUALS / doc["pdf"])
         pages_norm = [norm(p) for p in pages]
         pages_out[doc["id"]] = pages
@@ -120,12 +120,15 @@ def main() -> None:
                 end = cursor
             chunks.append({
                 "id": f"{doc['id']}-{len(chunks)}",
-                "doc_id": doc["id"], "doc": doc["title"],
+                "doc_id": doc["id"], "doc": doc["title"], "language": doc["language"],
+                "rag": doc["rag"], "customer_ok": doc["customer_ok"],
                 "section": section, "title": title, "text": text,
                 "page": cursor + 1, "page_end": end + 1,
             })
-        docs_out.append({"id": doc["id"], "title": doc["title"], "pages": len(pages),
-                         "pdf": f"manuals/{doc['pdf']}", "sections": sections})
+        docs_out.append({"id": doc["id"], "title": doc["title"], "short_he": doc["short_he"], "key": doc["key"],
+                         "language": doc["language"], "kind": doc["kind"], "rag": doc["rag"],
+                         "customer_ok": doc["customer_ok"], "covers": doc.get("covers", []),
+                         "pages": len(pages), "pdf": f"manuals/{doc['pdf']}", "sections": sections})
         shutil.copyfile(MANUALS / doc["pdf"], PDF_OUT / doc["pdf"])
 
     tickets = json.loads((ROOT / "data" / "tickets" / "sample_tickets.json").read_text(encoding="utf-8"))
