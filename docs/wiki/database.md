@@ -56,10 +56,11 @@ On 2026-12-17, before the merge to main, all three were added to `public` in one
 (public_agents_settings_product_version): agents and settings with RLS on, GRANT to app_main and policy
 backend_all for app_main, plus tickets.product_version. Checked after: app_dev has no access to them, and on
 main the 436 tickets got versions (T12 stays unknown), 5 agents and 2 settings rows were saved on start.
-Columns added on 2026-12-17 for resolutions and work notes, on `dev` only (migration dev_resolution_and_notes):
+Columns added on 2026-12-17 for resolutions and work notes, first on `dev` (migration dev_resolution_and_notes)
+and then on `public` just before the merge to main (migrations public_resolution_and_notes and
+public_resolution_and_notes_not_null):
 tickets.notes (jsonb not null default '[]'), resolution (text not null default ''), resolution_code (text, null
-until a ticket is closed with a code) and resolved_by (text not null default ''). Add them to `public` just before
-the merge to main. Resolved demo tickets saved before them get a resolution on start (backend/app/demo.py,
+until a ticket is closed with a code) and resolved_by (text not null default ''). Resolved demo tickets saved before them get a resolution on start (backend/app/demo.py,
 the same one every time), written back once.
 
 ## Reset the demo data
