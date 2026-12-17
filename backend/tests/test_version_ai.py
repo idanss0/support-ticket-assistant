@@ -147,5 +147,6 @@ def test_answer_prompt_drops_steps_the_ticket_rules_out():
     Records.calls = []
     Pipeline(Records()).analyze("One user gets AQ-604, all other users sign in fine", "en", "4.2.2")
     system = next(s for s, u, sch in reversed(Records.calls) if "status" in sch.get("properties", {}))
-    assert "only if it fits what the ticket says" in system
+    assert "only when the ticket itself rules out its situation" in system
+    assert "Vague tickets rule nothing out" in system
     assert "updating to that version or later is recommended" in system
