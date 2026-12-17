@@ -63,3 +63,4 @@ Found in the live check on dev: adding a note, a file or changing a field reload
 
 ### SLA badge reads naturally (fix, dev)
 The compact SLA badge in the inbox said "חריגה 1 שע'". It now uses the Hebrew words for one and two (שעה, שעתיים, יום, יומיים), as the SLA box on the ticket already did. Frontend only.
+- 2026-12-17: urgency stripe back on every row of the wide inbox table (Idan asked why it was gone). The table colored only critical and high rows; medium and low rows now get their color too, the same as the phone cards. Frontend only (style.css v=24).
