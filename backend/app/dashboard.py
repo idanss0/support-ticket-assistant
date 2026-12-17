@@ -63,7 +63,7 @@ def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
                 return False
         elif t.status != f.status:
             return False
-    if f.urgency and t.urgency != f.urgency:
+    if f.urgency and (t.urgency or "unclassified") != f.urgency:
         return False
     if f.category and (t.category or "unclassified") != f.category:
         return False
@@ -97,6 +97,31 @@ def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
                                             t.requester_site)).lower():
         return False
     return True
+
+
+DRILL_FIELDS = ("status", "urgency", "category", "assigned_to", "opened_by", "site", "channel", "language",
+                "answer_status", "escalated", "sla", "date_from", "date_to", "resolved_from", "resolved_to")
+QUERY_NAMES = {"date_from": "from", "date_to": "to"}
+
+
+def params_of(f: Filters) -> dict:
+    """The inbox query (GET /tickets) that lists exactly the tickets these filters match. The demo switch and the
+    search box are the inbox's own, so they are left out."""
+    out = {}
+    for k in DRILL_FIELDS:
+        v = getattr(f, k)
+        if v is None or v == "":
+            continue
+        if isinstance(v, bool):
+            v = "1" if v else "0"
+        elif isinstance(v, date):
+            v = v.isoformat()
+        out[QUERY_NAMES.get(k, k)] = v
+    return out
+
+
+def with_(f: Filters, **over) -> Filters:
+    return Filters(**{**f.__dict__, **over})
 
 
 def _pct(part: int, whole: int) -> Optional[float]:
@@ -165,14 +190,27 @@ def series(all_tickets, f: Filters, start: date, end: date, now: datetime) -> di
 
 
 def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> dict:
+    """Every clickable number comes with "drill": the inbox query that lists exactly the tickets behind it.
+    tests/test_drill.py checks that GET /tickets with each drill returns that many tickets."""
     today = il_day(now)
     start = f.date_from or today - timedelta(days=29)
     end = f.date_to or today
-    f = Filters(**{**f.__dict__, "date_from": start, "date_to": end})
+    f = with_(f, date_from=start, date_to=end)
     in_range = [t for t in all_tickets if matches(t, f, now)]
-    open_now = [t for t in all_tickets if t.status in OPEN_STATUSES and matches(t, f, now, dates=False)]
+    # "Open now" ignores the date range and the status filter: it is a status of its own.
+    f_open = with_(f, date_from=None, date_to=None, status="open_now")
+    open_now = [t for t in all_tickets if matches(t, f_open, now)]
     sla = _sla_summary(in_range, now)
     escalated = sum(1 for t in in_range if t.escalation is not None)
+
+    def drill(**over) -> Optional[dict]:
+        """None when the clicked value clashes with a dashboard filter (say a row for Yossi while the
+        dashboard shows Dana): the number is 0 there and there is nothing to open."""
+        for k, v in over.items():
+            current = getattr(f, k)
+            if k not in ("date_from", "date_to") and current not in (None, "") and v != current:
+                return None
+        return params_of(with_(f, **over))
 
     by_urgency = _count(t.urgency or "unclassified" for t in in_range)
     by_category = sorted(_count(t.category or "unclassified" for t in in_range).items(), key=lambda kv: -kv[1])
@@ -182,9 +220,15 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
     for a in agents:
         mine = [t for t in in_range if t.assigned_to == a["id"]]
         s = _sla_summary(mine, now)
-        agent_rows.append({"id": a["id"], "name": a["name"], "tier": a["tier"], "total": len(mine),
+        # Under a status filter other than "resolved" there is nothing resolved to show, and no link.
+        can_resolve = f.status in (None, "resolved")
+        agent_rows.append({"id": a["id"], "name": a["name"], "tier": a["tier"],
+                           "total": len(mine), "drill_total": drill(assigned_to=a["id"]),
                            "open_now": sum(1 for t in open_now if t.assigned_to == a["id"]),
-                           "resolved": sum(1 for t in mine if t.status == "resolved"),
+                           "drill_open": None if f.assigned_to not in (None, a["id"]) else params_of(with_(f_open, assigned_to=a["id"])),
+                           "resolved": sum(1 for t in mine if t.status == "resolved") if can_resolve else 0,
+                           "drill_resolved": drill(assigned_to=a["id"], status="resolved") if can_resolve and f.status is None
+                           else drill(assigned_to=a["id"]) if can_resolve else None,
                            "sla_pct": s["pct"], "breached": s["breached"],
                            "avg_first_response_min": s["avg_first_response_min"]})
 
@@ -203,29 +247,41 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
     nid = sorted(_count(t.category or "unclassified" for t in analyzed if t.answer_status == "not_in_docs").items(),
                  key=lambda kv: -kv[1])
 
+    pts = series(all_tickets, f, start, end, now)
+    for p in pts["points"]:
+        p["drill_opened"] = drill(date_from=date.fromisoformat(p["start"]), date_to=date.fromisoformat(p["end"]))
+        p["drill_resolved"] = drill(date_from=None, date_to=None, resolved_from=date.fromisoformat(p["start"]),
+                                    resolved_to=date.fromisoformat(p["end"]))
+
     return {
         "range": {"from": start.isoformat(), "to": end.isoformat()},
         "total": len(in_range),
+        "drill_total": drill(),
         "kpis": {
-            "open_now": len(open_now),
+            "open_now": len(open_now), "drill_open_now": params_of(f_open),
             "sla_pct": sla["pct"], "sla_met": sla["met"], "sla_breached": sla["breached"],
+            "drill_sla_breached": drill(sla="breached"),
             "avg_first_response_min": sla["avg_first_response_min"],
             "escalation_pct": _pct(escalated, len(in_range)), "escalated": escalated,
+            "drill_escalated": drill(escalated=True),
         },
-        "series": series(all_tickets, f, start, end, now),
-        "by_urgency": [{"key": k, "count": by_urgency.get(k, 0)} for k in (*URGENCIES, "unclassified")
-                       if by_urgency.get(k, 0) or k != "unclassified"],
-        "by_category": [{"key": k, "count": n} for k, n in by_category],
-        "top_sites": [{"key": k, "count": n} for k, n in sites[:8]],
+        "series": pts,
+        "by_urgency": [{"key": k, "count": by_urgency.get(k, 0), "drill": drill(urgency=k)}
+                       for k in (*URGENCIES, "unclassified") if by_urgency.get(k, 0) or k != "unclassified"],
+        "by_category": [{"key": k, "count": n, "drill": drill(category=k)} for k, n in by_category],
+        "top_sites": [{"key": k, "count": n, "drill": drill(site=k)} for k, n in sites[:8]],
         "agents": agent_rows,
         "ai": {
             "analyzed": len(analyzed),
             "coverage": coverage,
             "grounded_pct": _pct(sum(coverage.get(k, 0) for k in GROUNDED), len(analyzed)),
             "not_in_docs_pct": _pct(coverage.get("not_in_docs", 0), len(analyzed)),
+            "not_in_docs": coverage.get("not_in_docs", 0),
+            "drill_not_in_docs": drill(answer_status="not_in_docs"),
             "rated": len(rated),
             "helpful_pct": _pct(sum(1 for t in rated if t.feedback.helpful), len(rated)),
             "routing": {**routed, "closed": len(closed), "agreement_pct": _pct(agree, len(closed))},
-            "not_in_docs_by_category": [{"key": k, "count": n} for k, n in nid[:5]],
+            "not_in_docs_by_category": [{"key": k, "count": n, "drill": drill(answer_status="not_in_docs", category=k)}
+                                        for k, n in nid[:5]],
         },
     }

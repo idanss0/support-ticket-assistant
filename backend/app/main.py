@@ -17,7 +17,7 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 
-from .dashboard import Filters, build as build_dashboard, matches
+from .dashboard import Filters, build as build_dashboard, matches, with_ as with_filters
 from .db import open_database
 from .kb import get_kb, tokenize
 from .llm import ModelError, get_provider
@@ -345,8 +345,13 @@ def escalate(tid: str, body: EscalateIn) -> Ticket:
 
 
 @app.get("/stats")
-def stats(demo: str = Query(default="1", pattern="^[01]$")) -> dict:
-    ts = [t for t in store.list() if demo == "1" or not t.demo]
+def stats(p: _FilterParams = Depends()) -> dict:
+    """Counts for the inbox's cards. They follow every inbox filter except status and category, which the cards
+    set themselves, so a card's number is what the list shows after pressing it."""
+    f = with_filters(p.filters, status=None, category=None)
+    t_now = now()
+    ts = [t for t in store.list() if matches(t, f, t_now)]
+
     def count(attr: str) -> dict:
         out: dict[str, int] = {}
         for t in ts:

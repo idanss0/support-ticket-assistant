@@ -236,7 +236,7 @@ function chipLabel(key, f) {
   if (key === "from" || key === "to") return null;  // shown together below
   if (key === "resolved_from" || key === "resolved_to") return null;
   if (key === "sla") return f.sla === "breached" ? "חרגו מה-SLA" : "עמדו ב-SLA";
-  if (key === "escalated") return f.escalated === "1" ? "הועברו לדרג 2" : "לא הועברו לדרג 2";
+  if (key === "escalated") return f.escalated === "1" ? "הועברו לדרג 2 (בשלב כלשהו)" : "לא הועברו לדרג 2";
   if (key === "answer_status") return `מצב תשובה: ${state.answerStatuses[f.answer_status] || f.answer_status}`;
   return null;
 }
@@ -275,7 +275,7 @@ async function viewInbox(root) {
       h("input", { type: "search", placeholder: "חיפוש בפניות (טקסט, מספר פנייה, פונה, טלפון או מייל)", value: f.q,
         oninput: debounce((e) => { f.q = e.target.value.trim(); load(); }) }),
       select("status", { active: "פתוחות (חדשה, בטיפול, ממתינה)", open_now: "פתוחות כולל דרג 2", ...L.status }, "כל הסטטוסים"),
-      select("urgency", L.urgency, "כל רמות הדחיפות"),
+      select("urgency", { ...L.urgency, unclassified: "טרם סווג" }, "כל רמות הדחיפות"),
       select("category", { ...L.category, unclassified: "ממתינות לסיווג" }, "כל הקטגוריות"),
       select("assigned_to", { none: "לא משויכות", ...agentOptions() }, "כל המטפלים"),
       select("opened_by", agentOptions(), "נפתחה על ידי: כולם"),
@@ -303,12 +303,19 @@ async function viewInbox(root) {
       const label = f[k] && chipLabel(k, f);
       if (label) chips.push(h("button", { class: "chip on", onclick: remove(k) }, `${label} ✕`));
     }
+    const busy = Object.entries(INBOX_DEFAULTS).some(([k, v]) => k !== "sort" && (f[k] || "") !== v);
+    if (busy) {
+      chips.push(h("button", { class: "chip clear-all", onclick: () => {
+        Object.assign(f, { ...INBOX_DEFAULTS, sort: f.sort }); viewInbox(root);
+      } }, "ניקוי כל הסינונים"));
+    }
     chipsEl.hidden = !chips.length;
     mount(chipsEl, chips);
   }
   renderChips();
 
-  api(`/stats?demo=${demoParam()}`).then((s) => {
+  const { status: _s, category: _c, sort: _o, ...cardFilters } = f;
+  api(`/stats?${qs(cardFilters)}`).then((s) => {
     const by = s.by_status;
     const open = (by.new || 0) + (by.open || 0) + (by.pending || 0);
     const unclassified = s.by_category.unclassified || 0;
@@ -323,7 +330,7 @@ async function viewInbox(root) {
     mount(statsEl,
       card(open, "פתוחות", "", { status: "active", category: "" }),
       card(by.new || 0, "חדשות", "accent", { status: "new", category: "" }),
-      card(by.escalated || 0, "הועברו לדרג 2", "warn", { status: "escalated", category: "" }),
+      card(by.escalated || 0, "בדרג 2 עכשיו", "warn", { status: "escalated", category: "" }),
       card(by.resolved || 0, "נפתרו", "good", { status: "resolved", category: "" }),
       card(unclassified, "ממתינות לסיווג", "muted", { status: "", category: "unclassified" }));
   }).catch(() => statsEl.replaceChildren());
@@ -401,21 +408,23 @@ function fmtMinutes(m) {
 
 const pct = (v) => (v == null ? "–" : `${Math.round(v)}%`);
 
-// Open the inbox with the dashboard's filters plus the clicked value.
-function drill(extra, withDates = true) {
-  const f = state.dashFilters;
-  const base = { ...INBOX_DEFAULTS };
-  for (const k of DASH_KEYS) base[k] = f[k] || "";
-  if (withDates) Object.assign(base, dashRange(f));
-  state.inboxFilters = { ...base, ...extra };
+// Open the inbox on exactly the tickets behind a dashboard number. The server sends that query with each
+// number ("drill"), and tests/test_drill.py checks the inbox lists that many tickets.
+function drill(params) {
+  if (!params) return;
+  state.inboxFilters = { ...INBOX_DEFAULTS, ...params };
   location.hash = "#/inbox";
 }
 
-function barList(items, { labels = {}, cls = () => "", onPick, empty = "אין נתונים" }) {
+function countCell(n, params) {
+  return h("td", {}, params && n ? h("button", { class: "link-btn", onclick: () => drill(params) }, n) : n);
+}
+
+function barList(items, { labels = {}, cls = () => "", empty = "אין נתונים" }) {
   if (!items.length || !items.some((i) => i.count)) return h("p", { class: "muted small" }, empty);
   const max = Math.max(...items.map((i) => i.count), 1);
   return h("div", { class: "bars" }, items.map((i) =>
-    h("button", { class: "bar-row", onclick: () => onPick(i.key), title: `${labels[i.key] || i.key}: ${i.count}` },
+    h("button", { class: "bar-row", disabled: !i.drill, onclick: () => drill(i.drill), title: `${labels[i.key] || i.key}: ${i.count}` },
       h("span", { class: "bar-label", dir: "auto" }, labels[i.key] || i.key),
       h("span", { class: "bar-track" }, h("span", { class: `bar-fill ${cls(i.key)}`, style: `width:${(100 * i.count / max).toFixed(1)}%` })),
       h("span", { class: "bar-value" }, i.count))));
@@ -466,7 +475,7 @@ function lineChart(series) {
     dots[0].setAttribute("cx", x(i)); dots[0].setAttribute("cy", y(p.opened));
     dots[1].setAttribute("cx", x(i)); dots[1].setAttribute("cy", y(p.resolved));
     tip.replaceChildren(h("strong", {}, label(p)), h("span", { class: "k opened" }, `נפתחו ${p.opened}`),
-      h("span", { class: "k resolved" }, `נפתרו ${p.resolved}`), h("small", {}, "לחיצה פותחת את הפניות"));
+      h("span", { class: "k resolved" }, `נפתרו ${p.resolved}`), h("small", {}, "לחיצה פותחת את הפניות שנפתחו"));
     tip.hidden = false;
     const left = (x(i) / W) * 100;
     tip.style.left = `${Math.min(Math.max(left, 14), 86)}%`;
@@ -475,8 +484,8 @@ function lineChart(series) {
   hits.forEach((r, i) => {
     r.addEventListener("pointerenter", () => show(i));
     r.addEventListener("focus", () => show(i));
-    r.addEventListener("click", () => drill({ from: pts[i].start, to: pts[i].end }, false));
-    r.addEventListener("keydown", (e) => { if (e.key === "Enter") drill({ from: pts[i].start, to: pts[i].end }, false); });
+    r.addEventListener("click", () => drill(pts[i].drill_opened));
+    r.addEventListener("keydown", (e) => { if (e.key === "Enter") drill(pts[i].drill_opened); });
   });
   svg.addEventListener("pointerleave", hide);
   return h("div", {},
@@ -549,32 +558,31 @@ async function viewDashboard(root) {
 
     mount(body,
       h("div", { class: "kpis" },
-        kpi(k.open_now, "פתוחות עכשיו", "כולל דרג 2, לא תלוי בתאריכים", () => drill({ status: "open_now" }, false)),
+        kpi(k.open_now, "פתוחות עכשיו", "כולל דרג 2, לא תלוי בתאריכים", () => drill(k.drill_open_now)),
         kpi(pct(k.sla_pct), "עמידה ב-SLA", `${k.sla_breached} חריגות מתוך ${k.sla_met + k.sla_breached}`,
-          () => drill({ sla: "breached" }), k.sla_pct != null && k.sla_pct < 80 ? "bad" : "good"),
-        kpi(fmtMinutes(k.avg_first_response_min), "זמן תגובה ראשונה", "ממוצע, בלי המתנה ללקוח", () => drill({})),
-        kpi(pct(k.escalation_pct), "הועברו לדרג 2", `${k.escalated} מתוך ${d.total} פניות`, () => drill({ escalated: "1" }))),
+          () => drill(k.drill_sla_breached), k.sla_pct != null && k.sla_pct < 80 ? "bad" : "good"),
+        kpi(fmtMinutes(k.avg_first_response_min), "זמן תגובה ראשונה", "ממוצע, בלי המתנה ללקוח", () => drill(d.drill_total)),
+        kpi(pct(k.escalation_pct), "הועברו לדרג 2", `${k.escalated} מתוך ${d.total} שנפתחו בטווח`, () => drill(k.drill_escalated))),
       card("נפתחו מול נפתרו", `${d.total} פניות נפתחו בטווח`, lineChart(d.series)),
       h("div", { class: "dash-cols" },
         card("לפי דחיפות", null, barList(d.by_urgency, { labels: { ...L.urgency, unclassified: "טרם סווג" },
-          cls: (key) => `u-${key}`, onPick: (key) => drill({ urgency: key === "unclassified" ? "" : key }) })),
-        card("לפי קטגוריה", null, barList(d.by_category, { labels: { ...L.category, unclassified: "טרם סווג" },
-          onPick: (key) => drill({ category: key }) })),
-        card("בתי החולים עם הכי הרבה פניות", "8 המובילים", barList(d.top_sites, { onPick: (key) => drill({ site: key }) }))),
-      card("נציגים", "לחיצה על שורה פותחת את הפניות של הנציג/ה",
+          cls: (key) => `u-${key}` })),
+        card("לפי קטגוריה", null, barList(d.by_category, { labels: { ...L.category, unclassified: "טרם סווג" } })),
+        card("בתי החולים עם הכי הרבה פניות", "8 המובילים", barList(d.top_sites, {}))),
+      card("נציגים", "לחיצה על מספר פותחת את הפניות שמאחוריו",
         agentRows.length ? h("div", { class: "table-wrap" }, h("table", { class: "agents" },
-          h("thead", {}, h("tr", {}, ["נציג/ה", "פתוחות", "נפתרו", "עמידה ב-SLA", "תגובה ראשונה"].map((c) => h("th", {}, c)))),
-          h("tbody", {}, agentRows.map((a) => h("tr", { tabindex: 0, onclick: () => drill({ assigned_to: a.id }),
-            onkeydown: (e) => { if (e.key === "Enter") drill({ assigned_to: a.id }); } },
+          h("thead", {}, h("tr", {}, ["נציג/ה", "נפתחו בטווח", "פתוחות עכשיו", "נפתרו", "עמידה ב-SLA", "תגובה ראשונה"]
+            .map((c) => h("th", {}, c)))),
+          h("tbody", {}, agentRows.map((a) => h("tr", {},
             h("td", {}, h("span", { class: "agent-name" }, a.name), h("span", { class: "muted small" }, ` דרג ${a.tier}`)),
-            h("td", {}, a.open_now), h("td", {}, a.resolved),
+            countCell(a.total, a.drill_total), countCell(a.open_now, a.drill_open), countCell(a.resolved, a.drill_resolved),
             h("td", { class: a.sla_pct != null && a.sla_pct < 80 ? "bad" : "" }, pct(a.sla_pct)),
             h("td", {}, fmtMinutes(a.avg_first_response_min)))))))
           : h("p", { class: "muted small" }, "אין פניות בטווח")),
       card("ה-AI בעבודה", `${ai.analyzed} פניות נותחו`,
         h("div", { class: "ai-tiles" },
           h("div", { class: "ai-tile" }, h("strong", {}, pct(ai.grounded_pct)), h("span", {}, "קיבלו תשובה מהמדריך (מלאה או חלקית)")),
-          h("button", { class: "ai-tile", onclick: () => drill({ answer_status: "not_in_docs" }) },
+          h("button", { class: "ai-tile", onclick: () => drill(ai.drill_not_in_docs) },
             h("strong", {}, pct(ai.not_in_docs_pct)), h("span", {}, "בלי תשובה במסמכים")),
           h("div", { class: "ai-tile" }, h("strong", {}, pct(ai.helpful_pct)), h("span", {}, `סומנו "עזרה" מתוך ${ai.rated} משובים`)),
           h("div", { class: "ai-tile" }, h("strong", {}, pct(r.agreement_pct)),
@@ -584,7 +592,7 @@ async function viewDashboard(root) {
           + `הועברה בלי המלצה: ${r.escalated_not_suggested}`),
         h("h3", { class: "sub-title" }, "קטגוריות עם הכי הרבה \"אין תשובה במסמכים\""),
         barList(ai.not_in_docs_by_category, { labels: { ...L.category, unclassified: "טרם סווג" }, cls: () => "warn",
-          onPick: (key) => drill({ answer_status: "not_in_docs", category: key }), empty: "אין פניות כאלה בטווח" })));
+          empty: "אין פניות כאלה בטווח" })));
   }
 
   load();
