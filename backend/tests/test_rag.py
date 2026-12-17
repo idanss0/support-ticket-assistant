@@ -524,12 +524,8 @@ def test_cut_draft_is_asked_again():
     assert CutFirst.calls == 2 and a.answer.rstrip().endswith(".")
 
 
-def test_answer_rules_keep_steps_to_their_situation():
-    from app.rag import ANSWER_SYSTEM, CHECK_SYSTEM
-    assert "only when the ticket says that this failure happened" in ANSWER_SYSTEM
-    assert "do not widen its condition" in ANSWER_SYSTEM
-    assert "ask what\n   exactly fails" in ANSWER_SYSTEM
-    assert "do not ask for an error code" in ANSWER_SYSTEM
-    assert "another reader or stage" in CHECK_SYSTEM
-    # the V05 rule from run 17 is still there
+def test_v05_stopgap_rule_is_kept():
+    # Run 19 tried extra prompt rules for N49, N51 and H44. They did not fix those tickets and broke T24
+    # and H45, so they were taken out; the V05 rule from run 17 must stay.
+    from app.rag import ANSWER_SYSTEM
     assert "do not add steps meant for a\n     different situation as a stopgap" in ANSWER_SYSTEM
