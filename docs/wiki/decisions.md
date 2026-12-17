@@ -119,8 +119,9 @@ Confirmed by Idan on 2026-12-16.
    through an upgrade for nothing. The answer rules then say: use a fixed or known issue only when it is the
    same problem as the ticket; name the fix version and recommend updating only when it is newer than the
    installed one; never say a version fixes something unless a passage says so; with an unknown version, name
-   the fix version and ask for theirs (Help > About). Retrieval also keeps up to 2 fixed or known issue passages
-   from ranks 7 to 12, because release notes entries are short and often rank just below the guide pages that
-   describe the same symptom. The version is cleaned against the version pattern before it reaches a prompt,
+   the fix version and ask for theirs (Help > About). A first version also passed up to 2 fixed or known issue
+   passages from ranks 7 to 12 to the answer step. The dev run showed it was not needed (on all six version
+   tickets the release note ranked first) and that it did harm (T23, "not enough memory", was told its problem
+   was fixed in 4.2.2, which fixed a different memory problem), so only the top 6 go to the answer. The version is cleaned against the version pattern before it reaches a prompt,
    so a free-text value can't carry instructions. Changing a ticket's version does not re-run the analysis; the
    screen says the draft was written for the old version and offers a re-analysis.
