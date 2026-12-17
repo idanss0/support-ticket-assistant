@@ -631,3 +631,40 @@ Known weak spots that stay open: N49 (firewall ticket gets the emergency account
 checklist), H44 (stretches article 4.1). Flash-lite did not follow narrow prompt rules for these; a real fix
 would need a different approach (for example a separate check of each cited step against the ticket's
 situation), not more prompt text.
+
+## Run 20: the final dev state (dev, 2026-12-17)
+
+Commit 245b152 on dev, on Idan's "run, then decide": run 18's prompts plus the cut-reply check. Same startup
+run, all 58 tickets, flags reset to 0 afterwards. Log: data/eval/run20_final_gemini_2026-12-17.log.
+
+| Set | Measure | Run 18 | Run 19 | Run 20 |
+|---|---|---|---|---|
+| Samples (20) | answer vs escalate | 19/20 | 19/20 | 19/20 |
+| Samples (18) | top chunk on expected page | 89% | - | 78% |
+| Version tickets (6) | version rule | 6/6 | 6/6 | 6/6 |
+| Held-out (32) | answer vs escalate | 32/32 | 30/32 | 32/32 |
+| Held-out (24) | cites an expected page | 18/24 | 19/24 | 17/24 |
+
+T24 and H45, broken in run 19, are right again (T24 asks for details; H45 says the merge itself is not covered).
+
+The cut-reply check fired once, on V05: the first draft stopped mid-word, the retry came back whole.
+
+Idan's tickets and the three weak spots, read by hand:
+- N48: correct content, one garbled Hebrew word near the end ("בוצעליך"). The cut check does not catch that.
+- N49: no emergency account this time. It asks only clarifying questions (local or directory sign-in, the error),
+  with no checks. Same prompt as run 18, so this is run-to-run variation, not a fix.
+- N50: not cut, but weak in a new way. The search query became "Nobody can sign in", the license-move passages
+  were not retrieved, and the reply says an unrelated fix is already installed and asks for an error code.
+  Right answer in run 18 (cut) and run 19 (whole), wrong here: unstable.
+- N51: IT acceptance checklist again (3 of 3 runs). Stable weakness, and it comes from the new IT guide.
+- N52: correct steps, but leaves out the Verify step after the update.
+- H44: still "empty or shown wrong" from article 4.1 (3 of 3 runs). Stable weakness, from the new articles.
+- V05: offered the emergency account as a stopgap again. Known since run 17 (clean in 2 of 3 then), and the
+  pattern comes from guide 11.6, not from the new documents.
+
+Which weak spots the new documents bring: N51 and H44. Without the new documents, main answers H44 with
+"not in docs" (right) and has no IT checklist to misuse for N51. N49, N50 and V05 vary from run to run on
+passages that main already has, so main has them too.
+
+What the new documents bring that main lacks: better answers on H36, H38, H39 and H41 (run 18), the Hebrew
+customer guides, and answers for Idan's N48 and N52.
