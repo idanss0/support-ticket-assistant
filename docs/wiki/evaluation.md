@@ -458,3 +458,47 @@ Read by hand in run 14:
 How much to trust this: the six version tickets were written by the same session that wrote the rules, and
 runs 13-14 were tuned on them, so they show the mechanism works, not how often it works on new tickets.
 Runs move a ticket or two with no code change (H36 flipped to "not in docs" in run 13 and back in run 14).
+
+## Runs 15-17: steps that don't fit the ticket (dev, 2026-12-17)
+
+Idan asked to fix V05 before any merge to main. The problem in run 14: for one user who failed AQ-604,
+the reply also gave the emergency local account, which the guide gives for when nobody can sign in. V01
+had the same pattern (the generic "worklist server down or wrong AE title" cause, for a list that loads
+fine with English names) and didn't say "update" outright. Three prompt changes, one run each (holdout
+tickets at 4.2.3), logs in data/eval/holdout7-9_scopefit_gemini_2026-12-17.log:
+
+- Run 15 (6b8ac8a): rule 7 gained "give a cause or a step only if it fits the ticket; leave out what the
+  ticket rules out (one user or some cases affected while the rest work)", and rule 10 says in plain words
+  that updating is recommended. V05 clean. But T30 ("no communication with the PACS", partial with checks in
+  runs 12-14) became needs_more_info with no checks: "only if it fits" was too broad for vague tickets.
+- Run 16 (1c4f677): the rule now only drops what the ticket itself rules out, and says vague tickets rule
+  nothing out (rule 4 still applies). T30 back. V05 again got the emergency account, this time as a stopgap
+  ("meanwhile, use the emergency account"): rule 10 asked for "any steps or workaround the other passages
+  give for now".
+- Run 17 (ab14ac1): rule 10 now adds a workaround only if a passage gives one for the same problem, and no
+  steps meant for a different situation as a stopgap.
+
+| Set | Measure | Run 14 | Run 15 | Run 16 | Run 17 |
+|---|---|---|---|---|---|
+| Version tickets (6) | version rule | 6/6 | 6/6 | 6/6 | 6/6 |
+| Version tickets (6) | answer vs escalate | 6/6 | 6/6 | 6/6 | 6/6 |
+| Version tickets (6) | cites an expected page | 6/6 | 6/6 | 6/6 | 6/6 |
+| V05 | no emergency account | no | yes | no | yes |
+| Held-out (27) | answer vs escalate | 27/27 | 26/27 | 26/27 | 27/27 |
+| Held-out (19) | cites an expected page | 18/19 | - | 17/19 | 18/19 |
+
+Run 15's miss is T30 (the change). Run 16's miss is H45, which said "answered" instead of "partial" with the
+same two sentences as before: variance, not the change.
+
+Read by hand in run 17:
+- V05: fixed in 4.2.3, update recommended, no emergency account and no domain controller cause. It does add an
+  odd half-sentence ("which part of the docs doesn't cover?") before its request for details.
+- V01: fixed in 4.2.1, "updating is recommended", the generic server-down cause is gone; it keeps the guide's
+  stopgap for a failing worklist (Verify, and analyse with patient details from the images), which fits.
+- V06 copied the release note's field labels ("Affects:", "Workaround:", "Code:") into the reply, against rule
+  7. Seen once; worth a look if it repeats.
+- T34 still carries the "4.2.1 calibration fix already installed" noise line.
+
+How much to trust this: V05 was clean in 2 of 3 runs, and only one run has the final wording. V01 and V05 were
+used to write these rules, so they no longer count as unseen tests. What the run does show is that the change
+didn't cost anything on the 27 held-out tickets.
