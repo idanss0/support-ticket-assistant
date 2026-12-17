@@ -284,7 +284,7 @@ summary { cursor: pointer; color: var(--primary); font-weight: 500; }
 .dash-card { padding: 16px; min-width: 0; }
 .dash-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
 .dash-card-head h2 { margin: 0; }
-.dash-cols { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.dash-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .bars { display: flex; flex-direction: column; gap: 2px; }
 .bar-row { display: grid; grid-template-columns: minmax(0, 9.5em) 1fr 2.6em; gap: 8px; align-items: center; border: 0;
   background: none; font: inherit; color: var(--text); padding: 5px 4px; border-radius: 8px; cursor: pointer; text-align: start; }
@@ -407,3 +407,11 @@ table.agents.admin-table tbody tr:hover { background: transparent; }
 }
 .sla-table input { width: 6.5em; }
 .error-text { color: var(--critical); }
+
+/* admin: product versions */
+.version-list { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.version-chip { display: inline-flex; align-items: center; gap: 6px; cursor: default; direction: ltr; }
+.chip-x { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 0 2px; line-height: 1; }
+.chip-x:hover, .chip-x:focus-visible { color: var(--critical); }
+.add-version { display: flex; gap: 8px; max-width: 320px; }
+.add-version input { flex: 1; min-width: 0; }

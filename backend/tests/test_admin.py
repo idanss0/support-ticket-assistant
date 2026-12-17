@@ -71,7 +71,7 @@ def test_add_and_edit_an_agent():
     r = client.patch("/agents/a06", json={"tier": 1, "name": "רון לוי-כהן"}, headers=H)
     assert r.json()["tier"] == 1 and r.json()["name"] == "רון לוי-כהן"
     # the new agent can open a ticket
-    t = client.post("/tickets", json={"text": "AQ-104 Association rejected", "opened_by": "a06"})
+    t = client.post("/tickets", json={"text": "AQ-104 Association rejected", "product_version": "4.2.3", "opened_by": "a06"})
     assert t.status_code == 200 and t.json()["assigned_to"] == "a06"
 
 
@@ -83,7 +83,7 @@ def test_bad_agent_is_refused(body):
 
 
 def test_inactive_agent_keeps_history_but_takes_no_new_tickets():
-    t = client.post("/tickets", json={"text": "AQ-104 Association rejected", "opened_by": "yossi"}).json()
+    t = client.post("/tickets", json={"text": "AQ-104 Association rejected", "product_version": "4.2.3", "opened_by": "yossi"}).json()
     r = client.patch("/agents/yossi", json={"active": False}, headers=H)
     assert r.status_code == 200 and r.json()["active"] is False
     # still listed (names in old tickets and the dashboard), marked inactive
@@ -91,7 +91,7 @@ def test_inactive_agent_keeps_history_but_takes_no_new_tickets():
     assert any(a["id"] == "yossi" for a in client.get("/dashboard").json()["agents"])
     assert client.get(f"/tickets/{t['id']}").json()["assigned_to"] == "yossi"
     # but can't open or receive a ticket
-    assert client.post("/tickets", json={"text": "AQ-104 Association rejected", "opened_by": "yossi"}).status_code == 422
+    assert client.post("/tickets", json={"text": "AQ-104 Association rejected", "product_version": "4.2.3", "opened_by": "yossi"}).status_code == 422
     assert client.patch(f"/tickets/{t['id']}", json={"assigned_to": "omer"}).status_code == 200
     assert client.patch(f"/tickets/{t['id']}", json={"assigned_to": "yossi"}).status_code == 422
     # and can come back

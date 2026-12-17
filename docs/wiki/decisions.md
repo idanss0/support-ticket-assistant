@@ -97,3 +97,15 @@ Confirmed by Idan on 2026-12-16.
    minutes (caller = last X-Forwarded-For entry, which Railway's proxy sets). The browser keeps the code in
    sessionStorage for that tab only. This protects a public demo from casual edits; it is not user management.
 
+10. Product version on tickets (2026-12-17, Idan accepted the defaults).
+   Every ticket carries the ArteriQ version installed at the hospital, picked from a list kept in settings
+   (4.1.2, 4.2.0, 4.2.1, 4.2.2, 4.2.3). It is required on a new ticket (API and form) and must be on the list;
+   the form fills it in from the site's newest ticket until the agent picks one, with a note to check with the
+   caller. A version taken off the list can no longer be picked, and tickets that already have it keep it.
+   Tickets saved before the field existed, and the demo history, get the version their site would have run that
+   day: fictional release days per version and a fixed lag per site (a hash of the site name, 10 to 189 days),
+   so the answer is the same on every start. A ticket whose text says the site is still on 3.x (T12: "upgrade
+   from version 3.8") is left without a version and shows as "unknown": guessing a 4.x version would contradict
+   the ticket. The inbox filters by version (including "unknown") and the dashboard has a breakdown by version
+   with drill-down. The release days are invented; the release notes themselves have no dates.
+

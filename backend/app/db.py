@@ -13,7 +13,7 @@ from typing import Any, Callable, Optional
 log = logging.getLogger("db")
 
 TICKET_COLUMNS = ["id", "subject", "text", "language", "requester", "requester_phone", "requester_email",
-                  "requester_site", "channel", "opened_by", "assigned_to", "sample", "status", "category",
+                  "requester_site", "product_version", "channel", "opened_by", "assigned_to", "sample", "status", "category",
                   "urgency", "answer", "answer_by", "answer_status", "search_query", "classification_reason",
                   "escalation_suggested", "model", "model_connected", "analysis_error", "analyzed_at",
                   "sources", "retrieved", "events", "demo", "status_history", "first_response_at",

@@ -16,6 +16,7 @@ from typing import Literal, Optional
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from . import sla
+from .versions import DEFAULT_VERSIONS, MAX_VERSIONS, VERSION_RE, sort_versions
 from .validate import clean_email
 
 log = logging.getLogger("admin")
@@ -86,6 +87,19 @@ class SlaTarget(BaseModel):
 class SettingsIn(BaseModel):
     """A change to the settings. Every part is optional; what is sent replaces that part."""
     sla: Optional[dict[Literal["critical", "high", "medium", "low"], SlaTarget]] = None
+    # product versions a new ticket can pick from. Removing one keeps it on the tickets that already have it.
+    versions: Optional[list[str]] = Field(default=None, min_length=1, max_length=MAX_VERSIONS)
+
+    @field_validator("versions")
+    @classmethod
+    def _versions(cls, v):
+        if v is None:
+            return v
+        v = [x.strip() for x in v]
+        bad = [x for x in v if not VERSION_RE.match(x)]
+        if bad:
+            raise ValueError("versions: use numbers like 4.2.3")
+        return sort_versions(v)
 
     @field_validator("sla")
     @classmethod
@@ -110,6 +124,7 @@ class AdminStore:
 
     def _reset_memory(self) -> None:
         self._agents = {a["id"]: Agent(**a) for a in DEFAULT_AGENTS}
+        self._versions = list(DEFAULT_VERSIONS)
         sla.set_targets(sla.DEFAULT_TARGETS)
 
     # ---------- start ----------
@@ -133,6 +148,10 @@ class AdminStore:
                 sla.set_targets({u: (v["response_min"], v["resolution_min"]) for u, v in settings["sla"].items()})
             else:
                 db.put_setting("sla", _sla_out(sla.TARGETS))
+            if settings.get("versions"):
+                self._versions = sort_versions(settings["versions"])
+            else:
+                db.put_setting("versions", self._versions)
         except Exception as e:  # noqa: BLE001 - the app keeps running with the defaults
             log.error("agents / settings unreadable, using the defaults in memory: %s", _short(e))
             self.db, self.db_error = None, f"agents / settings unreadable on start: {_short(e)}"
@@ -183,13 +202,19 @@ class AdminStore:
 
     # ---------- settings ----------
 
+    def versions(self) -> list[str]:
+        return list(self._versions)
+
     def settings(self) -> dict:
-        return {"sla": _sla_out(sla.TARGETS)}
+        return {"sla": _sla_out(sla.TARGETS), "versions": self.versions()}
 
     def update_settings(self, body: SettingsIn) -> dict:
         if body.sla is not None:
             sla.set_targets({u: (t.response_min, t.resolution_min) for u, t in body.sla.items()})
             self._write(lambda: self.db.put_setting("sla", _sla_out(sla.TARGETS)))
+        if body.versions is not None:
+            self._versions = list(body.versions)
+            self._write(lambda: self.db.put_setting("versions", self._versions))
         return self.settings()
 
     def _write(self, fn) -> None:

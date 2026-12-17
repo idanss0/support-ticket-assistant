@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from .sla import DEFAULT_TARGETS as TARGETS  # demo history is generated against the spec's targets
+from .versions import version_at
 from .tickets import (Escalation, Event, Feedback, StatusChange, Ticket, agent_name, make_subject)
 
 COUNT = 400
@@ -244,6 +245,7 @@ def generate(now: datetime, count: int = COUNT, seed: int = SEED) -> list[Ticket
         out.append(Ticket(
             id=f"D{i + 1:03d}", text=text, subject=make_subject(text), language=lang,
             requester=name, requester_phone=phone, requester_email=email, requester_site=site,
+            product_version=version_at(site, created),
             channel=_pick(rng, {"phone": 35, "email": 30, "portal": 35}),
             opened_by=opener, assigned_to=handler, demo=True, status=status, category=category, urgency=urgency,
             answer=ANSWER[lang][status_ans], answer_by="model", answer_status=status_ans,

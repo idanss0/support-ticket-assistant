@@ -21,7 +21,7 @@ def test_health_reports_model(client):
 
 
 def test_new_ticket_is_analyzed_with_real_pages(client):
-    t = client.post("/tickets", json={"text": "Verify to PACS fails with AQ-104 Association rejected", "opened_by": "dana"}).json()
+    t = client.post("/tickets", json={"text": "Verify to PACS fails with AQ-104 Association rejected", "product_version": "4.2.3", "opened_by": "dana"}).json()
     assert t["model_connected"] and t["analyzed_at"] and t["answer_by"] == "model"
     assert t["category"] in main.CATEGORIES and t["urgency"] in {"low", "medium", "high", "critical"}
     assert len(t["retrieved"]) == 6
@@ -33,7 +33,7 @@ def test_new_ticket_is_analyzed_with_real_pages(client):
 
 
 def test_clinical_question_is_not_answered(client):
-    t = client.post("/tickets", json={"text": "לפי ה-QCA יש היצרות של 68%. זה מצדיק לשים סטנט?", "opened_by": "dana"}).json()
+    t = client.post("/tickets", json={"text": "לפי ה-QCA יש היצרות של 68%. זה מצדיק לשים סטנט?", "product_version": "4.2.3", "opened_by": "dana"}).json()
     assert t["category"] == "clinical_question" and t["answer_status"] == "clinical"
     assert t["escalation_suggested"] == "clinical" and t["sources"] == []
     assert "הרופא המטפל" in t["answer"]
@@ -45,7 +45,7 @@ def test_sample_ticket_analyzed_on_open_and_related_uses_retrieval(client):
 
 
 def test_agent_answer_is_not_overwritten(client):
-    tid = client.post("/tickets", json={"text": "The workstation is slow after Windows update", "opened_by": "dana"}).json()["id"]
+    tid = client.post("/tickets", json={"text": "The workstation is slow after Windows update", "product_version": "4.2.3", "opened_by": "dana"}).json()["id"]
     client.patch(f"/tickets/{tid}", json={"answer": "my own answer"})
     t = client.post(f"/tickets/{tid}/analyze").json()
     assert t["answer"] == "my own answer" and t["answer_by"] == "agent" and t["sources"]
@@ -55,7 +55,7 @@ def test_model_error_keeps_ticket(client, monkeypatch):
     def boom(*a, **k):
         raise ModelError("HTTP 429")
     monkeypatch.setattr(main.pipeline.provider, "generate_json", boom)
-    r = client.post("/tickets", json={"text": "AQ-203 after motherboard replacement", "opened_by": "dana"})
+    r = client.post("/tickets", json={"text": "AQ-203 after motherboard replacement", "product_version": "4.2.3", "opened_by": "dana"})
     assert r.status_code == 200
     t = r.json()
     assert t["analysis_error"] and t["category"] is None and t["answer"] == ""
