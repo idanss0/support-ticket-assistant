@@ -66,3 +66,10 @@ The compact SLA badge in the inbox said "חריגה 1 שע'". It now uses the He
 - 2026-12-17: urgency stripe back on every row of the wide inbox table (Idan asked why it was gone). The table colored only critical and high rows; medium and low rows now get their color too, the same as the phone cards. Frontend only (style.css v=24).
 - 2026-12-17: urgency colors unified. Idan saw that the row stripe and the urgency badge did not match (pale yellow badge, olive stripe; gray badge, dark blue stripe). Added one token per urgency (--u-critical/high/medium/low plus an -on text color) used by the badge fill, the row stripe in the table and phone cards, and the dashboard bars. Medium is now a clear yellow, low a slate gray. All urgency badges are solid. Badge text contrast 4.76:1 or better in light and dark. CSS only, 296 tests pass.
 - 2026-12-17: on Idan's OK ("למזג ל-main"), attachments, the subject field, ticket view tidy-ups 1 to 5 and the urgency colors merged to main. Before the merge: migration public_attachments on main's database (tickets.attachments jsonb, table attachments with RLS, grant and policy backend_all for app_main; 0 rows, all 436 tickets start with an empty list). 296 tests pass.
+
+## 2026-12-17 - Version as a dropdown in the ticket details panel
+- Idan asked (screenshot): the installed version in "פרטי הפנייה" should be changeable like status and urgency, and sit under its label (it was a left-aligned LTR text).
+- Frontend: the panel's version field is now a select from the settings list (a version taken off the list stays as an option on tickets that have it). Saves on change; if the draft came from the model, the toast says it was written for the old version.
+- Backend: the activity event now reads "הגרסה שונתה מ-X ל-Y" (or "הגרסה נקבעה: Y" when it was empty). The server still accepts only versions in the settings list.
+- Tests: 298 pass (new: set-on-empty event, empty/junk/too-long values rejected).
+- Security: the value is checked against the settings list on the server; the page builds the select with DOM text, no HTML.

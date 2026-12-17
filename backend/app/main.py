@@ -444,8 +444,9 @@ def update_ticket(tid: str, body: TicketUpdate) -> Ticket:
         t.assigned_to = body.assigned_to
         store.touch(t, "assigned", f"שויכה ל{agent_name(t.assigned_to)}" if t.assigned_to else "השיוך לנציג הוסר")
     if body.product_version is not None and body.product_version != t.product_version:
-        t.product_version = body.product_version
-        store.touch(t, "version", f"גרסה: {body.product_version}")
+        before, t.product_version = t.product_version, body.product_version
+        store.touch(t, "version", f"הגרסה שונתה מ-{before} ל-{t.product_version}" if before
+                    else f"הגרסה נקבעה: {t.product_version}")
     contact = {f: getattr(body, f) for f in ("requester", "requester_phone", "requester_email", "requester_site")
                if getattr(body, f) is not None and getattr(body, f) != getattr(t, f)}
     if contact:
