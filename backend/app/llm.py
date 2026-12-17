@@ -124,7 +124,8 @@ class GeminiProvider:
                 time.sleep(max(0.5, 60 - (now - min(e[0] for e in self._embed_log)) + 0.5))
 
     def embed(self, texts: list[str], kind: str) -> list[list[float]]:
-        task = "RETRIEVAL_DOCUMENT" if kind == "document" else "RETRIEVAL_QUERY"
+        # "similarity": ticket against ticket (app/similar.py), the same model in symmetric mode
+        task = {"document": "RETRIEVAL_DOCUMENT", "similarity": "SEMANTIC_SIMILARITY"}.get(kind, "RETRIEVAL_QUERY")
         out: list[list[float]] = []
         step = max(1, min(50, self.embed_per_minute))
         for i in range(0, len(texts), step):

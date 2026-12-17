@@ -23,6 +23,7 @@ from .db import open_database
 from .kb import HEB, get_kb, tokenize
 from .llm import ModelError, get_provider
 from .rag import Analysis, Pipeline
+from .similar import TicketVectors, similar_to
 from .tickets import (CATEGORIES, EscalateIn, FeedbackIn, RetrievedChunk, Source, Ticket,
                       TicketCreate, TicketStore, TicketUpdate, agent_name, now)
 
@@ -33,6 +34,7 @@ log = logging.getLogger("api")
 
 _provider = get_provider()
 pipeline: Optional[Pipeline] = Pipeline(_provider) if _provider else None
+ticket_vectors: Optional[TicketVectors] = TicketVectors(_provider) if _provider else None  # similar tickets
 _analysis_locks: dict[str, threading.Lock] = {}
 _locks_guard = threading.Lock()
 
@@ -65,6 +67,8 @@ def _warm_index() -> None:
         pipeline.index.ensure()
     except ModelError as e:
         log.warning("index warm-up failed, will retry on first use: %s", e)
+    if ticket_vectors is not None:  # one batch call: the real tickets' vectors for "similar tickets"
+        ticket_vectors.ensure(store.list())
 
 
 def _analyze_seeds(force: bool = False) -> None:
@@ -327,6 +331,14 @@ def get_ticket(tid: str) -> dict:
         analyze_ticket(t)  # sample tickets are analyzed the first time they are opened
     related = _related_from(t) if t.retrieved else get_kb().search(t.text, limit=5)
     return {**t.model_dump(mode="json"), "related": related, "customer_docs": customer_docs(t.sources)}
+
+
+@app.get("/tickets/{tid}/similar")
+def similar_tickets(tid: str) -> dict:
+    """Up to 3 earlier real tickets about the same problem, with what was done in them (app/similar.py).
+    Kept apart from GET /tickets/{tid}, so the ticket opens at once even when a vector has to be made."""
+    t = _get(tid)
+    return similar_to(t, store.list(), ticket_vectors)
 
 
 @app.post("/tickets/{tid}/analyze", response_model=Ticket)
