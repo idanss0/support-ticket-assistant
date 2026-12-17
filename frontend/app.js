@@ -801,8 +801,11 @@ function gapItem(g) {
         h("span", { class: "muted small" }, ` · ${timeAgo(t.created_at)}`))))));
 }
 
-async function viewTicket(root, id) {
-  root.replaceChildren(loading());
+// A refresh after a change on the page (a note, a file, a status) keeps the agent where they were
+// on the page, instead of jumping back to the top behind a loading line.
+async function viewTicket(root, id, keepScroll = false) {
+  const y = window.scrollY;
+  if (!keepScroll) root.replaceChildren(loading());
   let t;
   try {
     await metaReady;
@@ -811,7 +814,9 @@ async function viewTicket(root, id) {
     root.replaceChildren(errorBox(e, () => viewTicket(root, id)));
     return;
   }
-  const refresh = () => viewTicket(root, id);
+  // The agent may have moved to another page while this one was loading.
+  if (keepScroll && decodeURIComponent(location.hash.replace(/^#\/ticket\//, "").split("?")[0]) !== id) return;
+  const refresh = () => viewTicket(root, id, true);
   const reanalyze = async (e) => {
     if (e && e.target) { e.target.disabled = true; e.target.textContent = "מנתח..."; }
     try { await api(`/tickets/${id}/analyze`, { method: "POST" }); refresh(); } catch (err) { toast(err.message, "err"); refresh(); }
@@ -1018,6 +1023,7 @@ async function viewTicket(root, id) {
             : !t.analysis_error && h("p", { class: "muted small" }, "הפנייה עוד לא נותחה."),
           state.modelConnected && t.analyzed_at && !t.demo && h("div", { class: "editor-actions" },
             h("button", { class: "btn small", onclick: reanalyze }, "ניתוח מחדש"))))));
+  if (keepScroll) window.scrollTo(0, y);
 }
 
 
