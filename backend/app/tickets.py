@@ -25,6 +25,11 @@ log = logging.getLogger("tickets")
 
 Status = Literal["new", "open", "pending", "escalated", "resolved"]
 Urgency = Literal["low", "medium", "high", "critical"]
+# How a ticket was resolved (required when it moves to "resolved"). Hebrew labels: RESOLUTION_HE in main.py.
+RESOLUTION_CODES = ["docs_steps", "config_change", "software_update", "tier2_fix", "field_service", "user_training",
+                    "referred", "no_fault_found", "duplicate", "no_response"]
+NOTE_KINDS = ("note", "waiting", "reopen")
+MAX_NOTES = 200  # per ticket: the app has no sign-in, so a script must not be able to grow one ticket without end
 CATEGORIES = ["dicom_images", "licensing", "installation_update", "performance_crash",
               "access", "analysis_reports", "clinical_question", "other"]
 MAX_TICKETS = 300
@@ -87,6 +92,16 @@ class Event(BaseModel):
     text: str
 
 
+class Note(BaseModel):
+    """An internal work note on a ticket: never part of the answer to the customer. Notes are only added, never
+    edited or deleted (like an audit log). kind: note (free text), waiting (what the customer was asked for when the
+    ticket moved to pending), reopen (why a resolved ticket was opened again)."""
+    at: datetime
+    by: str            # agent id
+    text: str
+    kind: str = "note"
+
+
 class StatusChange(BaseModel):
     """One step of the status history, used for the SLA clock (app/sla.py)."""
     status: str
@@ -128,6 +143,11 @@ class Ticket(BaseModel):
     feedback: Feedback = Feedback()
     escalation: Optional[Escalation] = None
     events: list[Event] = []
+    notes: list[Note] = []       # internal work notes, oldest first
+    # filled when the ticket is resolved (required then), cleared when it is opened again
+    resolution: str = ""         # what fixed it, written by the agent who closed the ticket
+    resolution_code: Optional[str] = None  # one of RESOLUTION_CODES
+    resolved_by: str = ""        # agent id
     status_history: list[StatusChange] = []
     first_response_at: Optional[datetime] = None  # first time the ticket left "new"
     resolved_at: Optional[datetime] = None
@@ -316,6 +336,27 @@ class TicketStore:
             t.first_response_at = at
         t.resolved_at = at if status == "resolved" else None
 
+    def add_note(self, t: Ticket, by: str, text: str, kind: str = "note", save: bool = True) -> Note:
+        n = Note(at=now(), by=by, text=text.strip(), kind=kind)
+        t.notes.append(n)
+        t.updated_at = n.at
+        if save:
+            self.save(t)
+        return n
+
+    def fill_demo_resolutions(self, resolve) -> int:
+        """Resolved demo tickets saved before resolutions existed get one from resolve(t) -> (code, text)
+        (app/demo.py, deterministic per ticket id). Returns how many changed."""
+        changed = []
+        for t in self._tickets.values():
+            if t.demo and t.status == "resolved" and not t.resolution_code:
+                t.resolution_code, t.resolution = resolve(t)
+                t.resolved_by = t.assigned_to
+                changed.append(t)
+        if changed:
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+        return len(changed)
+
     def save(self, t: Ticket) -> None:
         self._write(lambda: self.db.upsert_tickets([self._row(t)]))
 
@@ -437,6 +478,40 @@ class TicketUpdate(_PeopleChecks):
     requester_site: Optional[str] = Field(default=None, max_length=120)
     product_version: Optional[str] = Field(default=None, max_length=20)
     assigned_to: Optional[str] = Field(default=None, max_length=40)
+    # resolving (status "resolved") needs a resolution and its code; resolved_by defaults to the handler.
+    # On a ticket that is already resolved they correct the documented resolution.
+    resolution: Optional[str] = Field(default=None, max_length=2000)
+    resolution_code: Optional[Literal[tuple(RESOLUTION_CODES)]] = None  # type: ignore[valid-type]
+    resolved_by: Optional[str] = Field(default=None, max_length=40)
+    # an optional note that goes with a status change: what the customer was asked for (pending), why the
+    # ticket was opened again (from resolved). Saved as a work note.
+    status_note: Optional[str] = Field(default=None, max_length=2000)
+
+    @field_validator("resolved_by")
+    @classmethod
+    def _resolver(cls, v):
+        return None if v is None else clean_agent(v)
+
+
+class NoteIn(BaseModel):
+    by: str = Field(min_length=1, max_length=40)
+    text: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("by")
+    @classmethod
+    def _by(cls, v):
+        v = clean_agent(v)
+        if not v:
+            raise ValueError("by: required, one of the active agents")
+        return v
+
+    @field_validator("text")
+    @classmethod
+    def _text(cls, v):
+        v = v.strip()
+        if not v:
+            raise ValueError("text: empty")
+        return v
 
 
 class FeedbackIn(BaseModel):

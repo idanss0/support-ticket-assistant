@@ -38,6 +38,7 @@ class Filters:
     resolved_to: Optional[date] = None
     demo: bool = True                  # include the demo history
     q: str = ""
+    resolution: Optional[str] = None   # a resolution code, or "none" (resolved without a documented resolution)
 
 
 def il_day(dt: datetime) -> date:
@@ -83,6 +84,8 @@ def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
         return False
     if f.answer_status and t.answer_status != f.answer_status:
         return False
+    if f.resolution and (t.resolution_code or "none") != f.resolution:
+        return False
     if f.escalated is not None and (t.escalation is not None) != f.escalated:
         return False
     if dates:
@@ -104,7 +107,7 @@ def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
 
 
 DRILL_FIELDS = ("status", "urgency", "category", "assigned_to", "opened_by", "site", "version", "channel", "language",
-                "answer_status", "escalated", "sla", "date_from", "date_to", "resolved_from", "resolved_to")
+                "answer_status", "escalated", "sla", "date_from", "date_to", "resolved_from", "resolved_to", "resolution")
 QUERY_NAMES = {"date_from": "from", "date_to": "to"}
 
 
@@ -223,6 +226,11 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
     by_version = sorted(_count(t.product_version or "unknown" for t in in_range).items(),
                         key=lambda kv: (kv[0] == "unknown", vkey(kv[0]) if kv[0] != "unknown" else ()))
 
+    # How the resolved tickets in range were resolved; "none" = closed before the resolution was required.
+    # Under a status filter other than "resolved" there is nothing resolved to break down.
+    by_resolution = sorted(_count(t.resolution_code or "none" for t in in_range if t.status == "resolved").items(),
+                           key=lambda kv: (kv[0] == "none", -kv[1])) if f.status in (None, "resolved") else []
+
     agent_rows = []
     for a in agents:
         mine = [t for t in in_range if t.assigned_to == a["id"]]
@@ -278,6 +286,7 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
         "by_category": [{"key": k, "count": n, "drill": drill(category=k)} for k, n in by_category],
         "top_sites": [{"key": k, "count": n, "drill": drill(site=k)} for k, n in sites[:8]],
         "by_version": [{"key": k, "count": n, "drill": drill(version=k)} for k, n in by_version],
+        "by_resolution": [{"key": k, "count": n, "drill": drill(status="resolved", resolution=k)} for k, n in by_resolution],
         "agents": agent_rows,
         "ai": {
             "analyzed": len(analyzed),

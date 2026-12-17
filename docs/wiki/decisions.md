@@ -155,3 +155,19 @@ Confirmed by Idan on 2026-12-16.
    live while on אוטומטי; style.css keys every dark color on that attribute. In dark mode, text on the light-blue
    primary color (buttons, the AQ mark, error toasts) is now dark (`--on-primary`), because white on it measured
    2.4:1; every text and badge pair is now at least 4.5:1 in both modes.
+
+14. Resolution and work notes (2026-12-17, Idan reported the ticket flow had no place to write the fix or notes on
+   the steps; defaults chosen by Claude and posted to him before the build).
+   A ticket can't be closed without a resolution: a text of at least 10 characters (another agent has to be able to
+   reuse it, so "בוצע" is not enough), a resolution type from a fixed list of 10 and who solved it (defaults to the
+   handler, must be an active agent). The server enforces it (400 with a Hebrew message, nothing else in the request
+   is saved), not only the screen. The list adds "referred" (to a physician or the site's IT) because clinical
+   questions are routed away by design and still need a close. Work notes are internal, never sent to the customer,
+   and are only added, never edited or deleted, so they read as a log; at most 200 per ticket, because the app has no
+   sign-in. Moving a ticket to "waiting on customer" asks what we are waiting for, and opening a resolved ticket
+   again asks why; both answers become notes with their own label. On reopen or escalation the old resolution goes
+   into the history and the fields are cleared, so the next close documents a new one. Similar tickets now show the
+   resolution written at close as "what was done" and prefer documented tickets on a tie; tickets closed before the
+   field existed keep the old behavior (the reply sent). The dashboard has "נפתרו לפי סוג פתרון" with drill-down.
+   Resolved demo tickets get a canned resolution chosen by a seeded random from their category and escalation
+   reason, so the demo looks like real use; real tickets closed before the field are counted as "לא תועד".

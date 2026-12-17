@@ -6,7 +6,7 @@ Schema file: `backend/db/schema.sql` (applied as a Supabase migration, never by 
 ## Tables
 | Table | One row per | Notes |
 |---|---|---|
-| tickets | ticket | text, requester (name, site, phone, email), product_version (ArteriQ version at the site, '' = unknown), opened_by / assigned_to (agent ids), status, category, urgency, answer, answer status, sources / retrieved chunks / history as jsonb |
+| tickets | ticket | text, requester (name, site, phone, email), product_version (ArteriQ version at the site, '' = unknown), opened_by / assigned_to (agent ids), status, category, urgency, answer, answer status, resolution (text, resolution_code, resolved_by), sources / retrieved chunks / history / work notes as jsonb |
 | feedback | "helpful / not helpful" click | ticket_id, helpful, comment, created_at. The ticket shows the latest click. |
 | escalations | handoff to Tier 2 | ticket_id, tier, reason, note, created_at. The ticket shows the latest one. |
 | agents | support agent | id (a01...), name, tier 1/2, email, active. Never deleted, only deactivated. Empty table -> the 5 default agents are saved on start. |
@@ -56,6 +56,11 @@ On 2026-12-17, before the merge to main, all three were added to `public` in one
 (public_agents_settings_product_version): agents and settings with RLS on, GRANT to app_main and policy
 backend_all for app_main, plus tickets.product_version. Checked after: app_dev has no access to them, and on
 main the 436 tickets got versions (T12 stays unknown), 5 agents and 2 settings rows were saved on start.
+Columns added on 2026-12-17 for resolutions and work notes, on `dev` only (migration dev_resolution_and_notes):
+tickets.notes (jsonb not null default '[]'), resolution (text not null default ''), resolution_code (text, null
+until a ticket is closed with a code) and resolved_by (text not null default ''). Add them to `public` just before
+the merge to main. Resolved demo tickets saved before them get a resolution on start (backend/app/demo.py,
+the same one every time), written back once.
 
 ## Reset the demo data
 In the SQL editor: `truncate dev.tickets cascade;` (or `public.tickets` for main), then restart the backend:
