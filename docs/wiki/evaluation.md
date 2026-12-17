@@ -45,6 +45,32 @@ manuals, 1 clinical). Script: scripts/eval.py. Expected answers stay in the scri
 | T19 | - (performance_crash) | - (medium) | - | [14] | [4, 7, 9, 11, 14] | [] |
 | T20 | - (other) | - (low) | - | [] | [] | [] |
 
+### After the new documents (2026-12-17, branch feature/kb-docs)
+Same scorer: expected pages are keyed to the guide and release notes only, so a new document ranked first
+counts as a miss even when it is the right passage.
+
+| Set | hit@6 | top 1 | MRR | recall@6 |
+|---|---|---|---|---|
+| samples (n=18), before | 100% | 94% | 96% | 100% |
+| samples, after | 100% | 83% | 90% | 94% |
+| held-out, before | 68% | 40% | 50% | 53% |
+| held-out, after | 68% | 28% | 41% | 50% |
+| version tickets | unchanged (100 / 33 / 64 / 100) | | | |
+
+Displaced top 1, by hand:
+- Right passage from a new document: T06 (Windows update, AQ-909) gets IT 5.2 "After a Windows update"; H38
+  (are Windows updates safe) gets IT 5.1; H36 (who renews the license) gets IT 1.1; T12 (upgrade prep) gets
+  IT 1.2, with guide 4.2 and release notes 4 still in the top 6; H39 has KA 2.1 at rank 3.
+- Real losses: T08 and T31 lose guide 11.6 or release notes 2 from the BM25 top 6 (pushed out by IT 2.4 and
+  IT 6.3, directory sign-in, close but not the answer). T30 now has IT 1.1 and IT 2.4 in its top 6. IT 4.2
+  "Scheduled full scans" shows up for T12 as noise.
+- "Not in docs" tickets: a few get weak keyword hits from the new documents (KA 1.1 for T16, IT 5.1 for T32,
+  H45, H47), none of which answers them. The full flow with Gemini has to confirm they still come out as
+  "not in docs".
+
+This is BM25 alone. The full flow also embeds the English query and the answer step sees only the top 6, so
+the Gemini run on dev, together with Idan's 5 tickets for the new documents, is the real check.
+
 ## Full flow (Gemini), 2026-12-16
 
 Both runs used the deployed dev backend: the 20 seed tickets were analyzed on startup and scored from the backend logs with `scripts/eval.py --from-log`.
@@ -502,3 +528,143 @@ Read by hand in run 17:
 How much to trust this: V05 was clean in 2 of 3 runs, and only one run has the final wording. V01 and V05 were
 used to write these rules, so they no longer count as unseen tests. What the run does show is that the change
 didn't cost anything on the 27 held-out tickets.
+
+## Run 18: after the new documents (dev, 2026-12-17)
+
+Commit 84d2eca on dev: the IT and network guide, the knowledge articles and the five Hebrew customer guides
+are in the knowledge base (156 searchable chunks, Hebrew guides are not searched by the model), plus Idan's
+5 new tickets N48-N52. One startup run with ANALYZE_SEEDS_ON_START=force, ANALYZE_HOLDOUT_ON_START=1,
+HOLDOUT_VERSION=4.2.3; flags reset to 0 afterwards. Log: data/eval/run18_newdocs_gemini_2026-12-17.log
+(58 tickets: 20 samples, 32 held-out, 6 version tickets).
+
+| Set | Measure | Before | Run 18 |
+|---|---|---|---|
+| Samples (20) | answer vs escalate | 19/20 (run 5) | 19/20 |
+| Samples (20) | category / urgency exact | 20/20 / 20/20 | 20/20 / 19/20 |
+| Samples (18) | top chunk on expected page | 89% | 89% |
+| Samples (16) | cites an expected page | 16/16 | 16/16 |
+| Version tickets (6) | version rule | 6/6 (run 17) | 6/6 |
+| Held-out (27, same tickets as run 17) | answer vs escalate | 27/27 | 27/27 |
+| Held-out (25) | retrieval hit@6 | 22/25 | 23/25 |
+| Held-out (25) | top chunk on expected page | 64% | 44% |
+| Held-out (19) | cites an expected page | 18/19 | 13/19 |
+| N48-N52 (5) | answer vs escalate | - | 5/5 |
+
+The samples did not move (the T16 miss and its "partial" are as in run 5; T20 urgency high instead of low).
+
+The held-out drop in "cites an expected page" is mostly the score, not the answers. The expected pages were
+written before the new documents existed, so a reply that cites a new document counts as a miss. Read by hand:
+- H36 (who renews the license): cites IT guide 1.1 (hospital IT asks, Northwind issues). Correct, and more direct.
+- H38 (Windows updates on the cath lab PC): cites IT guide 5.1 (update policy). Better than before. It says
+  "answered" but leaves the second question (is there a newer version) unanswered.
+- H39 (new angio room, Verify fails): cites knowledge article 2.1, the exact procedure. Better.
+- H41 (wrong physician name in the report): cites article 4.1 (the field comes from the DICOM header). Better.
+- T29 (export error): lost the export codes page and now only gives the code ranges. A real, small loss.
+- H44 (date format, a "not in docs" ticket): was "not_in_docs", now "partial" from article 4.1, and stretches it:
+  the article says an empty field means the angiography system didn't send the value; the reply says "empty or
+  wrong". It does say the date format itself is not covered. The only one of the 12 "not in docs" tickets that
+  the new documents touched; the other 11 cite nothing new.
+- T26 went from "partial" to "needs_more_info", T35 the other way: both still route correctly.
+
+Idan's tickets N48-N52, read by hand. They are topic-aware, not blind: Idan wrote them after he was told which
+topics the new documents cover. Expected answers were drafted from the documents before the run.
+- N48 (account lockout): correct. 5 tries, 15 minutes, AQ-602, admin unlock under Settings > Users > Unlock,
+  guide 6.3. Leaves out that directory accounts are unlocked by hospital IT.
+- N49 (can't connect, firewall): weak. It reads the ticket as a sign-in problem, opens with the emergency local
+  account (the same pattern as V05) and the LDAPS port, and never asks what doesn't connect or mentions the
+  image port rule (IT guide 3.1). Urgency high (expected medium). One Hebrew typo in the reply.
+- N50 (new PC, can't get in): right sources (guide 5.5, article 1.2), but the reply stops mid-sentence after the
+  first step. The model returned valid JSON with a cut answer, so no check caught it. Seen once in this run.
+- N51 (first time use): weak. It cites the IT acceptance checklist (IT guide 7.1), which is for IT before go-live,
+  not for a new user, and ends with a request for an error code that doesn't fit. The workflow chapter and the
+  training studies article were not retrieved. It does say the rest is not covered.
+- N52 (update to the latest version): correct. Guide 4.3 steps, backup first (9.4), Verify after.
+
+Customer guides: N48, N49, N50 and N52 would show a Hebrew guide on the ticket (sign-in, sign-in, license,
+update). N51 shows none, which is right since nothing it cited is covered by a guide.
+
+How much to trust this: one run, and runs move a ticket or two with no code change. The new documents did not
+cost anything on routing (32/32 held-out, 19/20 samples). Two of Idan's five tickets get a weak answer, and one
+was cut off. Not fixed here: the cut answer would need a check that retries when the reply ends mid-word.
+
+## Run 19: fixes for run 18 (dev, 2026-12-17)
+
+Commit a387234 on dev, on Idan's "fix first". Two kinds of change:
+- Code: a reply that ends in the middle of a sentence (last character a letter, a digit or a comma) is sent back
+  to the model once with the reason, like a reply in the wrong language. In 256 logged replies only N50's cut
+  reply ended that way. Gemini's finishReason is now logged when it is not STOP.
+- Prompt: rules aimed at N49 (ask what fails when the ticket only names a suspected cause, no emergency account
+  unless everyone fails), N51 (a checklist for IT setting the system up is not a guide for a user) and H44 (a step
+  for a missing value does not fix a wrong format), plus "don't ask for an error code when nothing is broken".
+  These rules were written while looking at N49, N51 and H44, so those three are no longer unseen tickets.
+
+Same startup run as run 18 (all 58 tickets, flags reset to 0 afterwards). Log:
+data/eval/run19_fixes_gemini_2026-12-17.log.
+
+| Set | Measure | Run 18 | Run 19 |
+|---|---|---|---|
+| Samples (20) | answer vs escalate | 19/20 | 19/20 |
+| Version tickets (6) | version rule | 6/6 | 6/6 |
+| Held-out (32) | answer vs escalate | 32/32 | 30/32 |
+| Held-out (24) | cites an expected page | 18/24 | 19/24 |
+
+Read by hand:
+- N50: no longer cut. The reply is whole (license move, guide 5.5). The code fix works.
+- N49: not fixed. It still offers the emergency local account and still doesn't ask what fails.
+- N51: not fixed. It still lists the IT acceptance checklist as if it were first steps for a user.
+- H44: partly. It still says "empty or wrong" for a field the article only covers when empty, but now says the
+  date format itself is not covered.
+- New failures: T24 (freeze on export) used to ask for details and now lists general slowness causes as if they
+  answered it. H45 (two records for one patient after an emergency registration) now answers only "don't merge
+  studies of different patients" and drops the line that the merge itself is not covered. That is the passage
+  stretched to a situation it was not written for, the exact thing the new rule tried to stop.
+- V05 kept clean (recommends 4.2.3, no emergency account). T08 (nobody can sign in) still gets the emergency
+  account, which is right.
+
+Decision: the prompt rules came out (dev, branch feature/revert-prompt-rules). They fixed none of their three
+targets and broke two tickets that were right. The cut-reply check and the finishReason log stay. After the
+revert the answer and check prompts are the same as in run 18, so run 18's quality numbers describe them;
+the only code difference is the cut-reply retry, which runs only on a reply that ends mid-sentence. Not rerun
+with Gemini after the revert.
+
+Known weak spots that stay open: N49 (firewall ticket gets the emergency account), N51 (first-time use gets the IT
+checklist), H44 (stretches article 4.1). Flash-lite did not follow narrow prompt rules for these; a real fix
+would need a different approach (for example a separate check of each cited step against the ticket's
+situation), not more prompt text.
+
+## Run 20: the final dev state (dev, 2026-12-17)
+
+Commit 245b152 on dev, on Idan's "run, then decide": run 18's prompts plus the cut-reply check. Same startup
+run, all 58 tickets, flags reset to 0 afterwards. Log: data/eval/run20_final_gemini_2026-12-17.log.
+
+| Set | Measure | Run 18 | Run 19 | Run 20 |
+|---|---|---|---|---|
+| Samples (20) | answer vs escalate | 19/20 | 19/20 | 19/20 |
+| Samples (18) | top chunk on expected page | 89% | - | 78% |
+| Version tickets (6) | version rule | 6/6 | 6/6 | 6/6 |
+| Held-out (32) | answer vs escalate | 32/32 | 30/32 | 32/32 |
+| Held-out (24) | cites an expected page | 18/24 | 19/24 | 17/24 |
+
+T24 and H45, broken in run 19, are right again (T24 asks for details; H45 says the merge itself is not covered).
+
+The cut-reply check fired once, on V05: the first draft stopped mid-word, the retry came back whole.
+
+Idan's tickets and the three weak spots, read by hand:
+- N48: correct content, one garbled Hebrew word near the end ("בוצעליך"). The cut check does not catch that.
+- N49: no emergency account this time. It asks only clarifying questions (local or directory sign-in, the error),
+  with no checks. Same prompt as run 18, so this is run-to-run variation, not a fix.
+- N50: not cut, but weak in a new way. The search query became "Nobody can sign in", the license-move passages
+  were not retrieved, and the reply says an unrelated fix is already installed and asks for an error code.
+  Right answer in run 18 (cut) and run 19 (whole), wrong here: unstable.
+- N51: IT acceptance checklist again (3 of 3 runs). Stable weakness, and it comes from the new IT guide.
+- N52: correct steps, but leaves out the Verify step after the update.
+- H44: still "empty or shown wrong" from article 4.1 (3 of 3 runs). Stable weakness, from the new articles.
+- V05: offered the emergency account as a stopgap again. Known since run 17 (clean in 2 of 3 then), and the
+  pattern comes from guide 11.6, not from the new documents.
+
+Which weak spots the new documents bring: N51 and H44. Without the new documents, main answers H44 with
+"not in docs" (right) and has no IT checklist to misuse for N51. N49, N50 and V05 vary from run to run on
+passages that main already has, so main has them too.
+
+What the new documents bring that main lacks: better answers on H36, H38, H39 and H41 (run 18), the Hebrew
+customer guides, and answers for Idan's N48 and N52.

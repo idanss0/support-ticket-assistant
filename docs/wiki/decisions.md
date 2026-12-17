@@ -132,3 +132,16 @@ Confirmed by Idan on 2026-12-16.
    passage gives one for the same problem. Reason: V05 (one user, AQ-604) was given the emergency account
    meant for when nobody can sign in. A broader first wording ("only if it fits the ticket") stripped the
    checks from a vague ticket (T30), so it was narrowed.
+
+12. More documents, and Hebrew guides for customers (2026-12-17, Idan accepted the defaults).
+   Added an IT and network deployment guide and short knowledge articles in English, and five one-page Hebrew
+   guides that an agent can send to a customer (update, license, sign-in, images not arriving, disk full). The
+   Hebrew guides are written for a customer, not translated word for word, and each names the English sections
+   it is based on. The AI still answers only from the English documents: they are the source of truth, and a
+   second language in the passages would make "answer in the ticket's language" and the citations harder to
+   keep right. The Hebrew guides reach the agent another way: when the answer cites a section a guide covers,
+   the ticket offers that guide. The knowledge base screen shows a language tag and "אפשר לשלוח ללקוח", and its
+   search works in Hebrew. The new documents deliberately leave out the 12 topics that are "not in docs" in the
+   test sets, so those tickets still test that path. PDFs are generated from the .md files by
+   scripts/build_pdfs.py (reportlab, python-bidi), with fixed build settings so the same source gives the same
+   bytes, and a layout file per Hebrew PDF because text extracted from an RTL PDF comes out reversed.

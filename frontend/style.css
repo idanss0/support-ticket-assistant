@@ -212,7 +212,16 @@ details.how .kv { margin-top: 8px; }
 .kb-source { font-size: .8rem; color: var(--primary); background: var(--primary-soft); padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
 .kb-section { font-size: .8rem; color: var(--muted); margin-top: 2px; text-align: left; }
 .kb-snippet { margin: 8px 0; font-size: .9rem; text-align: left; white-space: pre-line; }
-.kb-actions { display: flex; gap: 6px; }
+.kb-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.kb-badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.badge.lang { background: var(--surface-2); color: var(--muted); }
+.badge.customer { background: var(--good-soft); color: var(--good); }
+.kb-result.he .kb-section, .kb-result.he .kb-snippet { text-align: right; }
+.kb-filter { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.toc.he { text-align: right; }
+.toc.he li { padding: 2px 0; }
+.customer-docs { margin: 10px 0 0; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.customer-doc { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 mark { background: #ffe58a; color: inherit; border-radius: 3px; padding: 0 1px; }
 @media (prefers-color-scheme: dark) { mark { background: #6b5a10; } }
 .search-card { margin-bottom: 16px; }
