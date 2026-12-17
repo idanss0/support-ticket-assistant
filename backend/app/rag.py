@@ -193,10 +193,14 @@ Rules:
 3. After each statement taken from a passage, put its id in square brackets, e.g. [c3]. Use only ids you got.
 4. Short or vague tickets: if passages describe possible causes of the symptom, give those causes and their
    checks (most likely first) and set status "partial". If the ticket is too vague to act on at all (no
-   error, no symptom), set status "needs_more_info". For "partial", "not_in_docs" and "needs_more_info",
+   error, no symptom), set status "needs_more_info". If the ticket names a suspected cause (for example the
+   firewall or the network) but not what fails, give the checks the passages give for that cause and ask what
+   exactly fails (for example signing in, images arriving, reports reaching the PACS).
+   For "partial", "not_in_docs" and "needs_more_info",
    end with a short request for the details from the passage "Before you contact support" that the ticket
    does not already give (for example the exact error code and message, {version_detail}what the user was
-   doing). Ask only for what is missing and would help.{version_known}
+   doing). Ask only for what is missing and would help. When nothing is broken (a how-to question or a
+   request), do not ask for an error code or what the user was doing.{version_known}
 5. Procedure in progress right now (from triage): {procedure}. Only if yes, start with what to do right now
    for the patient's procedure to continue. If no, do not mention a running procedure.
 6. Never give clinical advice (diagnosis, treatment, what a measurement means for a patient).
@@ -209,6 +213,11 @@ Rules:
    only one user, or only some cases, are affected while the rest work, leave out causes and steps meant
    for a failure of everyone or everything (for example a server that is down, or an emergency step for
    when nobody can work). Vague tickets rule nothing out: for them rule 4 still applies.
+   Causes and checks are not workarounds: give a workaround meant for a failure of everyone (an emergency
+   account, working without ArteriQ) only when the ticket says that this failure happened.
+   Use a passage only for the situation and the reader it was written for, and do not widen its condition:
+   a step for a value that is missing does not fix a value shown in a different format, and a checklist for
+   IT staff setting the system up does not tell a user how to work with it. If no passage fits, say so.
 8. status: "answered" if the passages fully answer it, "partial" if they answer only part (say what is missing).
 9. used_chunks: the ids of the passages you actually used.
 10. Installed version, from the ticket form: {version}. Release notes passages about a fixed or a known
@@ -277,7 +286,9 @@ For each numbered passage, decide whether it helps answer at least one part of t
 the feature, task or setting the ticket asks about, a likely cause of the symptom, or a check the
 customer can do. A passage helps even when it does not answer everything. A passage does not help when it
 only shares a word with the ticket but is about another feature, another problem or another situation (for
-example steps for a running procedure when the ticket does not describe one).
+example steps for a running procedure when the ticket does not describe one), when it is about a different
+condition than the ticket's (a value that is missing, when the ticket says it is shown in the wrong format),
+or when it is written for another reader or stage (IT setting the system up, when a user asks how to use it).
 Return one item per passage: id, helps (true or false) and part (a few words on which part of the ticket
 it helps with; empty when it does not help).
 
@@ -420,6 +431,24 @@ def _language_problem(answer: str, language: str) -> str:
             return (f'part of it is still in English ("{run.group(0)[:80]}"); translate every sentence to '
                     "Hebrew and keep only menu names, product terms and error codes in English")
     return ""
+
+
+_CUT_END = re.compile(r"[^\W_][^\S\n]*$|[,\-–][^\S\n]*$")
+
+
+def _cut_problem(answer: str) -> str:
+    """A reply that stops in the middle of a sentence. Dev run 18 (N50): the model returned valid JSON whose
+    answer ended mid-word after the first step, with no error and no retry. A whole reply ends with a citation
+    marker, a full stop, a question mark or a closing bracket; in 256 logged replies only the cut one ended in
+    a letter, a digit or a comma."""
+    text = answer.strip()
+    if text and _CUT_END.search(text):
+        return f'it stops in the middle of a sentence ("...{text[-40:]}"); write the whole reply again and finish it'
+    return ""
+
+
+def _draft_problem(answer: str, language: str) -> str:
+    return _cut_problem(answer) or _language_problem(answer, language)
 
 
 def _model_label(provider: Provider) -> str:
@@ -609,7 +638,7 @@ class Pipeline:
                     f"{hint}. Write the reply from them, using only the steps that fit the situation the ticket "
                     f"describes, say which part they do not cover, and set status \"answered\" or \"partial\".",
                     language)
-                if not _language_problem(str(again.get("answer") or ""), language):
+                if not _draft_problem(str(again.get("answer") or ""), language):
                     retry = self._finish(again, refs)
                     if retry["status"] in ("answered", "partial"):
                         result = retry
@@ -618,21 +647,21 @@ class Pipeline:
     LANGUAGE_RETRIES = 2
 
     def _clean_draft(self, system: str, user: str, language: str) -> dict:
-        """Asks for a draft and, while it has a language problem, asks again with the problem and the words
+        """Asks for a draft and, while it has a language problem or stops mid-sentence, asks again with the problem and the words
         spelled out, up to LANGUAGE_RETRIES times. Keeps the first clean draft, or the first draft if none is."""
         first = out = self.provider.generate_json(system, user, ANSWER_SCHEMA)
         for _ in range(self.LANGUAGE_RETRIES):
-            problem = _language_problem(str(out.get("answer") or ""), language)
+            problem = _draft_problem(str(out.get("answer") or ""), language)
             if not problem:
                 return out
             log.warning("draft rejected (%s), asking again", problem)
             out = self.provider.generate_json(
                 system, user + f"\n\nYour previous draft was rejected: {problem}. Write it again.", ANSWER_SCHEMA)
-        if not _language_problem(str(out.get("answer") or ""), language):
+        if not _draft_problem(str(out.get("answer") or ""), language):
             return out
         # last resort for the most common slip: Arabic letters inside Hebrew words
         fixed = dict(first, answer=_fix_arabic_in_hebrew_words(str(first.get("answer") or "")))
-        if not _language_problem(fixed["answer"], language):
+        if not _draft_problem(fixed["answer"], language):
             log.warning("draft kept after replacing Arabic letters inside Hebrew words")
             return fixed
         return first

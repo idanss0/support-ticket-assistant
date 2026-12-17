@@ -163,8 +163,12 @@ class GeminiProvider:
             data = self._post(f"models/{used}:generateContent", body)
         self._local.used = (getattr(self._local, "used", None) or []) + [used]
         try:
-            parts = data["candidates"][0]["content"]["parts"]
+            cand = data["candidates"][0]
+            parts = cand["content"]["parts"]
             text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
+            if cand.get("finishReason") not in (None, "STOP"):
+                # dev run 18: one reply came back cut mid-sentence as valid JSON; log why the model stopped
+                log.warning("%s finished with %s", used, cand.get("finishReason"))
             return json.loads(text)
         except (KeyError, IndexError, json.JSONDecodeError) as e:
             reason = (data.get("candidates") or [{}])[0].get("finishReason") or data.get("promptFeedback", {})
