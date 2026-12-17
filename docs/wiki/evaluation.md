@@ -45,6 +45,32 @@ manuals, 1 clinical). Script: scripts/eval.py. Expected answers stay in the scri
 | T19 | - (performance_crash) | - (medium) | - | [14] | [4, 7, 9, 11, 14] | [] |
 | T20 | - (other) | - (low) | - | [] | [] | [] |
 
+### After the new documents (2026-12-17, branch feature/kb-docs)
+Same scorer: expected pages are keyed to the guide and release notes only, so a new document ranked first
+counts as a miss even when it is the right passage.
+
+| Set | hit@6 | top 1 | MRR | recall@6 |
+|---|---|---|---|---|
+| samples (n=18), before | 100% | 94% | 96% | 100% |
+| samples, after | 100% | 83% | 90% | 94% |
+| held-out, before | 68% | 40% | 50% | 53% |
+| held-out, after | 68% | 28% | 41% | 50% |
+| version tickets | unchanged (100 / 33 / 64 / 100) | | | |
+
+Displaced top 1, by hand:
+- Right passage from a new document: T06 (Windows update, AQ-909) gets IT 5.2 "After a Windows update"; H38
+  (are Windows updates safe) gets IT 5.1; H36 (who renews the license) gets IT 1.1; T12 (upgrade prep) gets
+  IT 1.2, with guide 4.2 and release notes 4 still in the top 6; H39 has KA 2.1 at rank 3.
+- Real losses: T08 and T31 lose guide 11.6 or release notes 2 from the BM25 top 6 (pushed out by IT 2.4 and
+  IT 6.3, directory sign-in, close but not the answer). T30 now has IT 1.1 and IT 2.4 in its top 6. IT 4.2
+  "Scheduled full scans" shows up for T12 as noise.
+- "Not in docs" tickets: a few get weak keyword hits from the new documents (KA 1.1 for T16, IT 5.1 for T32,
+  H45, H47), none of which answers them. The full flow with Gemini has to confirm they still come out as
+  "not in docs".
+
+This is BM25 alone. The full flow also embeds the English query and the answer step sees only the top 6, so
+the Gemini run on dev, together with Idan's 5 tickets for the new documents, is the real check.
+
 ## Full flow (Gemini), 2026-12-16
 
 Both runs used the deployed dev backend: the 20 seed tickets were analyzed on startup and scored from the backend logs with `scripts/eval.py --from-log`.
