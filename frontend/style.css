@@ -173,6 +173,7 @@ legend { font-weight: 600; padding: 0 6px; }
 /* ticket */
 .ticket-head h1 { margin-top: 6px; }
 .head-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.head-buttons { display: flex; gap: 8px; }
 .ticket-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 16px; align-items: start; }
 .col { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 .sticky { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; }
@@ -380,6 +381,8 @@ button.ai-tile:hover { border-color: var(--primary); }
   .kpi strong { font-size: 1.5rem; }
   .bar-row { grid-template-columns: minmax(0, 7.5em) 1fr 2.4em; }
   .head-actions { width: 100%; justify-content: space-between; }
+  .head-buttons { width: 100%; }
+  .head-buttons .btn { flex: 1 1 0; }
 }
 
 /* admin */
