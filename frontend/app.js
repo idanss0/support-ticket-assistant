@@ -738,8 +738,9 @@ async function viewTicket(root, id) {
           h("select", { onchange: (e) => patch({ assigned_to: e.target.value }, e.target.value ? `שויכה ל${agentName(e.target.value)}` : "השיוך הוסר") },
             h("option", { value: "", selected: !t.assigned_to }, "לא משויכת"),
             Object.entries(agentOptions(t.assigned_to)).map(([v, txt]) => h("option", { value: v, selected: v === t.assigned_to }, txt)))),
-        t.status !== "escalated" && h("button", { class: "btn warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2"),
-        t.status !== "resolved" && h("button", { class: "btn good", onclick: () => patch({ status: "resolved" }, "הפנייה סומנה כנפתרה") }, "סימון כנפתרה"))),
+        h("div", { class: "head-buttons" },
+          t.status !== "resolved" && h("button", { class: "btn good", onclick: () => patch({ status: "resolved" }, "הפנייה סומנה כנפתרה") }, "סימון כנפתרה"),
+          t.status !== "escalated" && h("button", { class: "btn warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2")))),
     t.escalation && h("div", { class: "notice warn" },
       h("strong", {}, `הועברה לדרג 2 · ${L.reason[t.escalation.reason]}`),
       t.escalation.note && h("p", { dir: "auto" }, t.escalation.note),
@@ -752,7 +753,7 @@ async function viewTicket(root, id) {
             h("h2", {}, "תשובה ללקוח"),
             t.answer_by === "model" && h("span", { class: "badge ai" }, "טיוטה של המודל")),
           t.answer_by === "model" && h("p", { class: "muted small" }, "כדאי לבדוק מול המקורות לפני שליחה. לחיצה על עמוד פותחת אותו."),
-          answerStatusNotice(t, refresh),
+          answerStatusNotice(t),
           answerBox,
           t.sources.length > 0 && h("div", { class: "sources" }, h("span", { class: "muted small" }, "מקורות:"),
             t.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, terms),
@@ -945,12 +946,12 @@ const ANSWER_STATUS = {
   needs_more_info: ["info", "הפנייה לא מספיק מפורטת. הטיוטה מבקשת מהלקוח את הפרטים החסרים."],
 };
 
-function answerStatusNotice(t, refresh) {
+// Plain text: the one escalate action lives in the ticket header. Demo answers already
+// state their status in their own text, so the notice would only repeat it.
+function answerStatusNotice(t) {
   const st = ANSWER_STATUS[t.answer_status];
-  if (!st) return null;
-  return h("div", { class: `notice ${st[0]}` }, h("span", {}, st[1]),
-    t.answer_status === "not_in_docs" && t.status !== "escalated" &&
-      h("button", { class: "btn small warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2"));
+  if (!st || t.demo) return null;
+  return h("div", { class: `notice ${st[0]}` }, st[1]);
 }
 
 function escalateDialog(t, done) {
