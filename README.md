@@ -12,9 +12,11 @@ cd backend
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp ../.env.example .env     # ולמלא GEMINI_API_KEY
-pytest
+GEMINI_API_KEY= DATABASE_URL= pytest -q
 uvicorn app.main:app --reload --port 8000
 ```
+הבדיקות מניחות שאין מודל ואין מסד נתונים. `app/main.py` טוען את `backend/.env`, אז עם מפתח מלא שם `pytest` רגיל פונה ל-Gemini ובדיקה אחת נכשלת. הקידומת הריקה מונעת את זה, כי dotenv לא דורס משתנה שכבר מוגדר. ב-PowerShell: `$env:GEMINI_API_KEY=""; $env:DATABASE_URL=""; pytest -q`.
+
 בטרמינל שני:
 ```bash
 cd frontend
