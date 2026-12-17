@@ -66,7 +66,7 @@ the same one every time), written back once.
 
 Added on 2026-12-17 for attachments, first on `dev` (migration dev_ticket_attachments): tickets.attachments
 (jsonb not null default '[]') and table attachments (bytes as bytea, RLS on, GRANT to app_dev, policy backend_all
-for app_dev). Add both to `public` the same way, with app_main, just before the merge to main. Why bytea and not
+for app_dev). On `public` the same way with app_main (migration public_attachments), applied on Idan's OK just before the merge to main on Dec 17. Why bytea and not
 Supabase Storage: Storage needs the service key, which only Idan can copy, and the files are small and few
 (10MB each, 10 a ticket, 100MB a schema; the whole database was 15MB of the free 500MB when this was added).
 
