@@ -751,8 +751,12 @@ async function viewTicket(root, id) {
         h("section", { class: "card answer-card" },
           h("div", { class: "card-head" },
             h("h2", {}, "תשובה ללקוח"),
-            t.answer_by === "model" && h("span", { class: "badge ai" }, "טיוטה של המודל")),
-          t.answer_by === "model" && h("p", { class: "muted small" }, "כדאי לבדוק מול המקורות לפני שליחה. לחיצה על עמוד פותחת אותו."),
+            // Demo tickets carry answer_by "model" in their data, but their answers were
+            // written in advance, so the page must not call them model drafts.
+            t.demo ? h("span", { class: "badge demo" }, "תשובה לדוגמה")
+              : t.answer_by === "model" && h("span", { class: "badge ai" }, "טיוטה של המודל")),
+          t.demo ? h("p", { class: "muted small" }, "תשובה שנכתבה מראש לנתוני הדמו, בלי מודל.")
+            : t.answer_by === "model" && h("p", { class: "muted small" }, "כדאי לבדוק מול המקורות לפני שליחה. לחיצה על עמוד פותחת אותו."),
           answerStatusNotice(t),
           answerBox,
           t.sources.length > 0 && h("div", { class: "sources" }, h("span", { class: "muted small" }, "מקורות:"),
