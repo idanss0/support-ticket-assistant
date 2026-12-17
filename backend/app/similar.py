@@ -133,10 +133,14 @@ class TicketVectors:
 
 
 def resolution_of(t) -> dict:
-    """What the card shows as "what was done": the answer that went out when the ticket was resolved, an answer an
-    agent wrote, or else the model's draft, labelled as a draft. Demo answers never get here (demo is excluded)."""
-    text = (t.answer or "").strip()
-    if not text:
+    """What the card shows as "what was done": the resolution the agent documented when closing the ticket; for a
+    ticket closed before that was required, the answer that went out; else an answer an agent wrote, or the model's
+    draft, labelled as a draft. Demo answers never get here (demo is excluded)."""
+    documented = (t.resolution or "").strip() if t.status == "resolved" else ""
+    text = documented or (t.answer or "").strip()
+    if documented:
+        kind = "documented"
+    elif not text:
         kind = "none"
     elif t.status == "resolved":
         kind = "resolved"
@@ -145,7 +149,11 @@ def resolution_of(t) -> dict:
     else:
         kind = "draft"
     snippet = text if len(text) <= SNIPPET else text[: SNIPPET - 1].rsplit(" ", 1)[0] + "…"
-    return {"kind": kind, "text": snippet}
+    out = {"kind": kind, "text": snippet}
+    if documented:
+        out["code"] = t.resolution_code
+        out["by"] = t.resolved_by
+    return out
 
 
 def similar_to(t, tickets: list, vectors: Optional[TicketVectors], limit: int = MAX_SIMILAR) -> dict:
@@ -170,8 +178,9 @@ def similar_to(t, tickets: list, vectors: Optional[TicketVectors], limit: int = 
         s = float(vecs[x.id] @ me)
         if s >= floor:
             scored.append((s, x))
-    # the most similar first; on a near tie (within 0.01) a resolved ticket goes first, since its fix is known
-    scored.sort(key=lambda sx: (-round(sx[0], 2), sx[1].status != "resolved", sx[1].id))
+    # the most similar first; on a near tie (within 0.01) a resolved ticket goes first (one with a documented
+    # resolution before one without), since its fix is known
+    scored.sort(key=lambda sx: (-round(sx[0], 2), sx[1].status != "resolved", not sx[1].resolution_code, sx[1].id))
     if scored:
         best = max(sx[0] for sx in scored)
         scored = [sx for sx in scored if sx[0] >= best - BEST_GAP]
