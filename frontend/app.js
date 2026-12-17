@@ -922,7 +922,10 @@ function requesterCard(t, patch) {
         requester_email: email.value.trim() };
       // sent only when changed: a version taken off the list stays on the tickets that have it
       if (version.value && version.value !== t.product_version) body.product_version = version.value;
-      patch(body, "פרטי הפונה נשמרו");
+      // the draft was written for the old version (fixed in a later version, known issues)
+      patch(body, body.product_version && t.analyzed_at && t.answer_by === "model"
+        ? "הגרסה עודכנה. הטיוטה נכתבה לפי הגרסה הקודמת, ואפשר להריץ ניתוח מחדש."
+        : "פרטי הפונה נשמרו");
     };
     mount(card, h("h2", {}, "פרטי הפונה"),
       h("div", { class: "fields" }, h("label", {}, "שם", name), h("label", {}, "בית חולים / אתר", site)),

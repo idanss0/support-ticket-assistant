@@ -94,8 +94,9 @@ def _analyze_holdout() -> None:
     gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
     for h in items:
         try:
-            a = pipeline.analyze(h["text"], h["language"])
-            rec = {"id": h["id"], "holdout": True, "language": h["language"], "category": a.category,
+            a = pipeline.analyze(h["text"], h["language"], h.get("version", ""))
+            rec = {"id": h["id"], "holdout": True, "language": h["language"], "version": h.get("version", ""),
+                   "category": a.category,
                    "urgency": a.urgency, "answer_status": a.answer_status, "search_query": a.search_query,
                    "sources": a.sources, "retrieved": [{"doc": r["doc"], "page": r["page"], "title": r["title"][:60]}
                                                        for r in a.retrieved],
@@ -175,7 +176,7 @@ def analyze_ticket(t: Ticket, force: bool = False) -> Ticket:
         if t.analyzed_at and not force:
             return t
         try:
-            a = pipeline.analyze(t.text, t.language)
+            a = pipeline.analyze(t.text, t.language, t.product_version)
             _apply(t, a)
             _log_analysis(t, a.triage)
             note = f"סווג אוטומטית: {t.category}, {t.urgency}. {ANSWER_STATUS_HE.get(t.answer_status, '')}"

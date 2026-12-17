@@ -1,0 +1,104 @@
+[
+  {
+    "id": "V01",
+    "language": "he",
+    "version": "4.2.0",
+    "text": "רשימת העבודה (Worklist) לא נטענת כשיש בה מטופל עם שם בעברית, ומופיעה הודעה AQ-108. כשכל השמות באנגלית היא נטענת רגיל.",
+    "author": "Claude (version-aware set; pair V02 has the fix installed)",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": ["dicom_images"],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [{"doc": "ArteriQ Release Notes 4.2", "page": 3}],
+      "answer_should": "Known problem in 4.2.0, fixed in 4.2.1 (ISO_IR 192 / UTF-8 support): recommend updating to 4.2.1 or later.",
+      "version_rule": {"must_mention": ["4.2.1"]},
+      "labels": "draft by Claude"
+    }
+  },
+  {
+    "id": "V02",
+    "language": "en",
+    "version": "4.2.3",
+    "text": "The worklist fails to load when a patient name is written in Hebrew letters, we get AQ-108. Names in English load fine.",
+    "author": "Claude (version-aware set; pair of V01, fix already installed)",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": ["dicom_images"],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [{"doc": "ArteriQ User and Service Guide", "page": 12}],
+      "answer_should": "4.2.3 already has the 4.2.1 fix, so no update advice; check the worklist node with Verify / AE title as for AQ-108.",
+      "version_rule": {"no_newer_than": "4.2.3"},
+      "labels": "draft by Claude"
+    }
+  },
+  {
+    "id": "V03",
+    "language": "en",
+    "version": "4.2.1",
+    "text": "The Node service stops every time the angio system sends a long run, more than 2000 frames. After that no images arrive until we restart it. The log shows AQ-903.",
+    "author": "Claude (version-aware set; pair V04 has the fix installed)",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": ["performance_crash", "dicom_images"],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "sources": [{"doc": "ArteriQ Release Notes 4.2", "page": 3}, {"doc": "ArteriQ User and Service Guide", "page": 13}],
+      "answer_should": "Fixed in 4.2.2 (memory handling for large series): recommend updating; for now restart the Node service (section 9.5).",
+      "version_rule": {"must_mention": ["4.2.2"]},
+      "labels": "draft by Claude"
+    }
+  },
+  {
+    "id": "V04",
+    "language": "he",
+    "version": "4.2.2",
+    "text": "שירות ה-Node נעצר כל פעם שמגיעה סדרה ארוכה מהאנגיו, מעל 2000 פריימים, ואז לא מגיעות תמונות עד שמפעילים אותו מחדש. בלוג יש AQ-903.",
+    "author": "Claude (version-aware set; pair of V03, fix already installed)",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": ["performance_crash", "dicom_images"],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "sources": [{"doc": "ArteriQ User and Service Guide", "page": 13}],
+      "answer_should": "4.2.2 already has the fix, so no update advice: restart the Node service (9.5) and if it stops again collect logs for support.",
+      "version_rule": {"no_newer_than": "4.2.2"},
+      "labels": "draft by Claude"
+    }
+  },
+  {
+    "id": "V05",
+    "language": "he",
+    "version": "4.2.2",
+    "text": "משתמש אחד עם שם משתמש ארוך (24 תווים) לא מצליח להתחבר עם Directory sign-in ומקבל AQ-604. כל שאר המשתמשים מתחברים בלי בעיה.",
+    "author": "Claude (version-aware set)",
+    "expected": {
+      "category": "access",
+      "acceptable_categories": ["access"],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [{"doc": "ArteriQ Release Notes 4.2", "page": 3}],
+      "answer_should": "Fixed in 4.2.3 (long user names): recommend updating; the user can use a local account meanwhile only if the manual says so.",
+      "version_rule": {"must_mention": ["4.2.3"]},
+      "labels": "draft by Claude"
+    }
+  },
+  {
+    "id": "V06",
+    "language": "en",
+    "version": "4.2.3",
+    "text": "LV analysis will not start on our ventriculograms, it shows AQ-405. These runs are recorded at 7.5 frames per second.",
+    "author": "Claude (version-aware set; known issue, no fix released)",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": ["analysis_reports"],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "sources": [{"doc": "ArteriQ Release Notes 4.2", "page": 4}],
+      "answer_should": "Known issue KI-4203 in 4.2.0-4.2.3: record ventriculograms at 15 frames per second or higher; no update fixes it yet.",
+      "version_rule": {"must_mention": ["15"], "no_newer_than": "4.2.3"},
+      "labels": "draft by Claude"
+    }
+  }
+]

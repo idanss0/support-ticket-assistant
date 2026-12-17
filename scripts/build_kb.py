@@ -141,7 +141,11 @@ def main() -> None:
     # the held-out test set (written by Idan): text only, never shown in the inbox, only analyzed on request
     holdout_path = ROOT / "data" / "tickets" / "holdout_tickets.json"
     holdout = json.loads(holdout_path.read_text(encoding="utf-8")) if holdout_path.exists() else []
-    dump("holdout_tickets.json", [{"id": t["id"], "language": t["language"], "text": t["text"]} for t in holdout])
+    # the version-aware set (V01-V06) runs with the held-out set, each with its installed version
+    version_path = ROOT / "data" / "tickets" / "version_tickets.json"
+    holdout += json.loads(version_path.read_text(encoding="utf-8")) if version_path.exists() else []
+    dump("holdout_tickets.json", [{"id": t["id"], "language": t["language"], "text": t["text"],
+                                   **({"version": t["version"]} if t.get("version") else {})} for t in holdout])
     print(f"{len(chunks)} chunks, {sum(len(p) for p in pages_out.values())} pages, {len(seeds)} seed tickets, "
           f"{len(holdout)} held-out tickets")
 
