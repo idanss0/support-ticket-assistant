@@ -256,4 +256,72 @@ def generate(now: datetime, count: int = COUNT, seed: int = SEED) -> list[Ticket
             first_response_at=first_response_at, resolved_at=resolved_at,
             created_at=created, updated_at=steps[-1][1],
         ))
+        t = out[-1]
+        if t.status == "resolved":
+            t.resolution_code, t.resolution = resolution_for(t)
+            t.resolved_by = t.assigned_to
     return out
+
+
+# Canned resolutions for the demo history, one per code and language. Generic on purpose: no steps, settings or
+# values that the manuals don't have.
+RESOLUTION_TEXT = {
+    "docs_steps": {"he": "בוצעו השלבים מהמדריך יחד עם המשתמש, והבעיה נפתרה. הלקוח אישר.",
+                   "en": "Went through the guide's steps with the user and the issue was fixed. Customer confirmed."},
+    "config_change": {"he": "תוקנה הגדרה בתחנה לפי המדריך. נבדק עם המשתמש שהכול עובד.",
+                      "en": "Corrected a workstation setting per the guide. Checked with the user that it works."},
+    "software_update": {"he": "האתר עודכן לגרסה המומלצת, והבעיה לא חזרה אחרי העדכון.",
+                        "en": "The site was updated to the recommended version and the issue did not return."},
+    "tier2_fix": {"he": "דרג 2 איתר את הגורם ותיקן בחיבור מרחוק. הלקוח אישר שהבעיה נפתרה.",
+                  "en": "Tier 2 found the cause and fixed it over remote access. Customer confirmed."},
+    "field_service": {"he": "נשלח טכנאי לאתר והוחלף רכיב חומרה בתחנה. נבדק אחרי ההחלפה.",
+                      "en": "A field engineer visited the site and replaced a hardware part. Tested after the swap."},
+    "user_training": {"he": "המערכת עבדה כמצופה. הודרך המשתמש איך לבצע את הפעולה.",
+                      "en": "The system worked as designed. Showed the user how to do it."},
+    "referred": {"he": "שאלה קלינית: הלקוח הופנה לרופא המטפל, לפי הנוהל.",
+                 "en": "Clinical question: the customer was referred to the treating physician, per procedure."},
+    "no_fault_found": {"he": "לא שוחזרה תקלה בבדיקה משותפת. סוכם עם הלקוח לפתוח פנייה חדשה אם יחזור.",
+                       "en": "Could not reproduce in a joint check. Agreed to open a new ticket if it returns."},
+    "duplicate": {"he": "כפילות של פנייה פתוחה מאותו אתר. הטיפול ממשיך בפנייה המקורית.",
+                  "en": "Duplicate of an open ticket from the same site. Handled in the original ticket."},
+    "no_response": {"he": "לא התקבלה תשובה מהלקוח אחרי שלוש פניות. נסגרה, ואפשר לפתוח מחדש.",
+                    "en": "No reply from the customer after three attempts. Closed, can be reopened."},
+}
+
+
+# What usually closes a ticket of each category when the first line handled it (no escalation), so the demo
+# doesn't close a training request with "setting changed" or a login problem with a hardware swap.
+CLOSE_MIX = {
+    "dicom_images": {"docs_steps": 40, "config_change": 35, "no_fault_found": 10, "user_training": 5,
+                     "duplicate": 5, "no_response": 5},
+    "performance_crash": {"docs_steps": 30, "config_change": 30, "software_update": 15, "no_fault_found": 15,
+                          "duplicate": 5, "no_response": 5},
+    "analysis_reports": {"user_training": 35, "docs_steps": 35, "config_change": 20, "duplicate": 5,
+                         "no_response": 5},
+    "installation_update": {"docs_steps": 40, "software_update": 30, "config_change": 20, "duplicate": 5,
+                            "no_response": 5},
+    "access": {"config_change": 40, "docs_steps": 30, "user_training": 20, "duplicate": 5, "no_response": 5},
+    "licensing": {"docs_steps": 60, "config_change": 25, "duplicate": 10, "no_response": 5},
+    "other": {"user_training": 45, "docs_steps": 35, "config_change": 15, "no_response": 5},
+}
+HARDWARE = {"dicom_images", "performance_crash", "installation_update"}  # where a field visit makes sense
+
+
+def resolution_for(t: Ticket) -> tuple[str, str]:
+    """A resolution code and canned text for a resolved demo ticket, the same for the same ticket id every time
+    (its own random stream, so the rest of the demo history is unchanged)."""
+    rng = random.Random(f"resolution-{t.id}")
+    if t.category == "clinical_question" or t.answer_status == "clinical":
+        code = "referred"
+    elif t.escalation is not None:
+        w = ({"tier2_fix": 55, "software_update": 15, "field_service": 15, "config_change": 15}
+             if t.escalation.reason == "bug_suspected" else
+             {"tier2_fix": 45, "config_change": 30, "field_service": 15, "no_fault_found": 10})
+        if t.category not in HARDWARE:
+            w["tier2_fix"] += w.pop("field_service")
+        code = _pick(rng, w)
+    elif t.answer_status == "needs_more_info":
+        code = _pick(rng, {"no_response": 40, "docs_steps": 30, "user_training": 30})
+    else:
+        code = _pick(rng, CLOSE_MIX.get(t.category, CLOSE_MIX["other"]))
+    return code, RESOLUTION_TEXT[code][t.language]

@@ -25,6 +25,7 @@ const state = {
   versions: [],       // product versions a new ticket can pick (settings)
   siteVersions: {},   // site -> version on its newest ticket, to fill in the new-ticket form
   answerStatuses: {},
+  resolutionCodes: {},  // how a ticket was resolved: code -> Hebrew label (/meta)
   showDemo: localStorage.getItem("showDemo") !== "0",  // the "show demo tickets" switch, on by default
   inboxLimit: 100,
   inboxFilters: null,  // set below, after INBOX_DEFAULTS
@@ -106,6 +107,7 @@ async function api(path, opts = {}) {
         "too many templates": "הגעתם למספר התבניות המרבי (30)",
       };
       if (known[detail]) msg = known[detail];
+      else if (typeof detail === "string" && /[\u0590-\u05FF]/.test(detail)) msg = detail;  // the server already wrote it in Hebrew
       const err = new Error(msg);
       err.status = res.status;
       throw err;
@@ -256,9 +258,10 @@ function kbResultsList(data, onInsert) {
 // ---------- shared filters (inbox and dashboard) ----------
 
 const INBOX_DEFAULTS = { q: "", status: "", urgency: "", category: "", assigned_to: "", opened_by: "", site: "", version: "", channel: "",
-  language: "", from: "", to: "", resolved_from: "", resolved_to: "", sla: "", escalated: "", answer_status: "", sort: "newest" };
+  language: "", from: "", to: "", resolved_from: "", resolved_to: "", sla: "", escalated: "", answer_status: "", resolution: "",
+  sort: "newest" };
 // Filters that only the dashboard sets; the inbox shows them as chips that can be removed.
-const CHIP_KEYS = ["from", "to", "resolved_from", "resolved_to", "sla", "escalated", "answer_status"];
+const CHIP_KEYS = ["from", "to", "resolved_from", "resolved_to", "sla", "escalated", "answer_status", "resolution"];
 
 function demoParam() { return state.showDemo ? "1" : "0"; }
 
@@ -277,6 +280,7 @@ function chipLabel(key, f) {
   if (key === "sla") return f.sla === "breached" ? "חרגו מה-SLA" : "עמדו ב-SLA";
   if (key === "escalated") return f.escalated === "1" ? "הועברו לדרג 2 (בשלב כלשהו)" : "לא הועברו לדרג 2";
   if (key === "answer_status") return `מצב תשובה: ${state.answerStatuses[f.answer_status] || f.answer_status}`;
+  if (key === "resolution") return `סוג פתרון: ${resolutionLabel(f.resolution)}`;
   return null;
 }
 
@@ -444,6 +448,7 @@ function ticketRow(t) {
     h("div", { class: "row-meta" },
       badge("urgency", t.urgency),
       badge("status", t.status),
+      t.status === "resolved" && t.resolution_code && h("span", { class: "badge resolution" }, resolutionLabel(t.resolution_code)),
       t.category && badge("category", t.category),
       who && h("span", { class: "muted small who", dir: "auto" }, who),
       h("span", { class: `agent small ${t.assigned_to ? "" : "unassigned"}` },
@@ -658,7 +663,10 @@ async function viewDashboard(root) {
           cls: (key) => `u-${key}` })),
         card("לפי קטגוריה", null, barList(d.by_category, { labels: { ...L.category, unclassified: "טרם סווג" } })),
         card("בתי החולים עם הכי הרבה פניות", "8 המובילים", barList(d.top_sites, {})),
-        card("לפי גרסה מותקנת", "מהישנה לחדשה", barList(d.by_version, { labels: { unknown: "לא ידועה" } }))),
+        card("לפי גרסה מותקנת", "מהישנה לחדשה", barList(d.by_version, { labels: { unknown: "לא ידועה" } })),
+        card("נפתרו לפי סוג פתרון", "מהפניות שנפתחו בטווח ונסגרו", barList(d.by_resolution || [],
+          { labels: { ...state.resolutionCodes, none: "לא תועד (נסגרה לפני חובת התיעוד)" }, cls: (key) => key === "none" ? "muted" : "",
+            empty: "אין פניות שנסגרו בטווח" }))),
       card("נציגים", "לחיצה על מספר פותחת את הפניות שמאחוריו",
         agentRows.length ? h("div", { class: "table-wrap" }, h("table", { class: "agents" },
           h("thead", {}, h("tr", {}, ["נציג/ה", "נפתחו בטווח", "פתוחות עכשיו", "נפתרו", "עמידה ב-SLA", "תגובה ראשונה"]
@@ -838,6 +846,17 @@ async function viewTicket(root, id) {
       !value && h("option", { value: "", selected: true, disabled: true }, "טרם סווג"),
       Object.entries(labels).map(([v, txt]) => h("option", { value: v, selected: v === value }, txt)));
 
+  // Status: closing asks for the resolution, "waiting on customer" for what we wait for, reopening for why.
+  // A cancelled dialog puts the select back on the current status.
+  const statusSelect = h("select", { onchange: (e) => {
+    const to = e.target.value;
+    const back = () => { e.target.value = t.status; };
+    if (to === "resolved") resolveDialog(t, refresh, back);
+    else if (to === "pending") statusNoteDialog(t, to, "על מה מחכים מהלקוח?", "למשל: ביקשנו צילום מסך של הודעת השגיאה", refresh, back);
+    else if (t.status === "resolved") statusNoteDialog(t, to, "למה הפנייה נפתחת מחדש?", "למשל: הלקוח דיווח שהתקלה חזרה", refresh, back);
+    else patch({ status: to }, "נשמר");
+  } }, Object.entries(L.status).map(([v, txt]) => h("option", { value: v, selected: v === t.status }, txt)));
+
   mount(root,
     h("a", { class: "back", href: "#/inbox" }, "→ חזרה לתיבת הפניות"),
     h("header", { class: "page-head ticket-head" },
@@ -848,18 +867,19 @@ async function viewTicket(root, id) {
         h("p", { class: "muted small" }, `התקבלה ${fmtTime(t.created_at)} · ${L.channel[t.channel]} · ${t.language === "he" ? "עברית" : "English"}`,
           t.requester && ` · ${t.requester}`, t.opened_by && ` · נפתחה על ידי ${agentName(t.opened_by)}`)),
       h("div", { class: "head-actions" },
-        h("label", { class: "inline" }, "סטטוס ", selectField("status", L.status, t.status)),
+        h("label", { class: "inline" }, "סטטוס ", statusSelect),
         h("label", { class: "inline" }, "מטפל/ת ",
           h("select", { onchange: (e) => patch({ assigned_to: e.target.value }, e.target.value ? `שויכה ל${agentName(e.target.value)}` : "השיוך הוסר") },
             h("option", { value: "", selected: !t.assigned_to }, "לא משויכת"),
             Object.entries(agentOptions(t.assigned_to)).map(([v, txt]) => h("option", { value: v, selected: v === t.assigned_to }, txt)))),
         h("div", { class: "head-buttons" },
-          t.status !== "resolved" && h("button", { class: "btn good", onclick: () => patch({ status: "resolved" }, "הפנייה סומנה כנפתרה") }, "סימון כנפתרה"),
+          t.status !== "resolved" && h("button", { class: "btn good", onclick: () => resolveDialog(t, refresh) }, "סימון כנפתרה"),
           t.status !== "escalated" && h("button", { class: "btn warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2")))),
     t.escalation && h("div", { class: "notice warn" },
       h("strong", {}, `הועברה לדרג 2 · ${L.reason[t.escalation.reason]}`),
       t.escalation.note && h("p", { dir: "auto" }, t.escalation.note),
       h("small", { class: "muted" }, fmtTime(t.escalation.at))),
+    t.status === "resolved" && resolutionNotice(t, refresh),
     h("div", { class: "ticket-grid" },
       h("div", { class: "col" },
         h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text", dir: "auto" }, t.text)),
@@ -887,6 +907,7 @@ async function viewTicket(root, id) {
               try { await navigator.clipboard.writeText(answer.value); toast("התשובה הועתקה"); } catch { toast("ההעתקה לא הצליחה", "err"); }
             } }, "העתקה")),
           feedback),
+        notesCard(t, refresh),
         similarCard(t, (text) => {
           answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + text;
           editing = true; showAnswer(); answer.focus();
@@ -928,6 +949,7 @@ async function viewTicket(root, id) {
 // Earlier real tickets about the same problem and what was done in them. Loaded after the ticket, so the ticket
 // opens at once. Demo tickets are left out: their answers were written in advance.
 const RESOLUTION_LABEL = {
+  documented: "הפתרון שתועד בסגירה",
   resolved: "התשובה שנשלחה כשהפנייה נסגרה",
   agent: "תשובה שכתב/ה נציג/ה",
   draft: "טיוטה של ה-AI, עוד לא נשלחה",
@@ -1041,7 +1063,8 @@ function similarItem(x, onUse) {
       x.helpful === true && h("span", { class: "muted small" }, "· סומנה \"עזרה\""),
       x.helpful === false && h("span", { class: "muted small" }, "· סומנה \"לא עזרה\"")),
     h("div", { class: "similar-res" },
-      h("span", { class: "res-label" }, RESOLUTION_LABEL[r.kind] || ""),
+      h("span", { class: "res-label" }, RESOLUTION_LABEL[r.kind] || "",
+        r.kind === "documented" && r.code && ` · ${resolutionLabel(r.code)}`),
       r.text && h("p", { class: "small", dir: "auto" }, r.text),
       (x.sources.length > 0 || (r.text && onUse)) && h("div", { class: "similar-actions" },
         x.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, []),
@@ -1051,7 +1074,7 @@ function similarItem(x, onUse) {
             const full = await api(`/tickets/${encodeURIComponent(x.id)}`);
             onUse(full.answer || r.text);
           } catch (e) { toast(e.message, "err"); }
-        } }, "שימוש בתשובה"))));
+        } }, "שימוש בתשובה ללקוח"))));
 }
 
 
@@ -1229,6 +1252,126 @@ function answerStatusNotice(t) {
   const st = ANSWER_STATUS[t.answer_status];
   if (!st || t.demo) return null;
   return h("div", { class: `notice ${st[0]}` }, st[1]);
+}
+
+// ---------- resolution and work notes ----------
+
+const resolutionLabel = (code) => state.resolutionCodes[code] || (code === "none" ? "לא תועד" : code);
+const MIN_RESOLUTION = 10;  // same as the server (app/main.py)
+const NOTE_KIND = { waiting: "מחכים מהלקוח", reopen: "נפתחה מחדש" };
+
+function modal(title, body, onClose) {
+  const root = document.getElementById("modal-root");
+  const close = () => { root.replaceChildren(); if (onClose) onClose(); };
+  mount(root, h("div", { class: "overlay", onclick: (e) => { if (e.target === e.currentTarget) close(); } },
+    h("div", { class: "modal small", role: "dialog", "aria-modal": "true", "aria-label": title },
+      h("div", { class: "modal-head" }, h("h3", {}, title), h("button", { class: "icon-btn", onclick: close, "aria-label": "סגירה" }, "✕")),
+      h("div", { class: "modal-body form" }, ...body))));
+  return { close, done: () => root.replaceChildren() };
+}
+
+// Close a ticket (or fix the documented resolution of a closed one): what fixed it, how, and who closed it.
+function resolveDialog(t, done, cancelled) {
+  const editing = t.status === "resolved";
+  const text = h("textarea", { rows: 5, dir: "auto", maxlength: 2000,
+    placeholder: "מה תיקן את הבעיה, כך שנציג אחר יוכל לחזור על זה. למשל: הוגדר מחדש ה-AE Title בתחנה, הסדרה נשלחה שוב והגיעה." });
+  text.value = t.resolution || "";
+  const code = h("select", {}, h("option", { value: "", disabled: true, selected: !t.resolution_code }, "בחירת סוג פתרון"),
+    Object.entries(state.resolutionCodes).map(([v, txt]) => h("option", { value: v, selected: v === t.resolution_code }, txt)));
+  if (!t.resolution_code && t.category === "clinical_question") code.value = "referred";
+  const who = t.resolved_by || t.assigned_to || t.opened_by;
+  const by = h("select", {}, Object.entries(agentOptions(who)).map(([v, txt]) => h("option", { value: v, selected: v === who }, txt)));
+  const err = h("p", { class: "field-error", role: "alert" });
+  const count = h("span", { class: "muted small" });
+  const upd = () => { const n = text.value.trim().length; count.textContent = n < MIN_RESOLUTION ? `עוד ${MIN_RESOLUTION - n} תווים לפחות` : ""; };
+  text.addEventListener("input", () => { upd(); err.textContent = ""; });
+  upd();
+  const btn = h("button", { class: "btn good" }, editing ? "שמירת הפתרון" : "סגירת הפנייה");
+  const submit = async () => {
+    if (text.value.trim().length < MIN_RESOLUTION) { err.textContent = `צריך לתאר את הפתרון (לפחות ${MIN_RESOLUTION} תווים)`; text.focus(); return; }
+    if (!code.value) { err.textContent = "צריך לבחור סוג פתרון"; code.focus(); return; }
+    btn.disabled = true;
+    try {
+      const body = { resolution: text.value.trim(), resolution_code: code.value };
+      if (by.value && by.value !== t.resolved_by) body.resolved_by = by.value;
+      if (!editing) body.status = "resolved";
+      await api(`/tickets/${encodeURIComponent(t.id)}`, { method: "PATCH", body });
+      m.done(); toast(editing ? "הפתרון עודכן" : "הפנייה נסגרה והפתרון נשמר"); done();
+    } catch (e) { err.textContent = e.message; btn.disabled = false; }
+  };
+  btn.addEventListener("click", submit);
+  const m = modal(editing ? `עריכת הפתרון של ${t.id}` : `סגירת ${t.id}`, [
+    !editing && h("p", { class: "muted small" }, "הפתרון נשמר בפנייה ומופיע בפניות דומות בעתיד. הוא לא נשלח ללקוח."),
+    h("label", {}, "מה היה הפתרון", text, count),
+    h("label", {}, "סוג הפתרון", code),
+    h("label", {}, "נסגרה על ידי", by),
+    err,
+    h("div", { class: "modal-actions" }, h("button", { class: "btn", onclick: () => m.close() }, "ביטול"), btn),
+  ], cancelled);
+  text.focus();
+}
+
+// A status change that can carry a short note: what the customer was asked for (pending), why it was reopened.
+// The note is optional and becomes a work note.
+function statusNoteDialog(t, to, label, placeholder, done, cancelled) {
+  const note = h("textarea", { rows: 3, dir: "auto", maxlength: 2000, placeholder });
+  const btn = h("button", { class: "btn primary" }, t.status === "resolved" ? "פתיחה מחדש" : "עדכון הסטטוס");
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      await api(`/tickets/${encodeURIComponent(t.id)}`, { method: "PATCH", body: { status: to, status_note: note.value.trim() || null } });
+      m.done(); toast(`סטטוס: ${L.status[to]}`); done();
+    } catch (e) { toast(e.message, "err"); btn.disabled = false; }
+  });
+  const m = modal(`${t.id}: ${L.status[to]}`, [
+    h("label", {}, h("span", {}, label, h("span", { class: "muted small" }, " (לא חובה, נשמר בהערות העבודה)")), note),
+    h("div", { class: "modal-actions" }, h("button", { class: "btn", onclick: () => m.close() }, "ביטול"), btn),
+  ], cancelled);
+  note.focus();
+}
+
+function resolutionNotice(t, refresh) {
+  const edit = h("button", { class: "btn small", onclick: () => resolveDialog(t, refresh) }, t.resolution_code ? "עריכה" : "תיעוד הפתרון");
+  if (!t.resolution_code) {
+    return h("div", { class: "notice resolution-box missing" },
+      h("div", { class: "resolution-head" }, h("strong", {}, "נפתרה בלי פתרון מתועד"), edit),
+      h("p", { class: "small" }, "הפנייה נסגרה לפני שתיעוד הפתרון היה חובה. אפשר להוסיף אותו עכשיו, והוא יופיע בפניות דומות."));
+  }
+  return h("div", { class: "notice resolution-box" },
+    h("div", { class: "resolution-head" }, h("strong", {}, `הפתרון · ${resolutionLabel(t.resolution_code)}`), edit),
+    h("p", { dir: "auto" }, t.resolution),
+    h("small", { class: "muted" }, [t.resolved_by && `נסגרה על ידי ${agentName(t.resolved_by)}`, t.resolved_at && fmtTime(t.resolved_at)]
+      .filter(Boolean).join(" · ")));
+}
+
+// Internal work notes: who, when, what. Only added, never edited (like an audit log), and never sent to the customer.
+function notesCard(t, refresh) {
+  const who = t.assigned_to || t.opened_by;
+  const by = h("select", { "aria-label": "נכתבה על ידי" },
+    Object.entries(agentOptions(who)).map(([v, txt]) => h("option", { value: v, selected: v === who }, txt)));
+  const text = h("textarea", { rows: 3, dir: "auto", maxlength: 2000,
+    placeholder: "מה נבדק, מה נוסה, מה הלקוח אמר. ההערה פנימית ולא נשלחת ללקוח." });
+  const btn = h("button", { class: "btn primary" }, "הוספת הערה");
+  btn.addEventListener("click", async () => {
+    if (!text.value.trim()) { text.focus(); return; }
+    btn.disabled = true;
+    try {
+      await api(`/tickets/${encodeURIComponent(t.id)}/notes`, { method: "POST", body: { by: by.value, text: text.value.trim() } });
+      toast("ההערה נשמרה"); refresh();
+    } catch (e) { toast(e.message, "err"); btn.disabled = false; }
+  });
+  const notes = (t.notes || []).slice().reverse();  // newest first
+  return h("section", { class: "card notes-card" },
+    h("div", { class: "card-head" }, h("h2", {}, "הערות עבודה"), h("span", { class: "badge internal" }, "פנימי")),
+    h("div", { class: "note-compose" }, text,
+      h("div", { class: "editor-actions" }, h("label", { class: "inline small" }, "נכתבה על ידי ", by), btn)),
+    notes.length ? h("ol", { class: "notes" }, notes.map((n) => h("li", { class: `note kind-${n.kind}` },
+      h("div", { class: "note-meta small" },
+        h("strong", {}, agentName(n.by)),
+        NOTE_KIND[n.kind] && h("span", { class: "badge note-kind" }, NOTE_KIND[n.kind]),
+        h("span", { class: "muted" }, fmtTime(n.at))),
+      h("p", { dir: "auto" }, n.text))))
+      : h("p", { class: "muted small" }, "אין עדיין הערות. כאן מתעדים את שלבי הטיפול, כדי שמי שממשיך יראה מה כבר נעשה."));
 }
 
 function escalateDialog(t, done) {
@@ -1737,6 +1880,7 @@ function loadMeta() {
     state.versions = m.versions || [];
     state.siteVersions = m.site_versions || {};
     state.answerStatuses = m.answer_statuses || {};
+    state.resolutionCodes = m.resolution_codes || {};
   });
 }
 
@@ -1747,6 +1891,7 @@ const metaReady = Promise.all([
     state.versions = m.versions || [];
     state.siteVersions = m.site_versions || {};
     state.answerStatuses = m.answer_statuses || {};
+    state.resolutionCodes = m.resolution_codes || {};
   }).catch(() => {}),
   api("/health").then((hl) => { state.modelConnected = !!hl.model_connected; }).catch(() => {}),
   api("/kb/docs").then((d) => { state.docs = d || []; }).catch(() => {}),

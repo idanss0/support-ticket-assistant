@@ -27,7 +27,7 @@ from .rag import Analysis, Pipeline
 from .gaps import GapAdvisor, build as build_gaps
 from .reply_templates import TemplateFiller, TemplateIn, TemplatePatch, templates
 from .similar import TicketVectors, similar_to
-from .tickets import (CATEGORIES, EscalateIn, FeedbackIn, RetrievedChunk, Source, Ticket,
+from .tickets import (CATEGORIES, MAX_NOTES, RESOLUTION_CODES, Event, EscalateIn, FeedbackIn, NoteIn, RetrievedChunk, Source, Ticket,
                       TicketCreate, TicketStore, TicketUpdate, agent_name, now)
 
 load_dotenv()
@@ -54,10 +54,21 @@ if os.getenv("SEED_DEMO_TICKETS") == "1":  # dev only: the dashboard's demo hist
     from .demo import generate as _demo_tickets
     if _n := store.add_demo(_demo_tickets(now())):
         log.info("added %d demo tickets", _n)
+if any(t.demo for t in store.list()):  # demo history saved before resolutions existed
+    from .demo import resolution_for as _demo_resolution
+    if _n := store.fill_demo_resolutions(_demo_resolution):
+        log.info("documented a resolution on %d resolved demo tickets", _n)
 
 STATUS_HE = {"new": "חדשה", "open": "בטיפול", "pending": "ממתינה ללקוח", "escalated": "הועברה לדרג 2", "resolved": "נפתרה"}
 REASON_HE = {"not_in_docs": "אין תשובה במסמכים", "clinical": "שאלה קלינית", "needs_remote_access": "דרושה גישה מרחוק",
              "bug_suspected": "חשד לבאג", "other": "אחר"}
+
+
+RESOLUTION_HE = {"docs_steps": "לפי שלבים מהמדריך", "config_change": "שינוי הגדרות", "software_update": "עדכון תוכנה",
+                 "tier2_fix": "תוקן בדרג 2 או בפיתוח", "field_service": "טכנאי או חומרה", "user_training": "הדרכת משתמש",
+                 "referred": "הופנה לגורם אחר (רופא, IT של האתר)", "no_fault_found": "לא נמצאה תקלה", "duplicate": "כפילות של פנייה אחרת", "no_response": "הלקוח לא חזר"}
+assert list(RESOLUTION_HE) == RESOLUTION_CODES
+MIN_RESOLUTION = 10  # characters: "בוצע" is not a resolution another agent can reuse
 
 
 ANSWER_STATUS_HE = {"answered": "נענתה מהמסמכים", "partial": "תשובה חלקית", "not_in_docs": "אין תשובה במסמכים",
@@ -258,7 +269,7 @@ def _agents_out() -> list[dict]:
 @app.get("/meta")
 def meta() -> dict:
     return {"categories": CATEGORIES, "statuses": list(STATUS_HE), "model_connected": _model_connected(),
-            "answer_statuses": ANSWER_STATUS_HE, "agents": _agents_out(),
+            "answer_statuses": ANSWER_STATUS_HE, "resolution_codes": RESOLUTION_HE, "agents": _agents_out(),
             "sites": sorted({t.requester_site for t in store.list() if t.requester_site}),
             "versions": registry.versions(), "site_versions": store.site_versions()}
 
@@ -266,14 +277,14 @@ def meta() -> dict:
 # ---------- tickets ----------
 
 def _filters(status, urgency, category, q, assigned_to, opened_by, site, version, channel, language, answer_status,
-             escalated, sla, date_from, date_to, resolved_from, resolved_to, demo) -> Filters:
+             escalated, sla, date_from, date_to, resolved_from, resolved_to, demo, resolution=None) -> Filters:
     return Filters(status=status or None, urgency=urgency or None, category=category or None, q=q,
                    assigned_to=assigned_to or None, opened_by=opened_by or None, site=site or None,
                    version=version or None,
                    channel=channel or None, language=language or None, answer_status=answer_status or None,
                    escalated={"1": True, "0": False}.get(escalated or ""), sla=sla or None,
                    date_from=date_from, date_to=date_to, resolved_from=resolved_from, resolved_to=resolved_to,
-                   demo=demo != "0")
+                   demo=demo != "0", resolution=resolution or None)
 
 
 class _FilterParams:
@@ -295,12 +306,14 @@ class _FilterParams:
                  date_from: Optional[date] = Query(default=None, alias="from"),
                  date_to: Optional[date] = Query(default=None, alias="to"),
                  resolved_from: Optional[date] = None, resolved_to: Optional[date] = None,
+                 resolution: Optional[str] = Query(default=None, max_length=30),
                  demo: Optional[str] = Query(default="1", pattern="^[01]?$")) -> None:
         self.filters = _filters(status, urgency, category, q, assigned_to, opened_by, site, version, channel, language,
-                                answer_status, escalated, sla, date_from, date_to, resolved_from, resolved_to, demo)
+                                answer_status, escalated, sla, date_from, date_to, resolved_from, resolved_to, demo,
+                                resolution)
 
 
-LIST_FIELDS = {"id", "subject", "language", "requester", "requester_site", "product_version", "channel", "opened_by", "assigned_to",
+LIST_FIELDS = {"resolution_code", "id", "subject", "language", "requester", "requester_site", "product_version", "channel", "opened_by", "assigned_to",
                "sample", "demo", "status", "category", "urgency", "created_at", "updated_at", "answer_by"}
 
 
@@ -384,6 +397,12 @@ def reanalyze(tid: str) -> Ticket:
 @app.patch("/tickets/{tid}", response_model=Ticket)
 def update_ticket(tid: str, body: TicketUpdate) -> Ticket:
     t = _get(tid)
+    # A close without a resolution is refused before anything else in the request is applied.
+    if body.status == "resolved" or (t.status == "resolved" and body.status in (None, "resolved") and (
+            body.resolution is not None or body.resolution_code is not None or body.resolved_by is not None)):
+        _resolution_from(body, t)
+    if body.status_note and body.status_note.strip():
+        _check_note_room(t)
     if body.answer is not None and body.answer != t.answer:
         t.answer = body.answer
         t.answer_by = "agent" if body.answer.strip() else "none"
@@ -395,8 +414,12 @@ def update_ticket(tid: str, body: TicketUpdate) -> Ticket:
         t.urgency = body.urgency
         store.touch(t, "urgency", f"דחיפות עודכנה ידנית: {body.urgency}")
     if body.status is not None and body.status != t.status:
-        store.set_status(t, body.status)
-        store.touch(t, "status", f"סטטוס: {STATUS_HE[body.status]}")
+        _change_status(t, body)
+    elif t.status == "resolved" and (body.resolution is not None or body.resolution_code is not None
+                                     or body.resolved_by is not None):
+        _fix_resolution(t, body)
+    elif body.status_note and body.status_note.strip():
+        store.add_note(t, t.assigned_to or t.opened_by, body.status_note, "note")
     if body.assigned_to is not None and body.assigned_to != t.assigned_to:
         t.assigned_to = body.assigned_to
         store.touch(t, "assigned", f"שויכה ל{agent_name(t.assigned_to)}" if t.assigned_to else "השיוך לנציג הוסר")
@@ -412,6 +435,76 @@ def update_ticket(tid: str, body: TicketUpdate) -> Ticket:
     return t
 
 
+def _resolution_from(body: TicketUpdate, t: Ticket) -> tuple[str, str, str]:
+    """The resolution a PATCH that resolves the ticket must carry: text (at least MIN_RESOLUTION characters), code,
+    and who resolved it (default: the handler, else the opener)."""
+    text = (body.resolution if body.resolution is not None else t.resolution).strip()
+    code = body.resolution_code or t.resolution_code
+    by = body.resolved_by if body.resolved_by is not None else (t.resolved_by or t.assigned_to or t.opened_by)
+    if len(text) < MIN_RESOLUTION:
+        raise HTTPException(400, f"כדי לסגור את הפנייה צריך לתאר את הפתרון (לפחות {MIN_RESOLUTION} תווים)")
+    if not code:
+        raise HTTPException(400, "כדי לסגור את הפנייה צריך לבחור סוג פתרון")
+    return text, code, by
+
+
+def _change_status(t: Ticket, body: TicketUpdate) -> None:
+    """A status change. To "resolved": needs the resolution (checked before anything changes). From "resolved":
+    the old resolution stays in the history and the fields are cleared, so the next close documents a new one.
+    status_note becomes a work note (what the customer was asked for, why it was opened again)."""
+    old, new = t.status, body.status
+    note = (body.status_note or "").strip()
+    who = t.assigned_to or t.opened_by
+    if new == "resolved":
+        text, code, by = _resolution_from(body, t)
+        t.resolution, t.resolution_code, t.resolved_by = text, code, by
+        store.set_status(t, new)
+        if note:
+            store.add_note(t, by or who, note, "note", save=False)
+        store.touch(t, "status", f"סטטוס: {STATUS_HE[new]} · {RESOLUTION_HE[code]}")
+        return
+    if old == "resolved":
+        _clear_resolution(t)
+    store.set_status(t, new)
+    if note:
+        kind = "waiting" if new == "pending" else "reopen" if old == "resolved" else "note"
+        store.add_note(t, who, note, kind, save=False)
+    store.touch(t, "status", f"סטטוס: {STATUS_HE[new]}" + (" (נפתחה מחדש)" if old == "resolved" else ""))
+
+
+def _clear_resolution(t: Ticket) -> None:
+    """A resolved ticket that is opened again (or escalated): the old resolution goes into the history."""
+    if t.resolution_code:
+        prev = f"{RESOLUTION_HE.get(t.resolution_code, t.resolution_code)}: {t.resolution}"
+        t.events.append(Event(at=now(), type="resolution_cleared",
+                              text=f"הפתרון הקודם ({prev[:300]}{'…' if len(prev) > 300 else ''})"))
+    t.resolution, t.resolution_code, t.resolved_by = "", None, ""
+
+
+def _fix_resolution(t: Ticket, body: TicketUpdate) -> None:
+    """Correct the documented resolution of a resolved ticket (or document one on a ticket closed before the field
+    existed)."""
+    text, code, by = _resolution_from(body, t)
+    if (text, code, by) == (t.resolution, t.resolution_code, t.resolved_by):
+        return
+    t.resolution, t.resolution_code, t.resolved_by = text, code, by
+    store.touch(t, "resolution", f"הפתרון עודכן · {RESOLUTION_HE[code]}")
+
+
+@app.post("/tickets/{tid}/notes", response_model=Ticket)
+def add_note(tid: str, body: NoteIn) -> Ticket:
+    """An internal work note (not sent to the customer). Notes are only added, never edited or deleted."""
+    t = _get(tid)
+    _check_note_room(t)
+    store.add_note(t, body.by, body.text)
+    return t
+
+
+def _check_note_room(t: Ticket) -> None:
+    if len(t.notes) >= MAX_NOTES:
+        raise HTTPException(409, f"לפנייה הזו כבר יש {MAX_NOTES} הערות, וזה המקסימום")
+
+
 @app.post("/tickets/{tid}/feedback", response_model=Ticket)
 def ticket_feedback(tid: str, body: FeedbackIn) -> Ticket:
     t = _get(tid)
@@ -422,6 +515,8 @@ def ticket_feedback(tid: str, body: FeedbackIn) -> Ticket:
 @app.post("/tickets/{tid}/escalate", response_model=Ticket)
 def escalate(tid: str, body: EscalateIn) -> Ticket:
     t = _get(tid)
+    if t.status == "resolved":
+        _clear_resolution(t)
     return store.add_escalation(t, body.reason, body.note, f"הועברה לדרג 2: {REASON_HE[body.reason]}")
 
 

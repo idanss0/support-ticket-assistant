@@ -103,3 +103,10 @@ alter table settings enable row level security;
 
 -- Added Dec 17 (product version on tickets, backend/app/versions.py). Settings key "versions" holds the list.
 alter table tickets add column if not exists product_version text not null default '';
+
+-- Added Dec 17 (resolution and work notes, docs/wiki/decisions.md): internal work notes [{at, by, text, kind}],
+-- and the documented resolution, required when a ticket is resolved and cleared when it is opened again.
+alter table tickets add column if not exists notes           jsonb not null default '[]'::jsonb;
+alter table tickets add column if not exists resolution      text not null default '';
+alter table tickets add column if not exists resolution_code text;
+alter table tickets add column if not exists resolved_by     text not null default '';

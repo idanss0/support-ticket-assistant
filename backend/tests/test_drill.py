@@ -25,6 +25,7 @@ DASHBOARDS = [
     {"from": "2026-11-18", "to": "2026-12-17", "category": "performance"},
     {"from": "2026-06-20", "to": "2026-12-17", "version": "4.2.1"},
     {"from": "2026-06-20", "to": "2026-12-17", "version": "unknown"},
+    {"from": "2026-07-01", "to": "2026-12-17", "resolution": "tier2_fix"},
 ]
 
 
@@ -33,6 +34,8 @@ def api(monkeypatch):
     s = TicketStore()
     s.add_demo(generate(NOW))
     s.create("A real ticket from today", opened_by="maya")
+    old = s.create("A real ticket closed before resolutions were required", opened_by="maya")
+    s.set_status(old, "resolved", NOW)  # resolved, no resolution code ("none" in the breakdown)
     monkeypatch.setattr(main, "store", s)
     monkeypatch.setattr(main, "now", lambda: NOW)
     return client
@@ -48,7 +51,7 @@ def _numbers(d: dict):
     for p in d["series"]["points"]:
         yield f"opened {p['start']}", p["opened"], p["drill_opened"]
         yield f"resolved {p['start']}", p["resolved"], p["drill_resolved"]
-    for group in ("by_urgency", "by_category", "top_sites", "by_version"):
+    for group in ("by_urgency", "by_category", "top_sites", "by_version", "by_resolution"):
         for i in d[group]:
             yield f"{group} {i['key']}", i["count"], i["drill"]
     for a in d["agents"]:

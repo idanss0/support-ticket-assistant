@@ -491,3 +491,28 @@ table.agents.admin-table tbody tr:hover { background: transparent; }
 .template-head strong { margin-inline-end: auto; }
 .template-body { margin: 0; white-space: pre-line; font-size: .88rem; overflow-wrap: anywhere; max-height: 12em; overflow: auto; }
 @media (max-width: 720px) { .template-list { grid-template-columns: 1fr; } }
+
+/* resolution and work notes */
+.field-error { color: var(--critical); font-size: .88rem; margin: 0; min-height: 1em; }
+.field-error:empty { display: none; }
+.badge.resolution { background: var(--good-soft); color: var(--good); font-weight: 500; }
+.badge.internal { background: var(--surface-2); color: var(--muted); border: 1px solid var(--border); }
+.badge.note-kind { background: var(--medium-soft); color: var(--medium); font-weight: 500; }
+.bar-fill.muted { background: var(--muted); opacity: .55; }
+.resolution-box { background: var(--good-soft); border-color: var(--good); }
+.resolution-box.missing { background: var(--surface-2); border-color: var(--border); }
+.resolution-box p { white-space: pre-line; }
+.resolution-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.resolution-box:not(.missing) .resolution-head strong { color: var(--good); }
+.note-compose { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 14px; }
+.note-compose textarea { width: 100%; }
+.note-compose .editor-actions { justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.note-compose select { max-width: 100%; }
+.notes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.note { border-inline-start: 3px solid var(--border); padding: 2px 0 2px 0; padding-inline-start: 10px; }
+.note.kind-waiting { border-inline-start-color: var(--medium); }
+.note.kind-reopen { border-inline-start-color: var(--warn); }
+.note-meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.note p { margin: 4px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
+.similar-item.res-documented { border-inline-start-color: var(--good); }
+.similar-item.res-documented .res-label { color: var(--good); }
