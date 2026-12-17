@@ -1153,17 +1153,17 @@ function agentsView(agents, reload) {
     h("section", { class: "card" },
       h("div", { class: "card-head" }, h("h2", {}, "הצוות"), h("span", { class: "muted small" }, `${active} פעילים מתוך ${agents.length}`)),
       h("p", { class: "muted small" }, "נציג/ה לא נמחק/ת, רק מושבת/ת: הפניות וההיסטוריה בדשבורד נשארות. נציג/ה מושבת/ת לא מופיע/ה בבחירת נציג בפנייה חדשה."),
-      h("div", { class: "table-wrap" }, h("table", { class: "agents admin-table" },
+      h("div", { class: "table-wrap" }, h("table", { class: "agents admin-table team" },
         h("thead", {}, h("tr", {}, ["שם", "דרג", "מייל", "פניות פתוחות", "מצב", ""].map((c) => h("th", {}, c)))),
         h("tbody", {}, agents.map((a) => h("tr", { class: a.active ? "" : "inactive" },
-          h("td", {}, h("span", { class: "agent-name" }, a.name)),
-          h("td", {}, `דרג ${a.tier}`),
-          h("td", { dir: "ltr" }, a.email || "—"),
-          h("td", {}, String(a.open_tickets)),
-          h("td", {}, h("span", { class: `badge ${a.active ? "status-resolved" : "muted"}` }, a.active ? "פעיל/ה" : "מושבת/ת")),
-          h("td", { class: "row-actions" },
+          h("td", { class: "c-name" }, h("span", { class: "agent-name" }, a.name)),
+          h("td", { class: "c-tier" }, `דרג ${a.tier}`),
+          h("td", { class: "c-email", dir: "ltr" }, a.email || "—"),
+          h("td", { class: "c-open" }, h("span", { class: "only-phone" }, "פניות פתוחות: "), String(a.open_tickets)),
+          h("td", { class: "c-status" }, h("span", { class: `badge ${a.active ? "status-resolved" : "muted"}` }, a.active ? "פעיל/ה" : "מושבת/ת")),
+          h("td", { class: "c-actions" }, h("div", { class: "row-actions" },
             h("button", { class: "btn small", onclick: () => editAgentDialog(a, after) }, "עריכה"),
-            h("button", { class: `btn small ${a.active ? "warn" : "good"}`, onclick: () => toggle(a) }, a.active ? "השבתה" : "הפעלה")))))))),
+            h("button", { class: `btn small ${a.active ? "warn" : "good"}`, onclick: () => toggle(a) }, a.active ? "השבתה" : "הפעלה"))))))))),
   ];
 }
 
@@ -1199,9 +1199,9 @@ function settingsView(settings, reload) {
   const inputs = {};
   const rows = Object.keys(L.urgency).map((u) => {
     const t = settings.sla[u];
-    const mk = (m) => h("input", { type: "number", min: "0.25", max: "720", step: "0.25", value: hours(m), dir: "ltr",
-      inputmode: "decimal", "aria-label": `${L.urgency[u]}` });
-    inputs[u] = [mk(t.response_min), mk(t.resolution_min)];
+    const mk = (m, what) => h("input", { type: "number", min: "0.25", max: "720", step: "0.25", value: hours(m), dir: "ltr",
+      inputmode: "decimal", "aria-label": `${what}, ${L.urgency[u]}` });
+    inputs[u] = [mk(t.response_min, "תגובה ראשונה"), mk(t.resolution_min, "פתרון")];
     return h("tr", {}, h("td", {}, h("span", { class: `badge urgency-${u}` }, L.urgency[u])),
       h("td", {}, inputs[u][0]), h("td", {}, inputs[u][1]));
   });

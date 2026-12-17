@@ -383,9 +383,27 @@ button.ai-tile:hover { border-color: var(--primary); }
 
 /* admin */
 .admin-tabs { margin: 0 0 14px; }
-.admin-table tbody tr { cursor: default; }
-.admin-table tbody tr:hover { background: transparent; }
+.admin-tabs .chip { text-decoration: none; }
+table.agents.admin-table tbody tr { cursor: default; }
+table.agents.admin-table tbody tr:hover { background: transparent; }
 .admin-table tr.inactive td { color: var(--muted); }
-.admin-table td.row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.admin-table .row-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.only-phone { display: none; }
+@media (max-width: 720px) {
+  table.admin-table.team thead { display: none; }
+  table.admin-table.team, table.admin-table.team tbody { display: block; }
+  table.admin-table.team tbody tr { display: grid; grid-template-columns: 1fr auto; grid-template-areas:
+    "name status" "tier open" "email email" "actions actions"; gap: 4px 8px; padding: 12px 0;
+    border-bottom: 1px solid var(--border); }
+  table.admin-table.team td { border: 0; padding: 0; white-space: normal; }
+  table.admin-table.team .c-name { grid-area: name; }
+  table.admin-table.team .c-status { grid-area: status; }
+  table.admin-table.team .c-tier { grid-area: tier; color: var(--muted); font-size: .85rem; }
+  table.admin-table.team .c-open { grid-area: open; color: var(--muted); font-size: .85rem; }
+  table.admin-table.team .c-email { grid-area: email; font-size: .85rem; overflow-wrap: anywhere; text-align: start; }
+  table.admin-table.team .c-actions { grid-area: actions; }
+  table.admin-table.team .row-actions { justify-content: flex-start; margin-top: 4px; }
+  .only-phone { display: inline; }
+}
 .sla-table input { width: 6.5em; }
 .error-text { color: var(--critical); }
