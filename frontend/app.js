@@ -289,6 +289,23 @@ function demoSwitch(onChange) {
     h("span", {}, "להציג פניות דמו"));
 }
 
+// Light / dark / follow-the-device switch. The choice lives in this browser only (theme.js), so it needs no admin code.
+const THEME_LABELS = { auto: "אוטומטי", light: "בהיר", dark: "כהה" };
+function themeSwitch() {
+  const group = h("div", { class: "theme-switch", role: "radiogroup", "aria-label": "מראה" });
+  const draw = () => {
+    const cur = window.Theme ? window.Theme.get() : "auto";
+    group.replaceChildren(...Object.entries(THEME_LABELS).map(([v, text]) =>
+      h("button", { type: "button", role: "radio", "aria-checked": String(cur === v), class: cur === v ? "on" : null,
+        title: v === "auto" ? "לפי הגדרת המכשיר" : null,
+        onclick: () => { if (window.Theme) window.Theme.set(v); } }, text)));
+  };
+  draw();
+  const onChange = () => { if (group.isConnected) draw(); else document.removeEventListener("themechange", onChange); };
+  document.addEventListener("themechange", onChange);
+  return group;
+}
+
 // ---------- views ----------
 
 async function viewInbox(root) {
@@ -1222,7 +1239,7 @@ async function viewAdmin(root, tab) {
   mount(root,
     h("header", { class: "page-head" },
       h("div", {}, h("h1", {}, "ניהול"), h("p", { class: "muted" }, "צפייה פתוחה לכולם. שמירת שינויים דורשת קוד מנהל.")),
-      h("div", { class: "head-actions" }, lockBtn)),
+      h("div", { class: "head-actions" }, h("div", { class: "theme-field" }, h("span", { class: "muted small" }, "מראה"), themeSwitch()), lockBtn)),
     h("nav", { class: "chips admin-tabs", "aria-label": "מסכי ניהול" }, tabLink("agents", "נציגים"), tabLink("settings", "הגדרות")),
     body);
   const reload = () => viewAdmin(root, tab);
@@ -1429,5 +1446,7 @@ const metaReady = Promise.all([
 ]);
 
 state.inboxFilters = { ...INBOX_DEFAULTS };
+const themeSlot = document.getElementById("theme-slot");
+if (themeSlot) themeSlot.replaceChildren(themeSwitch());
 window.addEventListener("hashchange", route);
 route();
