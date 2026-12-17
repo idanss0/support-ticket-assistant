@@ -3,6 +3,14 @@
     "id": "T21",
     "language": "he",
     "text": "לא מצליח להכנס למערכת, משתמש נעול",
+    "requester": {
+      "name": "עידן",
+      "site": "בית החולים מעלה השחר",
+      "phone": "02-000-5102",
+      "email": "idan@maale-hashahar.example"
+    },
+    "opened_by": "maya",
+    "assigned_to": "maya",
     "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
     "expected": {
       "category": "access",
@@ -29,6 +37,14 @@
     "id": "T22",
     "language": "he",
     "text": "מערכת נורא איטית",
+    "requester": {
+      "name": "רועי אורן",
+      "site": "המרכז הרפואי שפלה",
+      "phone": "08-000-3141",
+      "email": "roi.oren@shfela-mc.example"
+    },
+    "opened_by": "dana",
+    "assigned_to": "dana",
     "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
     "expected": {
       "category": "performance_crash",
@@ -59,6 +75,14 @@
     "id": "T23",
     "language": "he",
     "text": "מקבל הודעת error שאין מספיק זכרון",
+    "requester": {
+      "name": "ליאת קורן",
+      "site": "בית החולים מעלה השחר",
+      "phone": "02-000-5134",
+      "email": "liat.koren@maale-hashahar.example"
+    },
+    "opened_by": "yossi",
+    "assigned_to": "yossi",
     "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
     "expected": {
       "category": "performance_crash",
@@ -100,6 +124,14 @@
     "id": "T24",
     "language": "he",
     "text": "התוכנה קופאת שלוחצים על ליצא",
+    "requester": {
+      "name": "יואב שמיר",
+      "site": "מרכז הלב כרמל מערב",
+      "phone": "04-001-4458",
+      "email": "yoav.shamir@carmel-west.example"
+    },
+    "opened_by": "maya",
+    "assigned_to": "maya",
     "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
     "expected": {
       "category": "performance_crash",
@@ -131,6 +163,14 @@
     "id": "T25",
     "language": "he",
     "text": "לפתוח דוח לוקח הרבה זמן להטען",
+    "requester": {
+      "name": "ענבל רז",
+      "site": "מרכז רפואי הדרים",
+      "phone": "03-000-1274",
+      "email": "inbal.raz@hadarim-med.example"
+    },
+    "opened_by": "dana",
+    "assigned_to": "dana",
     "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
     "expected": {
       "category": "performance_crash",
@@ -154,6 +194,14 @@
     "id": "T26",
     "language": "he",
     "text": "התמונות יוצאות מפוקסלות ולא חלקות ומובנות",
+    "requester": {
+      "name": "דוד אלמוג",
+      "site": "מרכז רפואי הדרים",
+      "phone": "03-000-1279",
+      "email": "david.almog@hadarim-med.example"
+    },
+    "opened_by": "yossi",
+    "assigned_to": "omer",
     "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
     "expected": {
       "category": "dicom_images",
@@ -191,6 +239,14 @@
     "id": "T27",
     "language": "he",
     "text": "למה אני עף מהמערכת כל הזמן בלי סיבה?",
+    "requester": {
+      "name": "שירה גולן",
+      "site": "המרכז הרפואי שפלה",
+      "phone": "08-000-3163",
+      "email": "shira.golan@shfela-mc.example"
+    },
+    "opened_by": "maya",
+    "assigned_to": "maya",
     "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
     "expected": {
       "category": "access",
@@ -218,6 +274,14 @@
     "id": "T28",
     "language": "he",
     "text": "המדידות נראות לא תקינות לעומת המדידות הידניות",
+    "requester": {
+      "name": "ד\"ר אלון ברק",
+      "site": "מרכז הלב כרמל מערב",
+      "phone": "04-001-4471",
+      "email": "alon.barak@carmel-west.example"
+    },
+    "opened_by": "dana",
+    "assigned_to": "omer",
     "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
     "expected": {
       "category": "analysis_reports",
@@ -244,6 +308,14 @@
     "id": "T29",
     "language": "he",
     "text": "כל פעם שמנסה לייצא תמונה מקבל הודעת שגיאה",
+    "requester": {
+      "name": "מיכל דהן",
+      "site": "בית החולים נווה צפון",
+      "phone": "04-000-2278",
+      "email": "michal.dahan@neve-tzafon.example"
+    },
+    "opened_by": "yossi",
+    "assigned_to": "yossi",
     "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
     "expected": {
       "category": "analysis_reports",
@@ -275,6 +347,14 @@
     "id": "T30",
     "language": "he",
     "text": "אין תקשורת למערכת הPACS",
+    "requester": {
+      "name": "עידו לוי",
+      "site": "בית החולים מעלה השחר",
+      "phone": "02-000-5121",
+      "email": "ido.levi@maale-hashahar.example"
+    },
+    "opened_by": "maya",
+    "assigned_to": "maya",
     "author": "Idan (T22-T30 opened from his list; T21 opened by him in the app)",
     "expected": {
       "category": "dicom_images",
@@ -305,6 +385,14 @@
     "id": "T31",
     "language": "he",
     "text": "היי, התוכנה מנתקת אותי כל כמה דקות. אני באמצע למדוד QCA וזה זורק אותי למסך התחברות ואני צריכה להתחיל מהתחלה. אפשר להאריך את הזמן?",
+    "requester": {
+      "name": "נועה פרץ",
+      "site": "מרכז רפואי הדרים",
+      "phone": "03-000-1288",
+      "email": "noa.peretz@hadarim-med.example"
+    },
+    "opened_by": "dana",
+    "assigned_to": "dana",
     "author": "blind set 2: written by a separate Claude writer that never saw the prompt, the fixes or the failing tickets (Idan asked for them); expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
     "expected": {
       "category": "access",
@@ -331,6 +419,14 @@
     "id": "T32",
     "language": "he",
     "text": "יש משולש צהוב למטה ליד השעון מהבוקר, כתוב משהו על service. אפשר להמשיך לעבוד ככה? יש לנו עוד 3 צנתורים היום",
+    "requester": {
+      "name": "טל נחום",
+      "site": "המרכז הרפואי שפלה",
+      "phone": "08-000-3189",
+      "email": "tal.nahum@shfela-mc.example"
+    },
+    "opened_by": "yossi",
+    "assigned_to": "yossi",
     "author": "blind set 2: written by a separate Claude writer that never saw the prompt, the fixes or the failing tickets (Idan asked for them); expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
     "expected": {
       "category": "performance_crash",
@@ -364,6 +460,14 @@
     "id": "T33",
     "language": "he",
     "text": "שלום, אחד הרופאים החדשים שואל אם יש אפשרות להעביר את כל התפריטים לעברית או לפחות את הדוח. איפה משנים את זה?",
+    "requester": {
+      "name": "ענבר גולן",
+      "site": "בית החולים נווה צפון",
+      "phone": "04-000-2290",
+      "email": "inbar.golan@neve-tzafon.example"
+    },
+    "opened_by": "maya",
+    "assigned_to": "maya",
     "author": "blind set 2: written by a separate Claude writer that never saw the prompt, the fixes or the failing tickets (Idan asked for them); expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
     "expected": {
       "category": "other",
@@ -386,6 +490,14 @@
     "id": "T34",
     "language": "en",
     "text": "Hi, cant do calibrtion on the catheter anymore, it just says invalid and wont let me go to QCA. did something change after the update?",
+    "requester": {
+      "name": "James Brennan",
+      "site": "Riverside Heart Institute",
+      "phone": "+1 (617) 555-0178",
+      "email": "j.brennan@riverside-heart.example"
+    },
+    "opened_by": "dana",
+    "assigned_to": "dana",
     "author": "blind set 2: written by a separate Claude writer that never saw the prompt, the fixes or the failing tickets (Idan asked for them); expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
     "expected": {
       "category": "analysis_reports",
@@ -422,6 +534,14 @@
     "id": "T35",
     "language": "he",
     "text": "היי קיבלנו מייל אוטומטי שהגיבוי של הדאטאבייס נכשל הלילה, זה משהו שלנו או שלכם? תודה רבב",
+    "requester": {
+      "name": "גלעד רז",
+      "site": "מרכז הלב כרמל מערב",
+      "phone": "04-001-4485",
+      "email": "gilad.raz@carmel-west.example"
+    },
+    "opened_by": "yossi",
+    "assigned_to": "yossi",
     "author": "blind set 2: written by a separate Claude writer that never saw the prompt, the fixes or the failing tickets (Idan asked for them); expectations drafted by Claude from the manual before the run, urgency to confirm by Idan",
     "expected": {
       "category": "other",
