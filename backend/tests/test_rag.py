@@ -484,3 +484,52 @@ def test_stray_letter_fixed_when_retries_fail():
     p = Pipeline(prov)
     out = p.draft_answer("הגיבוי נכשל", "he", [_backup_chunk(p)])
     assert "גיבוי" in out["answer"] and "ب" not in out["answer"]
+
+
+def test_cut_reply_is_caught():
+    from app.rag import _cut_problem, _draft_problem
+    # dev run 18, N50: the reply stopped mid-word after the first step
+    assert _cut_problem("1. במחשב הישן, ודא ש-Send Queue ריק (Tools > Send Queue), כך ששום דו")
+    assert _cut_problem("1. Open Settings > Storage [c1]. 2. Choose an age,")
+    assert _cut_problem("Restart the service [c2] and then -")
+    assert not _cut_problem("1. Open Settings > Storage [c1].")
+    assert not _cut_problem("Restart ArteriQ [c1]")
+    assert not _cut_problem("מהו קוד השגיאה המדויק?")
+    assert not _cut_problem("Click Help > License > Refresh (Release Notes 4.2, p. 4).")
+    assert not _cut_problem("")
+    assert _draft_problem("Reinstall the driver [c1]. Then the", "en")
+
+
+def test_cut_draft_is_asked_again():
+    from app import rag
+    from app.llm import FakeProvider
+
+    class CutFirst(FakeProvider):
+        calls = 0
+
+        def generate_json(self, system, user, schema):
+            if "category" in schema.get("properties", {}):
+                return {"reason": "x", "needs_medical_judgement": False, "category": "licensing",
+                        "impact": "blocked", "procedure_in_progress": False, "measurements_may_be_wrong": False,
+                        "search_query": "AQ-203 hardware ID mismatch"}
+            CutFirst.calls += 1
+            if CutFirst.calls == 1:
+                return {"status": "partial", "answer": "1. במחשב הישן, ודא ש-Send Queue ריק [c1], כך ששום דו",
+                        "used_chunks": ["c1"]}
+            if "middle of a sentence" not in user:
+                raise AssertionError("the retry should say why the draft was rejected")
+            return {"status": "partial", "answer": "1. במחשב הישן, ודא ש-Send Queue ריק [c1].", "used_chunks": ["c1"]}
+
+    a = rag.Pipeline(CutFirst()).analyze("קיבלתי מחשב חדש ולא מצליח להיכנס למערכת", "he")
+    assert CutFirst.calls == 2 and a.answer.rstrip().endswith(".")
+
+
+def test_answer_rules_keep_steps_to_their_situation():
+    from app.rag import ANSWER_SYSTEM, CHECK_SYSTEM
+    assert "only when the ticket says that this failure happened" in ANSWER_SYSTEM
+    assert "do not widen its condition" in ANSWER_SYSTEM
+    assert "ask what\n   exactly fails" in ANSWER_SYSTEM
+    assert "do not ask for an error code" in ANSWER_SYSTEM
+    assert "another reader or stage" in CHECK_SYSTEM
+    # the V05 rule from run 17 is still there
+    assert "do not add steps meant for a\n     different situation as a stopgap" in ANSWER_SYSTEM
