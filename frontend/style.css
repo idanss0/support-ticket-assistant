@@ -122,6 +122,7 @@ legend { font-weight: 600; padding: 0 6px; }
 /* requester details and agents */
 .card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .kv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; }
+.requester-card .kv-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .kv { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; }
 .kv > * { max-width: 100%; }
 .kv a, .kv span:last-child { overflow-wrap: anywhere; }
@@ -616,10 +617,19 @@ a.trow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; 
 .trow .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 900px) {
-  .ticket-layout { grid-template-columns: 1fr; grid-template-rows: none; grid-template-areas: "details" "main" "side"; }
+  /* one column: requester details first, then the details panel, the ticket and the rest of the main column, then the side.
+     The main column's cards join the page's column (display: contents) so the requester card can move above the panel. */
+  .ticket-layout { display: flex; flex-direction: column; }
+  .ticket-layout .area-main { display: contents; }
+  .ticket-layout .requester-card { order: 0; }
+  .ticket-layout .area-details { order: 1; }
+  .ticket-layout .area-main > :not(.requester-card) { order: 2; }
+  .ticket-layout .area-side { order: 3; }
 }
 @media (max-width: 720px) {
   .props { grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  /* requester details stay two to a row on a phone, so the ticket text is not pushed far down */
+  .requester-card .kv-grid { grid-template-columns: 1fr 1fr; gap: 8px 12px; }
   .thumbs { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
   .thumb img { height: 80px; }
   .file-item .muted { display: none; }

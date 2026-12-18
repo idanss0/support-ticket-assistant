@@ -1011,6 +1011,8 @@ async function viewTicket(root, id, keepScroll = false) {
     h("div", { class: "ticket-layout" },
       h("div", { class: "area-details" }, details),
       h("div", { class: "col area-main" },
+        // who opened it, above the ticket text (on a phone, above the details panel too: style.css)
+        requesterCard(t, patch),
         h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text prose", dir: "auto" }, t.text),
           privacyBox(t.privacy),
           complaintLink(t, refresh),
@@ -1046,7 +1048,6 @@ async function viewTicket(root, id, keepScroll = false) {
           toast("התשובה מהפנייה הדומה נוספה לטיוטה. כדאי להתאים אותה לפנייה הזו ולשמור.");
         })),
       h("aside", { class: "col side area-side" },
-        requesterCard(t, patch),
         h("section", { class: "card" },
           h("h2", {}, "מהמאגר: קטעים שעשויים לעזור"),
           h("p", { class: "muted small" }, t.related.mode === "hybrid"
@@ -1703,7 +1704,7 @@ function versionSelect(current = "") {
 // ---------- requester details on the ticket page (view, edit) ----------
 
 function requesterCard(t, patch) {
-  const card = h("section", { class: "card" });
+  const card = h("section", { class: "card requester-card" });
   const tel = (p) => "tel:" + p.replace(/[^0-9+]/g, "");
   const row = (label, value, href, none = "לא נמסר") => h("div", { class: "kv" }, h("span", { class: "muted" }, label),
     value ? (href ? h("a", { href, dir: "ltr" }, value) : h("span", { dir: "auto" }, value)) : h("span", { class: "muted" }, none));
@@ -1930,13 +1931,14 @@ async function viewNew(root) {
 
   const form = h("form", { class: "card form", onsubmit: async (e) => {
     e.preventDefault();
-    if (subject.value.trim().length < 3) { toast("חסר נושא לפנייה", "err"); subject.focus(); return; }
-    if (text.value.trim().length < 5) { toast("התיאור קצר מדי", "err"); text.focus(); return; }
+    // checked in the order the fields appear: the requester first, then the ticket itself
     if (!requester.value.trim()) { toast("חסר שם הפונה", "err"); requester.focus(); return; }
     if (!phone.value.trim() && !email.value.trim()) { toast("צריך טלפון או מייל של הפונה", "err"); phone.focus(); return; }
     const err = contactError(phone.value.trim(), email.value.trim());
     if (err) { toast(err, "err"); return; }
     if (!version.value) { toast("איזו גרסה מותקנת אצל הפונה?", "err"); version.focus(); return; }
+    if (subject.value.trim().length < 3) { toast("חסר נושא לפנייה", "err"); subject.focus(); return; }
+    if (text.value.trim().length < 5) { toast("התיאור קצר מדי", "err"); text.focus(); return; }
     if (!openedBy.value) { toast("מי פותח/ת את הפנייה?", "err"); openedBy.focus(); return; }
     localStorage.setItem("agent", openedBy.value);
     button.disabled = true;
@@ -1954,23 +1956,24 @@ async function viewNew(root) {
       location.hash = `#/ticket/${t.id}`;
     } catch (err) { toast(err.message, "err"); button.disabled = false; button.textContent = "יצירת פנייה"; }
   } },
-    h("label", { class: "main-field" }, "נושא *", subject),
-    h("label", { class: "main-field" }, "תיאור הפנייה *", text, counter),
-    files.el,
+    // Who is calling comes first: the agent takes it down at the start of the call, before the story.
     h("fieldset", {}, h("legend", {}, "הפונה"),
       h("div", { class: "fields" }, h("label", {}, "שם *", requester), h("label", {}, "בית חולים / אתר", site)),
       h("div", { class: "fields" }, h("label", {}, "גרסת ArteriQ מותקנת *", version, versionHint), h("span", {})),
       h("div", { class: "fields" }, h("label", {}, "טלפון", phone), h("label", {}, "מייל", email)),
       h("p", { class: "muted small" }, "צריך לפחות טלפון או מייל, כדי שאפשר יהיה לחזור לפונה.")),
+    h("label", { class: "main-field" }, "נושא *", subject),
+    h("label", { class: "main-field" }, "תיאור הפנייה *", text, counter),
+    files.el,
     h("div", { class: "fields three" }, h("label", {}, "ערוץ", channel), h("label", {}, "נפתחה על ידי *", openedBy),
       h("label", {}, "שיוך לנציג/ה", assigned)),
     h("div", { class: "editor-actions" }, button));
 
   mount(root,
-    h("header", { class: "page-head" }, h("div", {}, h("h1", {}, "פנייה חדשה"), h("p", { class: "muted" }, "נושא קצר, תיאור מלא, וקבצים אם יש."))),
+    h("header", { class: "page-head" }, h("div", {}, h("h1", {}, "פנייה חדשה"), h("p", { class: "muted" }, "פרטי הפונה, נושא קצר, תיאור מלא, וקבצים אם יש."))),
     h("div", { class: "ticket-grid" }, h("div", { class: "col" }, form),
       h("aside", { class: "col side" }, h("section", { class: "card" }, h("h2", {}, "אולי זה כבר במאגר"), suggest))));
-  subject.focus();
+  requester.focus();
 }
 
 async function viewKb(root, initialQuery = "") {
