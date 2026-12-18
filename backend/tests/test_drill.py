@@ -26,6 +26,7 @@ DASHBOARDS = [
     {"from": "2026-06-20", "to": "2026-12-17", "version": "4.2.1"},
     {"from": "2026-06-20", "to": "2026-12-17", "version": "unknown"},
     {"from": "2026-07-01", "to": "2026-12-17", "resolution": "tier2_fix"},
+    {"from": "2026-06-20", "to": "2026-12-17", "complaint": "reportable"},  # ignored by the dashboard
 ]
 
 
@@ -58,6 +59,10 @@ def _numbers(d: dict):
         yield f"{a['id']} total", a["total"], a["drill_total"]
         yield f"{a['id']} open", a["open_now"], a["drill_open"]
         yield f"{a['id']} resolved", a["resolved"], a["drill_resolved"]
+    c = d["complaints"]
+    yield "complaints flagged", c["flagged"], c["drill_flagged"]
+    yield "complaints awaiting", c["awaiting"], c["drill_awaiting"]
+    yield "complaints reportable", c["reportable"], c["drill_reportable"]
     yield "not in docs", d["ai"]["not_in_docs"], d["ai"]["drill_not_in_docs"]
     for i in d["ai"]["not_in_docs_by_category"]:
         yield f"not in docs {i['key']}", i["count"], i["drill"]

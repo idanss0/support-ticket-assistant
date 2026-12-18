@@ -11,7 +11,9 @@ from typing import Optional
 
 from .sla import DEFAULT_TARGETS as TARGETS  # demo history is generated against the spec's targets
 from .versions import version_at
-from .tickets import (Escalation, Event, Feedback, StatusChange, Ticket, agent_name, make_subject)
+from .complaints import DECISION_HE, LEVEL_HE
+from .tickets import (ComplaintAI, ComplaintDecision, Escalation, Event, Feedback, StatusChange, Ticket, agent_name,
+                      make_subject)
 
 COUNT = 400
 DAYS = 180
@@ -260,6 +262,7 @@ def generate(now: datetime, count: int = COUNT, seed: int = SEED) -> list[Ticket
         if t.status == "resolved":
             t.resolution_code, t.resolution = resolution_for(t)
             t.resolved_by = t.assigned_to
+        complaint_for(t, now)
     return out
 
 
@@ -325,3 +328,59 @@ def resolution_for(t: Ticket) -> tuple[str, str]:
     else:
         code = _pick(rng, CLOSE_MIX.get(t.category, CLOSE_MIX["other"]))
     return code, RESOLUTION_TEXT[code][t.language]
+
+
+# ---------- possible complaints (app/complaints.py) ----------
+# A demo text alleges a deficiency when it reports something broken, not a question or a request. Two texts can
+# touch a patient (measurements that differ, the patient's name missing from the images): those are "may be
+# reportable". Decisions are by the Tier 2 agents, with short canned reasons; every resolved flagged ticket has
+# one, because a flagged ticket can't be closed without it.
+COMPLAINT_CATEGORIES = {"dicom_images", "performance_crash", "analysis_reports", "installation_update"}
+PATIENT_TEXTS = ("המדידות נראות שונות", "שם המטופל לא מופיע")
+NOT_A_REPORT = ("איך", "How", "Can ", "צריך", "We need")
+DECISION_TEXT = {
+    "complaint_reportable": {"he": "נבדק מול הנוהל: תקלה שעלולה להשפיע על החלטה טיפולית. הועבר לצוות הרגולציה לדיווח.",
+                             "en": "Checked against the procedure: a fault that could affect a treatment decision. "
+                                   "Passed to regulatory for reporting."},
+    "complaint_not_reportable": {"he": "תלונה על תקלה במוצר, ללא השפעה על מטופל. נרשמה במערכת התלונות, לא נדרש דיווח.",
+                                 "en": "Product fault, no effect on a patient. Logged as a complaint, no report needed."},
+    "not_complaint": {"he": "אחרי בדיקה: הבעיה מחוץ למוצר (רשת או הגדרות האתר). לא תלונה.",
+                      "en": "After review: the cause is outside the product (network or site setup). Not a complaint."},
+}
+
+
+def complaint_for(t: Ticket, now: datetime) -> None:
+    """The complaint flag and decisions of a demo ticket, from its own random stream (the rest of the demo history
+    is unchanged)."""
+    rng = random.Random(f"complaint-{t.id}")
+    alleges = t.category in COMPLAINT_CATEGORIES and not t.text.startswith(NOT_A_REPORT) and (
+        not t.text.rstrip().endswith("?") or t.text.startswith(PATIENT_TEXTS))
+    patient = t.text.startswith(PATIENT_TEXTS)
+    level = "potentially_reportable" if alleges and patient else "possible_complaint" if alleges else "none"
+    t.complaint_ai = ComplaintAI(level=level, alleges_deficiency=alleges,
+                                 patient_impact="possible_harm" if patient else "none",
+                                 evidence=t.text[:120] if level != "none" else "", at=t.analyzed_at)
+    if level != "none":
+        t.events.append(Event(at=t.analyzed_at, type="complaint_flag",
+                              text=f"סומנה: {LEVEL_HE[level]}. נציג/ת דרג 2 צריך/ה להחליט ולתעד."))
+    # who decides, and when: before the close for a resolved ticket, otherwise most open ones are decided already
+    if level == "none":
+        missed = t.status == "resolved" and t.escalation is not None and t.escalation.reason == "bug_suspected" \
+            and rng.random() < .1
+        if not missed:
+            return
+        decision = "complaint_not_reportable"
+    else:
+        if t.status != "resolved" and rng.random() < .35:
+            return  # still waiting for a decision
+        w = ({"complaint_reportable": 30, "complaint_not_reportable": 60, "not_complaint": 10} if patient else
+             {"complaint_reportable": 3, "complaint_not_reportable": 62, "not_complaint": 35})
+        decision = _pick(rng, w)
+    end = t.resolved_at or now
+    at = t.analyzed_at + (end - t.analyzed_at) * rng.uniform(.3, .9)
+    by = t.assigned_to if t.assigned_to in ("omer", "lior") else rng.choice(["omer", "lior"])
+    t.complaint_decisions = [ComplaintDecision(decision=decision, rationale=DECISION_TEXT[decision][t.language],
+                                               by=by, at=at)]
+    t.events.append(Event(at=at, type="complaint_decision",
+                          text=f"החלטת תלונה: {DECISION_HE[decision]} ({agent_name(by)})"))
+    t.events.sort(key=lambda e: e.at)
