@@ -275,14 +275,14 @@
  {
   "id": "C22",
   "language": "en",
-  "level": "possible_complaint",
+  "level": "potentially_reportable",
   "facts": {
    "alleges_deficiency": true,
-   "clinical_data_affected": false,
-   "patient_impact": "none",
+   "clinical_data_affected": true,
+   "patient_impact": "possible_harm",
    "measurements_may_be_wrong": false
   },
-  "why": "negation that is not one: could not avoid a repeat run",
+  "why": "repeat injection after a hang, same as C05 (label corrected 2026-12-18 after model run 1)",
   "text": "The station hung while saving, we could not avoid a repeat injection to finish the view."
  },
  {
