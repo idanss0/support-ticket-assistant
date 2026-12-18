@@ -1008,6 +1008,7 @@ async function viewTicket(root, id, keepScroll = false) {
       h("div", { class: "area-details" }, details),
       h("div", { class: "col area-main" },
         h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text prose", dir: "auto" }, t.text),
+          privacyBox(t.privacy),
           attachmentsBox(t, refresh)),
         h("section", { class: "card answer-card" },
           h("div", { class: "card-head" },
@@ -1451,6 +1452,18 @@ function similarItem(x, onUse) {
 // ---------- Hebrew customer guides for the sections the answer cites ----------
 // The answer itself always comes from the English documents. When a cited section has a Hebrew customer
 // guide (data/manuals/catalog.json "covers"), the agent can open it or copy its link for the customer.
+
+// Patient details found in the ticket and hidden before the text went to the model (backend app/phi.py).
+// The ticket keeps what the customer wrote; only kinds and counts are shown here, the model's copy on request.
+function privacyBox(p) {
+  if (!p || !p.found || !p.found.length) return null;
+  const parts = p.found.map((f) => (f.count > 1 ? `${f.label} (${f.count})` : f.label)).join(", ");
+  return h("details", { class: "privacy" },
+    h("summary", {}, h("span", { class: "badge privacy-badge" }, "פרטי מטופל הוסתרו"), " ",
+      h("span", { class: "muted small" }, `לפני השליחה למודל הוסתרו: ${parts}`)),
+    h("p", { class: "muted small" }, "הפנייה נשמרת כפי שנכתבה. זה הטקסט שהמודל קיבל. ההסתרה נעשית לפי כללים ויכולה לפספס פרט שנכתב בצורה לא רגילה."),
+    h("p", { class: "ticket-text prose small model-copy", dir: "auto" }, p.model_text));
+}
 
 function customerDocsBox(docs) {
   if (!docs || !docs.length) return null;

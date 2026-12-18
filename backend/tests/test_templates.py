@@ -163,7 +163,8 @@ def test_model_fill_cites_the_ticket_passages():
     assert "(User and Service Guide, p." in out["text"] and "[c1]" not in out["text"]
     assert out["sources"] and out["sources"][0]["doc_id"] == "guide"
     system, user = p.calls[0]
-    assert "רונית לוי" in system and "4.2.1" in system and "Hebrew" in system
+    # the requester's name stays out of the prompt (app/phi.py); the model gets a marker instead
+    assert "רונית לוי" not in system and "@@REQUESTER@@" in system and "4.2.1" in system and "Hebrew" in system
     assert user.count("\n[c") == 3  # the ticket's three passages, numbered
 
 
@@ -240,3 +241,9 @@ def test_fill_endpoint(monkeypatch):
 def test_code_fill_keeps_the_template_language():
     out = TemplateFiller(None).fill(_tpl("t07"), _ticket(requester=""), "", CHUNKS)
     assert out["text"].startswith("Hello [requester name],") and "[add the steps from the manual here]" in out["text"]
+
+
+def test_requester_marker_is_replaced_by_the_name():
+    p = CountingFake(replies=[{"reply": "שלום @@REQUESTER@@, בדקו את ההגדרות [c1].", "used_chunks": ["c1"]}])
+    out = TemplateFiller(p).fill(_tpl(), _ticket(), "דנה כהן", CHUNKS)
+    assert out["by"] == "model" and "שלום רונית לוי," in out["text"] and "@@" not in out["text"]

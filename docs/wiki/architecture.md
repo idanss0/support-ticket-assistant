@@ -7,6 +7,7 @@ frontend (static SPA)  --HTTP-->  backend (FastAPI)
                                     |- kb.py        document chunks + BM25 keyword search (+ Hebrew glossary, Hebrew prefixes)
                                     |- llm.py       Gemini over REST (generate JSON, embed), FakeProvider for tests
                                     |- rag.py       VectorIndex + hybrid retrieval + classify + answer
+                                    |- phi.py       hides patient details before any text goes to the model
                                     '- main.py      endpoints
 ```
 
@@ -124,3 +125,22 @@ Screens (ideas taken from Zendesk and Jira, not a copy):
 - New ticket: subject, description and a file picker; the files go up one by one after the ticket is saved.
 - Inbox: a table from 1000px wide (number, subject with requester, urgency, status, SLA, handler, updated), cards
   below; an SLA badge on open tickets; sort by last update and by closest to an SLA breach.
+
+## Patient details hidden before the model (2026-12-18)
+`app/phi.py` finds patient details in ticket text by rules and replaces them with numbered tags before the text
+reaches Gemini: name, Israeli ID (a cue word, or 9 digits that pass the check digit), record or accession number,
+date of birth (only after a birth cue; procedure dates stay), phone, email and DICOM study UIDs (standard UIDs that
+start with 1.2.840.10008. stay). Hebrew tickets get Hebrew tags (`[שם 1]`, `[ת״ז 1]`), English tickets English
+tags (`[NAME 1]`). The same value gets the same tag, so the model can still tell "the same patient" from "another".
+
+Where it applies, every place ticket text goes to the model: analysis (`main.model_text`, also the held-out run),
+gap names (`gaps.py`), the similar-ticket vector when a ticket has no search query yet (`similar.py`), the template
+fill (`reply_templates.py`; the requester's name goes as `@@REQUESTER@@` and code puts the name back after the
+fill) and hybrid search (`/kb/search`, the query is masked before it is embedded). Attachments never go to the
+model. The ticket keeps the original text; nothing new is stored. `GET /tickets/{id}` adds `privacy`:
+`found` (kind, count, Hebrew label, never the values) and `model_text` (what the model got, empty when nothing
+was found). The ticket page shows a closed "פרטי מטופל הוסתרו" line under the text that opens the model's copy.
+
+Limits: rules, not a trained model, so a name without a cue ("דוד כהן התקשר") or a detail written in an unusual
+way can pass. Analyses saved before this change were made from the full text. `tests/test_phi.py` has a guard that
+records every call to a fake model across all five paths and fails if a patient detail from the ticket is in it.

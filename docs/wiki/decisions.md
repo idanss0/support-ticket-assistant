@@ -190,3 +190,14 @@ Confirmed by Idan on 2026-12-16.
    rule: the UI is right to left, so short English items sit on the right edge with everything else; long English
    paragraphs keep the left edge, where English is read. One CSS block at the end of style.css. The page chips
    inside an answer are left out of the count, so an English answer with Hebrew chips stays left to right.
+
+17. Patient details hidden before the model (2026-12-18, Idan approved the plan with its defaults). The app runs
+   on Gemini's free tier, whose terms (effective 2026-03-23) say content may be used to improve Google's products,
+   human reviewers may read it, and personal or sensitive information should not be sent. A support ticket from a
+   cath lab often names the patient. Masking by rules in code was chosen over a second model (that would send the
+   text out to find what not to send out) and over blocking the ticket (the agent still needs an answer). The
+   ticket keeps what the customer wrote, because the agent needs it to call back or find the study; only the copy
+   going to the model is masked, and the screen shows kinds and counts, never the values. Numbered tags rather
+   than one "[hidden]" so "the same patient" survives. The requester's name in a template fill is a marker the code
+   fills afterwards. Known limit: rules miss a name with no cue word; the screen says so.
+
