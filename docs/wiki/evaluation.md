@@ -709,3 +709,29 @@ Read by hand:
   ticket's version is 4.2.2, and has a garbled word ("לesל"). Known weak spot, now in a new way.
 - T24: asks for details, as in run 20; one garbled word ("קוד השג הודעה").
 - H44: still stretches article 4.1 (4 of 4 runs).
+
+## Complaint flag, run 1: the model on the labeled set (dev, 2026-12-18, gemini-3.5-flash-lite)
+The 26 fictional tickets in data/tickets/complaint_tickets.json, triage step only (one call each, masked text), run
+on dev start with CLASSIFY_COMPLAINTS_ON_START=1 and scored with `scripts/eval_complaints.py --from-log`. Flag back
+to 0 after the run. 26 of 26 answered, no model errors.
+
+| expected \ got | none | possible complaint | possibly reportable |
+|---|---|---|---|
+| none (10) | 8 | 2 | 0 |
+| possible complaint (10) | 0 | 5 | 5 |
+| possibly reportable (6) | 0 | 0 | 6 |
+
+- Primary metric: reportable tickets missed 0 of 6. Every expected complaint was flagged (16 of 16).
+- False flags on non-complaints: 2 of 10, C13 (slow study opening) and C18 (PACS send error, studies still on
+  the station). In both the model set patient_impact to "delay" with no patient waiting, and under the rule any
+  delay counts as touching a patient.
+- Raised a level: 5 of the 10 possible complaints came out possibly reportable (C07 pixelated images, C09 missing
+  series, C11 unexplained repeat acquisition, C22 repeat injection after a hang, C25 patient name missing). The
+  model reads lost or degraded image data as possible harm. For C22 the label is the weak side: it is the same
+  situation as C05 (extra injection after ArteriQ failed), which is labeled reportable. C25 is arguable too
+  (missing patient identity).
+- Flag rate on the set: 18 of 26 (expected 16). Possibly reportable 11 (expected 6).
+- One run of a non-deterministic model on 26 tickets. Not enough to promise anything beyond "no misses here".
+- Proposed next step, not done: count "delay" only when a patient or procedure was actually held up (the classify
+  call already has procedure_in_progress), and say in the prompt that slowness or a failed send with nothing lost
+  is "none". Fix the C22 label. Then run the set again.
