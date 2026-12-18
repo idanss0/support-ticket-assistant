@@ -619,7 +619,7 @@ a.trow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; 
 @media (max-width: 900px) {
   /* one column: requester details first, then the details panel, the ticket and the rest of the main column, then the side.
      The main column's cards join the page's column (display: contents) so the requester card can move above the panel. */
-  .ticket-layout { display: flex; flex-direction: column; }
+  .ticket-layout { display: flex; flex-direction: column; align-items: stretch; }
   .ticket-layout .area-main { display: contents; }
   .ticket-layout .requester-card { order: 0; }
   .ticket-layout .area-details { order: 1; }
