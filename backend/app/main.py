@@ -9,6 +9,7 @@ import logging
 from contextlib import asynccontextmanager
 import os
 import threading
+import time
 from pathlib import Path
 from datetime import date, datetime, timedelta
 from typing import Optional
@@ -318,6 +319,31 @@ def health() -> dict:
             "storage": store.storage, "storage_error": store.db_error or registry.db_error or templates.db_error or None,
             "admin_key_set": bool(gate.key())}
 
+
+
+DB_PING_EVERY = 60.0  # seconds: /health/db runs at most one query a minute, however often it is called
+_db_ping = {"at": None, "ok": False}
+_db_ping_lock = threading.Lock()
+
+
+@app.get("/health/db")
+def health_db() -> dict:
+    """A real read from the database, for the keep-supabase-awake workflow (.github/workflows). /health alone
+    is not enough: Railway resumes a sleeping backend without restarting it, so a wake-up reads nothing.
+    Answers only ok, error or none, never the error text, because the endpoint is public."""
+    if _db is None:
+        return {"database": "none"}
+    with _db_ping_lock:
+        now_s = time.monotonic()
+        if _db_ping["at"] is None or now_s - _db_ping["at"] >= DB_PING_EVERY:
+            try:
+                _db.ping()
+                ok = True
+            except Exception as e:  # noqa: BLE001 - any failure is "error" to the caller; details go to the log
+                log.warning("database ping failed: %s", e)
+                ok = False
+            _db_ping.update(at=now_s, ok=ok)
+        return {"database": "ok" if _db_ping["ok"] else "error"}
 
 def _agents_out() -> list[dict]:
     return [a.model_dump() for a in registry.agents()]

@@ -111,6 +111,7 @@ flowchart LR
 | Endpoint | מה |
 |---|---|
 | `GET /health` | מצב השרת, האם יש מודל, האם האינדקס מוכן, איפה נשמר (מסד או זיכרון) |
+| `GET /health/db` | קריאה אחת מהמסד (select לקריאה בלבד, לכל היותר פעם בדקה). מחזיר רק `ok`, `error` או `none`. משמש את ה-workflow ששומר את Supabase ער |
 | `GET /meta` | נציגים, בתי חולים, גרסאות המוצר (והגרסה האחרונה של כל בית חולים) ומצבי תשובה לממשק |
 | `GET /tickets`, `POST /tickets` | רשימה עם סינון (כולל `complaint=flagged\|awaiting\|reportable\|decided`); פנייה חדשה (מריצה את זרימת ה-AI) |
 | `GET /tickets/{id}`, `PATCH /tickets/{id}` | קריאה, כולל `privacy`: אילו פרטים הוסתרו ומה המודל קיבל; עדכון סטטוס, סיווג, תשובה, נציג מטפל, גרסה מותקנת. סגירה של פנייה מסומנת בלי החלטת תלונה נדחית (400) |
@@ -122,6 +123,7 @@ flowchart LR
 | `GET /dashboard`, `GET /stats` | מספרי הדשבורד; כרטיסי הספירה בתיבת הפניות |
 | `GET /agents`, `POST /agents`, `PATCH /agents/{id}` | נציגים: רשימה, הוספה, עריכה והשבתה (שמירה דורשת קוד מנהל) |
 | `GET /settings`, `PUT /settings` | יעדי SLA ורשימת גרסאות המוצר (שמירה דורשת קוד מנהל) |
+| `POST /admin/check` | בודק את קוד המנהל לפני שמסכי הניהול שומרים אותו לשאר הביקור |
 | `GET /tickets/{id}/similar` | פניות קודמות דומות ומה נעשה בהן |
 | `GET /dashboard/gaps`, `POST /dashboard/gaps/refresh` | פערי ידע: קבוצות של פניות בלי תשובה במדריכים והצעה למאמר חסר |
 | `GET /templates`, `POST /templates`, `PATCH /templates/{id}` | תבניות תשובה (שמירה דורשת קוד מנהל) |
@@ -137,13 +139,13 @@ flowchart LR
 | Frontend | HTML, CSS וקובץ JS אחד, בלי framework ובלי שלב build |
 | מסד נתונים | Supabase Postgres, psycopg 3 (SQL רגיל, בלי Supabase SDK) |
 | אחסון בענן | Railway (Docker), סביבות `dev` ו-`main` |
-| בדיקות | pytest: 403 בדיקות, בלי רשת, עם מודל מדומה |
+| בדיקות | pytest: 408 בדיקות, בלי רשת, עם מודל מדומה |
 
 המאגר הווקטורי הוא מערך numpy ולא ChromaDB כמו בתרגולים. עם 156 קטעים חיפוש מדויק לוקח מיקרו-שניות, ומסד וקטורי היה מוסיף תלות בלי להוסיף שום דבר אחר. להחליף ל-ChromaDB זה שינוי קטן ב-`VectorIndex` שב-`rag.py`. ראו [decisions.md](docs/wiki/decisions.md), סעיף 6.
 
 ## הרצה מקומית
 
-צריך Python 3.12, ובשביל חלק ה-AI מפתח Gemini API מ-Google AI Studio.
+צריך Python 3.12 ומעלה (נבדק על 3.12, 3.13 ו-3.14; השרת בענן רץ על 3.12), ובשביל חלק ה-AI מפתח Gemini API מ-Google AI Studio.
 
 ```bash
 cd backend
@@ -159,21 +161,29 @@ cd frontend
 python -m http.server 5500                              # open http://localhost:5500
 ```
 
-כדי לנסות בלי מפתח, משאירים את `GEMINI_API_KEY` ריק ומריצים את ה-backend עם מודל מדומה שמחזיר תמיד אותן תשובות: `FAKE_MODEL=1 uvicorn app.main:app --port 8000`. בלי `DATABASE_URL` הפניות נשמרות בזיכרון, מתאפסות בכל הפעלה מחדש, ומתחילות מ-20 הפניות לדוגמה.
+פותחים את `http://localhost:5500` ולא `127.0.0.1:5500`: השרת מקבל בקשות רק מהכתובות שב-`ALLOWED_ORIGINS`, ובקובץ הדוגמה יש רק את `localhost`.
+
+כדי לנסות בלי מפתח, משאירים את `GEMINI_API_KEY` ריק ומריצים את ה-backend עם מודל מדומה שמחזיר תמיד אותן תשובות: `FAKE_MODEL=1 uvicorn app.main:app --port 8000`. בלי `DATABASE_URL` הפניות נשמרות בזיכרון, מתאפסות בכל הפעלה מחדש, ומתחילות מ-20 הפניות לדוגמה. המודל המדומה עונה תמיד באנגלית, גם על פנייה בעברית, כך שבמצב הזה רואים את הזרימה ולא את איכות התשובות.
+
+שני משתנים נוספים ב-`backend/.env` (שניהם מופיעים בהערה ב-`.env.example`):
+- `ADMIN_KEY`: קוד המנהל, 8 תווים לפחות. בלעדיו כל שמירה במסך הניהול (נציגים, תבניות, הגדרות) נדחית עם 503.
+- `SEED_DEMO_TICKETS=1`: מוסיף 400 פניות דמו בלי קריאות למודל, כדי שהדשבורד ייראה כמו בדמו החי. כ-65 מהן מסומנות כתלונה.
+
+הרשימה המלאה של משתני הסביבה: [architecture.md](docs/wiki/architecture.md).
 
 ### בדיקות
 
 מתוך `backend/`:
 ```bash
-GEMINI_API_KEY= DATABASE_URL= python -m pytest -q        # 403 passed, 7 skipped
+GEMINI_API_KEY= DATABASE_URL= python -m pytest -q        # 408 passed, 7 skipped
 ```
 - הבדיקות מניחות שאין מודל ואין מסד נתונים. `app/main.py` טוען את `backend/.env`, אז עם מפתח אמיתי שם הבדיקות היו פונות ל-Gemini. הקידומת הריקה מונעת את זה, כי dotenv לא דורס משתנה שכבר מוגדר. ב-PowerShell: `$env:GEMINI_API_KEY=""; $env:DATABASE_URL=""; python -m pytest -q`.
-- מריצים `python -m pytest` ולא `pytest` לבד. הבדיקות מייבאות את החבילה `app` מהתיקייה הנוכחית, ובסביבה וירטואלית חדשה `pytest` לבד לא מוצא אותה.
+- `backend/pytest.ini` מוסיף את `backend/` לנתיב החיפוש, אז גם `pytest` לבד עובד, כל עוד מריצים מתוך `backend/`.
 - 7 הבדיקות שמדלגות צריכות Postgres אמיתי (`TEST_DATABASE_URL`).
 
 ### מאגר הידע וההערכה
 
-מתיקיית השורש של הריפו:
+מתיקיית השורש של הריפו, באותה סביבה וירטואלית של ה-backend:
 ```bash
 pip install -r scripts/requirements.txt
 python scripts/build_kb.py                                      # after ANY change in data/
@@ -181,6 +191,13 @@ python scripts/eval.py --keyword-baseline                       # retrieval only
 GEMINI_API_KEY=... python scripts/eval.py --local [--set holdout] [--only T04,T17] [--md FILE]
 GEMINI_API_KEY=... python scripts/eval_complaints.py           # complaint flag, the model's half
 python scripts/eval_complaints.py --from-log logs.txt [--set holdout]   # score a deployed backend's log
+```
+`build_kb.py` כותב מחדש גם את `backend/app/kb/pages.json`. גרסה אחרת של pypdf מחלצת את הטקסט מה-PDF קצת אחרת, אז אחרי הרצה ראשונה בסביבה חדשה הקובץ הזה יכול להופיע כשונה ב-git בלי שום שינוי ב-`data/`.
+
+את המספרים בטבלאות ההערכה אפשר לבדוק בלי מפתח, מהלוגים השמורים ב-`data/eval/`:
+```bash
+python scripts/eval.py --from-log data/eval/run20_final_gemini_2026-12-17.log [--set holdout]
+python scripts/eval_complaints.py --from-log data/eval/complaints_run2_gemini_2026-12-18.log [--set holdout]
 ```
 התשובות הצפויות של פניות ההערכה נמצאות רק ב-`data/tickets/` ולא מגיעות לאפליקציה: `build_kb.py` מוריד אותן.
 
@@ -241,7 +258,7 @@ python scripts/eval_complaints.py --from-log logs.txt [--set holdout]   # score 
 ## מגבלות ידועות
 
 - אין התחברות. הנציג בוחר את שמו מרשימת הנציגים שמנוהלת במסך הניהול, וקוד מנהל אחד מגן על השמירה שם. זו הגנה על דמו ציבורי מעריכה מקרית, לא ניהול משתמשים. במערכת אמיתית השם היה בא מההתחברות. מאותה סיבה הבדיקה שרק דרג 2 מתעד החלטת תלונה נשענת על הדרג של הנציג שנבחר בטופס: היא מתעדת מי אמר שהחליט, לא מי החליט. כי הדמו ציבורי, השרת מגביל את מספר הקריאות למודל ביום ואת מספר הפניות האמיתיות (לא דמו) ל-300.
-- שכבות חינמיות. Railway מרדים את ה-services כשאין שימוש, אז הבקשה הראשונה אחרי הפסקה איטית והאינדקס נבנה מחדש. Supabase משהה פרויקט חינמי אחרי בערך שבוע בלי פעילות, ואז האפליקציה עובדת בזיכרון עד שמשחזרים את הפרויקט ומפעילים מחדש את ה-backend ([database.md](docs/wiki/database.md)).
+- שכבות חינמיות. Railway מרדים את ה-services כשאין שימוש, אז הבקשה הראשונה אחרי הפסקה איטית והאינדקס נבנה מחדש. Supabase משהה פרויקט חינמי אחרי בערך שבוע עם מעט מדי שאילתות, וכשאין שימוש ה-backend לא שולח למסד כלום (הוא קורא מהזיכרון). לכן workflow ב-GitHub Actions ([keep-supabase-awake.yml](.github/workflows/keep-supabase-awake.yml)) פונה שלוש פעמים ביום ל-`/health/db` של ה-backend ב-main וב-dev, וכל פנייה מריצה קריאה אחת מהמסד. אין בו סודות, והוא נכשל (ו-GitHub שולח מייל) אם התשובה היא לא `ok`. אם הפרויקט בכל זאת הושהה, האפליקציה עובדת בזיכרון עד שמשחזרים אותו ומפעילים מחדש את ה-backend ([database.md](docs/wiki/database.md)).
 - מאגר ידע קטן ובדיוני: ארבעה מסמכים באנגלית (29 עמודים) וחמישה מדריכים בעברית. הגישה מיועדת לסט מדריכים אמיתי, אבל לא נבדקה על אחד.
 - אין שביעות רצון לקוחות (CSAT) בדשבורד, כי אין נתוני סקר.
 - הסתרת פרטי המטופלים מבוססת על כללים: שם בלי מילה שמסמנת אותו עובר למודל, והמסד שומר את הטקסט המקורי. כל המטופלים בדמו בדיוניים.
@@ -251,6 +268,8 @@ python scripts/eval_complaints.py --from-log logs.txt [--set holdout]   # score 
 ## מבנה הפרויקט
 
 ```
+.github/workflows/
+  keep-supabase-awake.yml  3 times a day: GET /health/db on both backends, so Supabase doesn't pause
 backend/
   app/
     main.py          endpoints, startup (provider, pipeline, store)

@@ -60,6 +60,13 @@ the document list from `data/manuals/catalog.json`.
 | SIMILAR_MIN_SCORE | 0.89 | lowest similarity (cosine, 0-1) for a ticket to show under "פניות דומות" |
 | GAP_JOIN_SCORE | 0.89 | lowest similarity for a ticket to join a knowledge gap group |
 | DATABASE_URL | - | Postgres connection (Supabase shared pooler). Without it tickets live in memory only. See [database.md](database.md). |
+| GEMINI_TEMPERATURE | - (model default) | set only to override; Google advises the default for Gemini 3 models |
+| GEMINI_MIN_GAP_SECONDS | 0.5 | smallest pause between two model calls |
+| FAKE_MODEL | - | 1 = a fake model that always returns the same answers (English), for local tries without a key |
+| SEED_DEMO_TICKETS | - | 1 = add 400 demo tickets with no model calls (dashboard history). Dev and local only |
+| ANALYZE_HOLDOUT_ON_START | 0 | 1 = run the held-out tickets through the flow after start and log ANALYSIS_JSON lines (not saved) |
+| HOLDOUT_VERSION | - | product version for held-out tickets that have none |
+| CLASSIFY_COMPLAINTS_ON_START | 0 | 1 = run the labeled complaint set after start and log COMPLAINT_JSON lines (not saved) |
 
 ## Evaluation
 `scripts/eval.py`, results in [evaluation.md](evaluation.md).

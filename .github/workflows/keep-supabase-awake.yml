@@ -1,0 +1,46 @@
+name: keep-supabase-awake
+
+# Supabase pauses a free project after about a week with too few database queries, and Railway's
+# free plan puts the backends to sleep when nobody uses them, so an idle demo sends the database nothing.
+# Three times a day this job calls GET /health/db on both backends (main and dev share one Supabase
+# project, so either one is enough; two make it survive one broken environment). /health/db runs one
+# read-only select on the tickets table and answers only "ok", "error" or "none".
+# No secrets: the URLs are public and the answer holds no data.
+
+on:
+  schedule:
+    - cron: "17 3,11,19 * * *"   # UTC: 05:17, 13:17, 21:17 in Israel
+  workflow_dispatch:
+  push:
+    branches: [dev, main]
+    paths: [".github/workflows/keep-supabase-awake.yml"]
+
+permissions: {}
+
+concurrency:
+  group: keep-supabase-awake
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        backend:
+          - https://backend-main-a25312b0.up.railway.app
+          - https://backend-dev-5477dde2.up.railway.app
+    steps:
+      - name: Read from the database through the backend
+        env:
+          URL: ${{ matrix.backend }}/health/db
+        run: |
+          for i in 1 2 3 4 5; do
+            answer=$(curl -sS --fail --max-time 90 "$URL" | jq -r '.database // empty' || true)
+            echo "try $i: database=${answer:-no answer}"
+            [ "$answer" = "ok" ] && exit 0
+            sleep 30
+          done
+          echo "No database read: check Supabase (paused?) and the Railway backend."
+          exit 1

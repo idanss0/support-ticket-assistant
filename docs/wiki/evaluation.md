@@ -714,6 +714,8 @@ Read by hand:
 The 26 fictional tickets in data/tickets/complaint_tickets.json, triage step only (one call each, masked text), run
 on dev start with CLASSIFY_COMPLAINTS_ON_START=1 and scored with `scripts/eval_complaints.py --from-log`. Flag back
 to 0 after the run. 26 of 26 answered, no model errors.
+Log: data/eval/complaints_run1_gemini_2026-12-18.log (the COMPLAINT_JSON lines from the dev log, committed later). Scored
+against today's labels it reads 4 of 9 raised, not 5 of 10, because C22 was relabeled after this run.
 
 | expected \ got | none | possible complaint | possibly reportable |
 |---|---|---|---|
@@ -752,6 +754,7 @@ What changed since run 1 (commit 140efa4, Idan chose to fix both problems):
 
 One startup run on dev at 13:45-13:50 UTC (34 calls), flag back to 0 afterwards. 34 of 34 answered, no errors.
 Scored with `scripts/eval_complaints.py --from-log ... --set tuning|holdout`.
+Log: data/eval/complaints_run2_gemini_2026-12-18.log, so the tables below can be checked without a key.
 
 Tuning set (26, the set the prompt was tuned on):
 
