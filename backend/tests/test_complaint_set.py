@@ -57,3 +57,24 @@ def test_flag_rate_on_the_set():
     rates = Counter(_level(c) for c in SET)
     flagged = rates["possible_complaint"] + rates["potentially_reportable"]
     assert flagged == sum(1 for c in SET if c["level"] != "none")
+
+
+def test_the_set_the_backend_runs_is_the_labeled_set_without_the_answers():
+    kb = json.loads((Path(__file__).resolve().parents[1] / "app" / "kb" / "complaint_eval_tickets.json").read_text("utf-8"))
+    assert [(k["id"], k["text"], k["language"]) for k in kb] == [(c["id"], c["text"], c["language"]) for c in SET]
+    assert all(set(k) == {"id", "language", "text"} for k in kb)   # no expected level or facts in the app
+
+
+def test_the_start_run_logs_one_line_a_ticket(monkeypatch, caplog):
+    import logging
+    from app import main
+    from app.llm import FakeProvider
+    from app.rag import Pipeline
+    monkeypatch.setattr(main, "pipeline", Pipeline(FakeProvider()))
+    monkeypatch.setenv("SEED_GAP_SECONDS", "0")
+    with caplog.at_level(logging.INFO):
+        main._classify_complaint_set()
+    lines = [r.getMessage() for r in caplog.records if r.getMessage().startswith("COMPLAINT_JSON ")]
+    assert len(lines) == len(SET)
+    rec = json.loads(lines[0].split(" ", 1)[1])
+    assert rec["id"] == SET[0]["id"] and "level" in rec["complaint"] and "clinical_data_affected" in rec["facts"]
