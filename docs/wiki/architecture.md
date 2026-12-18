@@ -144,3 +144,31 @@ was found). The ticket page shows a closed "פרטי מטופל הוסתרו" li
 Limits: rules, not a trained model, so a name without a cue ("דוד כהן התקשר") or a detail written in an unusual
 way can pass. Analyses saved before this change were made from the full text. `tests/test_phi.py` has a guard that
 records every call to a fake model across all five paths and fails if a patient detail from the ticket is in it.
+
+## Possible regulatory complaints (2026-12-18)
+A medical device maker has to treat a customer report of a fault in the device as a complaint, record a decision
+on it and decide whether it must be reported (FDA QMSR, 21 CFR 820.35(a), which brings in ISO 13485:2016 8.2.2;
+reporting under 21 CFR 803). Support sees these first. The app flags them; a person decides (decision 18).
+
+- `app/complaints.py`: the levels (`possible_complaint`, `potentially_reportable`), the decisions, a warning-word
+  net in Hebrew and English (hurt, injury, repeat acquisition, wrong patient...) and `level_of()`, which turns the
+  model's facts into a level. Same rule as urgency: the model extracts facts, code decides.
+- The classify call asks three more facts: `alleges_deficiency`, `patient_impact` (none, delay, possible_harm,
+  reported_harm) and `complaint_evidence` (a short quote). The model sees the masked text (app/phi.py).
+- `level_of`: alleged fault + possible or reported harm (or measurements that may be wrong) = possibly reportable;
+  alleged fault, a warning word or reported harm alone = possible complaint. The warning words only raise the level.
+- On create the warning-word net runs before the model, so a ticket is flagged even when the model is off or
+  fails; a successful analysis replaces that with the model's facts plus the same net.
+- `POST /tickets/{id}/complaint-decision`: decision, rationale (20 to 2000 characters), by. Only an active Tier 2
+  agent (403 otherwise); demo tickets refused; up to 20 decisions a ticket, never edited or deleted; the last one
+  counts. A person can record a complaint on a ticket the flag missed.
+- `PATCH /tickets/{id}` refuses to close a flagged ticket with no decision (400).
+- `GET /tickets?complaint=flagged|awaiting|reportable|decided`; each row carries `complaint` (state). The dashboard
+  ignores this filter and shows a card instead (`complaints`: flagged, awaiting, reportable, how often Tier 2
+  agreed with the flag, and complaints people recorded that the flag missed).
+- Screen: a box at the top of the ticket (level, patient impact, the quote, warning words, decision history and
+  the decision form), "תלונה לבדיקה" / "לדיווח" badges in the inbox, the filter under "more filters", and a
+  dashboard card whose numbers open the inbox.
+- Limits: Tier 2 is self-declared (the app has no sign-in), so this records who said they decided, not who did.
+  The warning words don't read negation ("not injured" is flagged). A ticket can tell the model it is not a
+  complaint; the warning words still run. The app is not a complaint-handling system and does not file reports.

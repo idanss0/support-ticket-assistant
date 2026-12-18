@@ -642,3 +642,17 @@ a.trow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; 
 .privacy summary { cursor: pointer; }
 .badge.privacy-badge { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
 .privacy .model-copy { background: var(--surface-2); padding: 8px 10px; border-radius: 8px; margin-top: 6px; }
+
+/* possible regulatory complaints (app.js complaintBox, decision 18) */
+.badge.complaint { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); }
+.badge.complaint.decided { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+.complaint-box { background: var(--warn-soft); border-color: var(--warn); display: grid; gap: 8px; }
+.complaint-box.decided { background: var(--surface); border-color: var(--border); }
+.complaint-box p { margin: 0; }
+.complaint-why blockquote { margin: 6px 0; padding: 6px 10px; border-inline-start: 3px solid var(--warn);
+  background: var(--surface); border-radius: 6px; white-space: pre-line; }
+.complaint-history { margin: 0; padding-inline-start: 20px; display: grid; gap: 6px; }
+.complaint-history p { white-space: pre-line; margin-top: 2px; }
+.complaint-link { margin-top: 8px; }
+.radios .radio { display: flex; align-items: center; gap: 6px; font-weight: 400; cursor: pointer; }
+.ai-tile.warn strong { color: var(--warn); }

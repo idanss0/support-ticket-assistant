@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 import os
 import threading
 from pathlib import Path
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from dotenv import load_dotenv
@@ -170,6 +170,15 @@ app.add_middleware(
 )
 
 
+def _set_complaint(t: Ticket, c: dict, at: datetime) -> None:
+    """Store the complaint level (app/complaints.py) and add a history line when it rises to a new level."""
+    before = t.complaint_ai.level if t.complaint_ai else "none"
+    t.complaint_ai = ComplaintAI(**c, at=at)
+    if c["level"] != "none" and c["level"] != before:
+        t.events.append(Event(at=at, type="complaint_flag",
+                              text=f"סומנה: {complaints.LEVEL_HE[c['level']]}. נציג/ת דרג 2 צריך/ה להחליט ולתעד."))
+
+
 def _apply(t: Ticket, a: Analysis) -> None:
     t.category, t.urgency = a.category, a.urgency
     t.search_query, t.classification_reason = a.search_query, a.reason
@@ -180,11 +189,7 @@ def _apply(t: Ticket, a: Analysis) -> None:
     t.analyzed_at = now()
     c = (a.triage or {}).get("complaint")
     if c:
-        before = t.complaint_ai.level if t.complaint_ai else "none"
-        t.complaint_ai = ComplaintAI(**c, at=t.analyzed_at)
-        if c["level"] != "none" and c["level"] != before:
-            t.events.append(Event(at=t.analyzed_at, type="complaint_flag",
-                                  text=f"סומנה: {complaints.LEVEL_HE[c['level']]}. נציג/ת דרג 2 צריך/ה להחליט ולתעד."))
+        _set_complaint(t, c, t.analyzed_at)
     if t.answer_by != "agent":  # never overwrite what the agent wrote
         t.answer, t.answer_by = a.answer, "model"
 
@@ -398,6 +403,9 @@ def create_ticket(body: TicketCreate) -> Ticket:
                          product_version=body.product_version, opened_by=body.opened_by, assigned_to=body.assigned_to)
     except OverflowError:
         raise HTTPException(429, "too many tickets in this demo")
+    # The code's warning-word net runs first, so a ticket that says a patient was hurt is flagged even when the
+    # model is off or its call fails. A successful analysis replaces this with the model's facts plus the same net.
+    _set_complaint(t, complaints.assess({}, t.text), now())
     return analyze_ticket(t)
 
 

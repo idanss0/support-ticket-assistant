@@ -365,8 +365,8 @@ def complaint_for(t: Ticket, now: datetime) -> None:
                               text=f"סומנה: {LEVEL_HE[level]}. נציג/ת דרג 2 צריך/ה להחליט ולתעד."))
     # who decides, and when: before the close for a resolved ticket, otherwise most open ones are decided already
     if level == "none":
-        missed = t.status == "resolved" and t.escalation is not None and t.escalation.reason == "bug_suspected" \
-            and rng.random() < .1
+        # a few the flag missed: Tier 2 found a product fault after an escalation and logged it as a complaint
+        missed = t.status == "resolved" and t.escalation is not None and rng.random() < .2
         if not missed:
             return
         decision = "complaint_not_reportable"

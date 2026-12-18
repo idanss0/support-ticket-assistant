@@ -195,3 +195,18 @@ def test_hebrew_ticket_with_patient_details_still_gets_flagged(api):
     c = t["complaint_ai"]
     assert c["level"] == "potentially_reportable" and "חזרנו על הצילום" in c["warning_words"]
     assert "123456782" not in c["evidence"] and "דוד כהן" not in c["evidence"]
+
+
+def test_warning_words_flag_even_without_the_model(monkeypatch, tmp_path):
+    """No model (or a failed call): the code's net still flags a ticket that says a patient was hurt."""
+    s = TicketStore(None)
+    monkeypatch.setattr(main, "store", s)
+    monkeypatch.setattr(main, "pipeline", None)
+    c = TestClient(main.app)
+    t = _new(c, "התוכנה קרסה באמצע וחזרנו על הצילום")
+    assert t["complaint_ai"]["level"] == "possible_complaint"
+    assert t["complaint_ai"]["warning_words"] == ["חזרנו על הצילום"]
+    assert sum(e["type"] == "complaint_flag" for e in t["events"]) == 1
+    assert c.patch(f"/tickets/{t['id']}", json=RESOLVE).status_code == 400
+    quiet = _new(c, "How do I change the report logo?")
+    assert quiet["complaint_ai"]["level"] == "none"
