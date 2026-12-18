@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from app import main
 from app.admin import gate, registry
 from app.demo import generate
+from app import tickets as tickets_mod
 from app.tickets import TicketStore
 from app.versions import DEFAULT_VERSIONS, guess_version, site_lag_days, version_at
 
@@ -149,6 +150,9 @@ def test_versions_setting():
 
 @pytest.fixture()
 def api(monkeypatch):
+    # the store stamps new tickets with tickets.now(): pin it too, or the ticket below lands outside the
+    # dashboard range once the real date passes NOW (it failed from 2026-12-18)
+    monkeypatch.setattr(tickets_mod, "now", lambda: NOW)
     s = TicketStore()
     s.add_demo(generate(NOW))
     s.create("A real ticket from today with no version", opened_by="maya")
