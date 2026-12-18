@@ -139,12 +139,37 @@ def _analyze_holdout() -> None:
     log.info("held-out tickets analyzed: %d", len(items))
 
 
+def _classify_complaint_set() -> None:
+    """Optional (CLASSIFY_COMPLAINTS_ON_START=1): run the labeled complaint set (app/kb/complaint_eval_tickets.json,
+    text only; the expected answers stay in data/tickets/complaint_tickets.json) through the triage step and log one
+    COMPLAINT_JSON line each, for scripts/eval_complaints.py --from-log. One model call a ticket; nothing is saved."""
+    import json
+    import time
+    path = Path(__file__).parent / "kb" / "complaint_eval_tickets.json"
+    items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+    gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
+    for h in items:
+        try:
+            cls = pipeline.classify(phi.masked(h["text"], h["language"]))
+            rec = {"id": h["id"], "complaint": cls["complaint"],
+                   "facts": {k: cls.get(k) for k in ("alleges_deficiency", "clinical_data_affected", "patient_impact",
+                                                     "measurements_may_be_wrong", "complaint_evidence")},
+                   "model": pipeline.provider.name}
+        except ModelError as e:
+            rec = {"id": h["id"], "error": str(e)[:300]}
+        log.info("COMPLAINT_JSON %s", json.dumps(rec, ensure_ascii=False))
+        time.sleep(gap)
+    log.info("complaint set classified: %d", len(items))
+
+
 def _startup_runs() -> None:
     seeds = os.getenv("ANALYZE_SEEDS_ON_START", "")
     if seeds in ("1", "force"):
         _analyze_seeds(force=seeds == "force")
     if os.getenv("ANALYZE_HOLDOUT_ON_START") == "1":
         _analyze_holdout()
+    if os.getenv("CLASSIFY_COMPLAINTS_ON_START") == "1":
+        _classify_complaint_set()
 
 
 @asynccontextmanager
@@ -152,7 +177,8 @@ async def lifespan(_app: FastAPI):
     if pipeline is not None:  # embed the manuals in the background, so the first ticket is fast
         log.info("model connected: %s", pipeline.provider.name)
         threading.Thread(target=_warm_index, daemon=True).start()
-        if os.getenv("ANALYZE_SEEDS_ON_START") in ("1", "force") or os.getenv("ANALYZE_HOLDOUT_ON_START") == "1":
+        if (os.getenv("ANALYZE_SEEDS_ON_START") in ("1", "force") or os.getenv("ANALYZE_HOLDOUT_ON_START") == "1"
+                or os.getenv("CLASSIFY_COMPLAINTS_ON_START") == "1"):
             threading.Thread(target=_startup_runs, daemon=True).start()
     else:
         log.info("no GEMINI_API_KEY: running without a model (keyword search only)")
