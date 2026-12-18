@@ -35,11 +35,21 @@ Shared pooler (Supavisor), session mode, IPv4. The direct host `db.<ref>.supabas
 - Database unreachable on start: the app runs in memory only and `/health` shows `"storage": "memory"`
   with the error. Restart the backend after the database is back.
 
-## Before the submission (Jan 10): wake the project
-Free projects pause after about a week with no activity. A paused project = the app falls back to memory.
+## Keeping the project awake
+Free projects pause after about a week with too few database queries (Supabase docs: "a few user
+requests to the database each day" is typically enough). Railway's free plan puts the backend to sleep
+when idle, and the backend reads from memory, so an unused demo sends the database nothing.
+`.github/workflows/keep-supabase-awake.yml` calls the main backend's `/health` at 03:17, 11:17 and 19:17 UTC.
+The call wakes the backend, and on start it reads agents, settings, tickets, feedback and escalations as
+`app_main` through the pooler. The job fails, and GitHub emails the repo owner, unless `/health` reports
+`"storage": "database"`. No secrets, read-only, prints only the storage field. Cost per wake: about
+9 Gemini embedding calls (the index is rebuilt on every cold start) and a few minutes of Railway time.
+Schedules run only from the default branch (`main`), and GitHub turns them off after 60 days without
+commits in a public repo.
+
+If the project paused anyway:
 1. supabase.com/dashboard -> project support-ticket-assistant. If it says Paused, press Restore (a few minutes).
 2. Railway -> backend -> Restart, so it reconnects. `/health` should show `"storage": "database"`.
-Don't count on app traffic to keep it awake: open the dashboard on Jan 8-9 and restore it if needed.
 
 ## Changing the tables
 schema.sql is written so it can run again on an existing database: new columns are added with
