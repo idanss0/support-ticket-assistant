@@ -217,7 +217,7 @@ class FakeProvider:
                     "procedure_in_progress": False, "measurements_may_be_wrong": False, "likely_sections": [],
                     "search_query": re.sub(r"\s+", " ", ticket)[:200],
                     # complaint facts: always "nothing"; tests that need a flag use their own fake
-                    "alleges_deficiency": False, "patient_impact": "none", "complaint_evidence": ""}
+                    "alleges_deficiency": False, "clinical_data_affected": False, "patient_impact": "none", "complaint_evidence": ""}
         if "groups" in props:  # knowledge gaps (app/gaps.py): a plain name per group
             return {"groups": [{"group": int(n), "topic": f"נושא {n}", "article_title": f"מאמר חסר {n}",
                                 "questions": ["מה הבעיה?", "איך פותרים אותה?", "למי פונים?"], "mixed": False}

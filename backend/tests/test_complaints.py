@@ -17,20 +17,22 @@ NOW = datetime(2026, 12, 17, 10, 0, tzinfo=timezone.utc)
 
 # ---------- the level ----------
 
-@pytest.mark.parametrize("alleges,impact,wrong,words,level", [
-    (False, "none", False, [], "none"),
-    (True, "none", False, [], "possible_complaint"),
-    (True, "delay", False, [], "possible_complaint"),
-    (True, "possible_harm", False, [], "potentially_reportable"),
-    (True, "reported_harm", False, [], "potentially_reportable"),
-    (True, "none", True, [], "potentially_reportable"),     # measurements that may be wrong
-    (False, "possible_harm", False, [], "none"),            # a patient question, nothing alleged against ArteriQ
-    (False, "reported_harm", False, [], "possible_complaint"),
-    (False, "none", False, ["נפגע"], "possible_complaint"),  # the code's net raises, never lowers
-    (False, "none", True, [], "none"),
+@pytest.mark.parametrize("alleges,impact,wrong,words,data,level", [
+    (False, "none", False, [], False, "none"),
+    (True, "none", False, [], False, "none"),                  # a fault that touched no clinical data and no patient
+    (True, "none", False, [], True, "possible_complaint"),     # images, measurements or a report lost or changed
+    (True, "delay", False, [], False, "possible_complaint"),
+    (True, "possible_harm", False, [], False, "potentially_reportable"),
+    (True, "reported_harm", False, [], False, "potentially_reportable"),
+    (True, "none", True, [], False, "potentially_reportable"),     # measurements that may be wrong
+    (False, "possible_harm", False, [], False, "none"),            # a patient question, nothing alleged against ArteriQ
+    (False, "reported_harm", False, [], False, "possible_complaint"),
+    (False, "none", False, ["נפגע"], False, "possible_complaint"),  # the code's net raises, never lowers
+    (False, "none", True, [], False, "none"),
+    (False, "none", False, [], True, "none"),                  # data without an allegation is not a complaint
 ])
-def test_level(alleges, impact, wrong, words, level):
-    assert level_of(alleges, impact, wrong, words) == level
+def test_level(alleges, impact, wrong, words, data, level):
+    assert level_of(alleges, impact, wrong, words, data) == level
 
 
 def test_warning_words_hebrew_and_english():
@@ -41,10 +43,39 @@ def test_warning_words_hebrew_and_english():
     assert warning_words("harmless warning in the log") == []
 
 
+@pytest.mark.parametrize("text,found", [
+    ("המטופל נפגע", ["נפגע"]),
+    ("לא נפגע אף אחד", []),
+    ("אף מטופל לא נפגע ולא היה צורך בצילום חוזר", []),
+    ("ללא צורך בצילום חוזר", []),
+    ("No patient was injured", []),
+    ("We didn't need to re-acquire anything", []),
+    ("we did not need to re-acquire", []),
+    ("we could not avoid a repeat injection", ["repeat injection"]),
+    ("לא הייתה ברירה אלא לבצע הזרקה נוספת", ["הזרקה נוספת"]),
+    ("שאלתם אם היה נזק. לא. המטופל נפגע קל", ["נפגע"]),         # the "no" belongs to the sentence before
+    ("not related to the scanner, but the patient was injured", ["injured"]),  # a "not" five words back is too far
+])
+def test_negation(text, found):
+    assert warning_words(text) == found
+
+
+def test_negation_is_quick_on_long_text():
+    import time
+    text = ("לא " * 3000) + "נפגע " + ("no " * 3000) + "injured"
+    t0 = time.perf_counter()
+    warning_words(text)
+    assert time.perf_counter() - t0 < 0.05
+
+
 def test_assess_cleans_bad_model_output():
     c = assess({"alleges_deficiency": "yes", "patient_impact": "catastrophic", "complaint_evidence": "x"}, "text")
     assert c == {"level": "none", "alleges_deficiency": False, "patient_impact": "none", "evidence": "",
-                 "warning_words": []}
+                 "warning_words": [], "clinical_data_affected": False}
+    c = assess({"alleges_deficiency": True, "clinical_data_affected": "true", "patient_impact": "none"}, "")
+    assert c["level"] == "none" and c["clinical_data_affected"] is False   # only a real True counts
+    c = assess({"alleges_deficiency": True, "clinical_data_affected": True, "patient_impact": "none"}, "")
+    assert c["level"] == "possible_complaint" and c["clinical_data_affected"] is True
     c = assess({"alleges_deficiency": True, "patient_impact": "delay", "complaint_evidence": " a  b " * 200}, "")
     assert c["level"] == "possible_complaint" and len(c["evidence"]) <= 300
 
@@ -59,7 +90,7 @@ class Complaining(FakeProvider):
         if "alleges_deficiency" in schema.get("properties", {}):
             ticket = user.split("<ticket>\n", 1)[-1]
             if "wrong" in ticket.lower() or "שגוי" in ticket:
-                out.update(alleges_deficiency=True, patient_impact="possible_harm",
+                out.update(alleges_deficiency=True, patient_impact="possible_harm", clinical_data_affected=True,
                            complaint_evidence=" ".join(ticket.split()[:10]))
         return out
 
@@ -210,3 +241,23 @@ def test_warning_words_flag_even_without_the_model(monkeypatch, tmp_path):
     assert c.patch(f"/tickets/{t['id']}", json=RESOLVE).status_code == 400
     quiet = _new(c, "How do I change the report logo?")
     assert quiet["complaint_ai"]["level"] == "none"
+
+
+def test_demo_history_follows_a_rule_change_on_start():
+    """fill_demo_complaints runs on every start: a demo ticket stored under an older rule is refilled, one that
+    already matches is left as it was (same objects, nothing written)."""
+    s = TicketStore(None)
+    s.add_demo(generate(NOW))
+    from app.demo import complaint_for
+    fill = lambda t: complaint_for(t, NOW)
+    s.fill_demo_complaints(fill)
+    assert s.fill_demo_complaints(fill) == 0
+    t = next(x for x in s._tickets.values() if x.demo and x.complaint_ai and x.complaint_ai.level == "none")
+    kept = t.complaint_ai
+    t.complaint_ai = t.complaint_ai.model_copy(update={"level": "possible_complaint"})   # the old, wider rule
+    old = next(x for x in s._tickets.values() if x.demo and x is not t)
+    old_flag = old.complaint_ai
+    assert s.fill_demo_complaints(fill) == 1
+    assert t.complaint_ai.level == "none" and t.complaint_ai == kept.model_copy(update={"at": t.complaint_ai.at})
+    assert old.complaint_ai is old_flag
+    assert sum(e.type == "complaint_flag" for e in t.events) <= 1

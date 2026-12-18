@@ -182,6 +182,11 @@ Fill the fields in this order. Decide the facts first, then the category.
   question, a question about what would happen ("what if"), a complaint about the support service or about
   people (who saw what), and a problem the ticket itself puts outside ArteriQ (the network is down, the PACS
   server is off).
+- clinical_data_affected: true if the ticket says the problem lost, changed, hid or degraded clinical data:
+  images or series missing, wrong or of lower quality, measurements or results wrong or missing, a report not
+  saved or saved wrong, data shown under the wrong patient or without the patient's name; or ArteriQ shut down
+  in the middle of a case or an analysis. False for slowness, an installer or update error, a service that does
+  not start, sign-in, licenses, print layout or a logo, and a connection error to PACS with nothing lost.
 - patient_impact: what the ticket says the problem did, or could do, to a patient:
   none: no patient is affected, or none is mentioned
   delay: a patient's procedure or report waited, nothing more
@@ -267,10 +272,12 @@ CLASSIFY_SCHEMA = schema_obj({
     "likely_sections": {"type": "ARRAY", "items": {"type": "STRING"}},
     "search_query": {"type": "STRING"},
     "alleges_deficiency": {"type": "BOOLEAN"},
+    "clinical_data_affected": {"type": "BOOLEAN"},
     "patient_impact": {"type": "STRING", "enum": list(PATIENT_IMPACTS)},
     "complaint_evidence": {"type": "STRING"},
 }, ["reason", "needs_medical_judgement", "category", "impact", "procedure_in_progress",
-    "measurements_may_be_wrong", "likely_sections", "search_query", "alleges_deficiency", "patient_impact",
+    "measurements_may_be_wrong", "likely_sections", "search_query", "alleges_deficiency",
+    "clinical_data_affected", "patient_impact",
     "complaint_evidence"])
 
 MAX_PICKED = 3

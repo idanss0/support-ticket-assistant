@@ -11,7 +11,7 @@ from typing import Optional
 
 from .sla import DEFAULT_TARGETS as TARGETS  # demo history is generated against the spec's targets
 from .versions import version_at
-from .complaints import DECISION_HE, LEVEL_HE
+from .complaints import DECISION_HE, LEVEL_HE, level_of, warning_words
 from .tickets import (ComplaintAI, ComplaintDecision, Escalation, Event, Feedback, StatusChange, Ticket, agent_name,
                       make_subject)
 
@@ -331,12 +331,17 @@ def resolution_for(t: Ticket) -> tuple[str, str]:
 
 
 # ---------- possible complaints (app/complaints.py) ----------
-# A demo text alleges a deficiency when it reports something broken, not a question or a request. Two texts can
-# touch a patient (measurements that differ, the patient's name missing from the images): those are "may be
-# reportable". Decisions are by the Tier 2 agents, with short canned reasons; every resolved flagged ticket has
-# one, because a flagged ticket can't be closed without it.
+# A demo text alleges a deficiency when it reports something broken, not a question or a request. The facts are
+# the ones a correct triage would give, and the level comes from the same rule as live tickets
+# (complaints.level_of), so a fault that touched no clinical data (slow, installer, print layout, PACS connection)
+# is not flagged. Two texts can touch a patient (measurements that differ, the patient's name missing from the
+# images): those are "may be reportable". Decisions are by the Tier 2 agents, with short canned reasons; every
+# resolved flagged ticket has one, because a flagged ticket can't be closed without it.
 COMPLAINT_CATEGORIES = {"dicom_images", "performance_crash", "analysis_reports", "installation_update"}
 PATIENT_TEXTS = ("המדידות נראות שונות", "שם המטופל לא מופיע")
+CLINICAL_DATA_TEXTS = PATIENT_TEXTS + (
+    "Imported cine loops look pixelated", "התמונות נפתחות מפוקסלות", "Some series are missing", "חסרות סדרות",
+    "הדוח לא נשמר", "Application closes unexpectedly during QCA", "התחנה נסגרת לבד")
 NOT_A_REPORT = ("איך", "How", "Can ", "צריך", "We need")
 DECISION_TEXT = {
     "complaint_reportable": {"he": "נבדק מול הנוהל: תקלה שעלולה להשפיע על החלטה טיפולית. הועבר לצוות הרגולציה לדיווח.",
@@ -356,9 +361,11 @@ def complaint_for(t: Ticket, now: datetime) -> None:
     alleges = t.category in COMPLAINT_CATEGORIES and not t.text.startswith(NOT_A_REPORT) and (
         not t.text.rstrip().endswith("?") or t.text.startswith(PATIENT_TEXTS))
     patient = t.text.startswith(PATIENT_TEXTS)
-    level = "potentially_reportable" if alleges and patient else "possible_complaint" if alleges else "none"
-    t.complaint_ai = ComplaintAI(level=level, alleges_deficiency=alleges,
-                                 patient_impact="possible_harm" if patient else "none",
+    data = alleges and t.text.startswith(CLINICAL_DATA_TEXTS)
+    impact = "possible_harm" if patient else "none"
+    level = level_of(alleges, impact, False, warning_words(t.text), data)
+    t.complaint_ai = ComplaintAI(level=level, alleges_deficiency=alleges, clinical_data_affected=data,
+                                 patient_impact=impact,
                                  evidence=t.text[:120] if level != "none" else "", at=t.analyzed_at)
     if level != "none":
         t.events.append(Event(at=t.analyzed_at, type="complaint_flag",
