@@ -72,8 +72,8 @@ Supabase Storage: Storage needs the service key, which only Idan can copy, and t
 
 Columns added on 2026-12-18 for the possible regulatory complaint flag (decision 18): tickets.complaint_ai (jsonb,
 null until the ticket is created or analyzed) and tickets.complaint_decisions (jsonb not null default '[]'). On
-`dev` first (migration dev_complaint_flag). Add them to `public` just before the merge to main, or every write of
-a ticket on main fails. Demo tickets saved before them get a flag and decisions on start (backend/app/demo.py,
+`dev` first (migration dev_complaint_flag), then `public` on 2026-12-18 just before the merge to main (migration
+public_complaint_flag, on Idan's OK). Without them every write of a ticket on main fails. Demo tickets saved before them get a flag and decisions on start (backend/app/demo.py,
 the same ones every time), written back once.
 
 ## Reset the demo data
