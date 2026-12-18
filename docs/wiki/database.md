@@ -37,15 +37,16 @@ Shared pooler (Supavisor), session mode, IPv4. The direct host `db.<ref>.supabas
 
 ## Keeping the project awake
 Free projects pause after about a week with too few database queries (Supabase docs: "a few user
-requests to the database each day" is typically enough). Railway's free plan puts the backend to sleep
-when idle, and the backend reads from memory, so an unused demo sends the database nothing.
-`.github/workflows/keep-supabase-awake.yml` calls the main backend's `/health` at 03:17, 11:17 and 19:17 UTC.
-The call wakes the backend, and on start it reads agents, settings, tickets, feedback and escalations as
-`app_main` through the pooler. The job fails, and GitHub emails the repo owner, unless `/health` reports
-`"storage": "database"`. No secrets, read-only, prints only the storage field. Cost per wake: about
-9 Gemini embedding calls (the index is rebuilt on every cold start) and a few minutes of Railway time.
-Schedules run only from the default branch (`main`), and GitHub turns them off after 60 days without
-commits in a public repo.
+requests to the database each day" is typically enough). The backend reads from memory, and Railway's
+free plan puts it to sleep when idle and later resumes it without a restart (checked 2026-12-18: a
+/health call after 25 idle minutes reached the app with no new start and no database connection). So an
+unused demo sends the database nothing, and waking the backend is not enough.
+`GET /health/db` runs one read-only select (`set transaction read only; select 1 from tickets limit 1`)
+as the environment's role (`app_main` / `app_dev`), at most once a minute, and answers only `ok`, `error`
+or `none`. `.github/workflows/keep-supabase-awake.yml` calls it on both backends at 03:17, 11:17 and
+19:17 UTC; one environment is enough, two cover a broken one. A run fails, and GitHub emails the repo
+owner, unless the answer is `ok`. No secrets. Schedules run only from the default branch (`main`), and
+GitHub turns them off after 60 days without commits in a public repo.
 
 If the project paused anyway:
 1. supabase.com/dashboard -> project support-ticket-assistant. If it says Paused, press Restore (a few minutes).

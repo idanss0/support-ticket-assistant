@@ -91,6 +91,16 @@ class Database:
     def schema_name(self) -> str:
         return self.run(lambda c: c.execute("select current_schema() as s").fetchone()["s"])
 
+    def ping(self) -> None:
+        """One small read in a read-only transaction. GET /health/db calls it, so a scheduled job can keep the
+        free Supabase project from pausing (it pauses after a week with too few queries)."""
+        def q(conn):
+            with conn.transaction():
+                conn.execute("set transaction read only")
+                conn.execute("select 1 from tickets limit 1").fetchall()
+
+        self.run(q)
+
     # ---------- writes ----------
 
     def upsert_tickets(self, rows: list[dict]) -> None:

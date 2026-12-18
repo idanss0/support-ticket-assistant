@@ -111,6 +111,7 @@ flowchart LR
 | Endpoint | מה |
 |---|---|
 | `GET /health` | מצב השרת, האם יש מודל, האם האינדקס מוכן, איפה נשמר (מסד או זיכרון) |
+| `GET /health/db` | קריאה אחת מהמסד (select לקריאה בלבד, לכל היותר פעם בדקה). מחזיר רק `ok`, `error` או `none`. משמש את ה-workflow ששומר את Supabase ער |
 | `GET /meta` | נציגים, בתי חולים, גרסאות המוצר (והגרסה האחרונה של כל בית חולים) ומצבי תשובה לממשק |
 | `GET /tickets`, `POST /tickets` | רשימה עם סינון (כולל `complaint=flagged\|awaiting\|reportable\|decided`); פנייה חדשה (מריצה את זרימת ה-AI) |
 | `GET /tickets/{id}`, `PATCH /tickets/{id}` | קריאה, כולל `privacy`: אילו פרטים הוסתרו ומה המודל קיבל; עדכון סטטוס, סיווג, תשובה, נציג מטפל, גרסה מותקנת. סגירה של פנייה מסומנת בלי החלטת תלונה נדחית (400) |
@@ -241,7 +242,7 @@ python scripts/eval_complaints.py --from-log logs.txt [--set holdout]   # score 
 ## מגבלות ידועות
 
 - אין התחברות. הנציג בוחר את שמו מרשימת הנציגים שמנוהלת במסך הניהול, וקוד מנהל אחד מגן על השמירה שם. זו הגנה על דמו ציבורי מעריכה מקרית, לא ניהול משתמשים. במערכת אמיתית השם היה בא מההתחברות. מאותה סיבה הבדיקה שרק דרג 2 מתעד החלטת תלונה נשענת על הדרג של הנציג שנבחר בטופס: היא מתעדת מי אמר שהחליט, לא מי החליט. כי הדמו ציבורי, השרת מגביל את מספר הקריאות למודל ביום ואת מספר הפניות האמיתיות (לא דמו) ל-300.
-- שכבות חינמיות. Railway מרדים את ה-services כשאין שימוש, אז הבקשה הראשונה אחרי הפסקה איטית והאינדקס נבנה מחדש. Supabase משהה פרויקט חינמי אחרי בערך שבוע עם מעט מדי שאילתות. כדי שזה לא יקרה, workflow ב-GitHub Actions ([keep-supabase-awake.yml](.github/workflows/keep-supabase-awake.yml)) פונה ל-`/health` של ה-backend ב-main שלוש פעמים ביום. הפנייה מעירה את ה-backend, והוא קורא את הטבלאות מ-Supabase בעלייה. אין בו סודות, והוא נכשל (ו-GitHub שולח מייל) אם ה-backend לא מדווח `"storage": "database"`. אם הפרויקט בכל זאת הושהה, האפליקציה עובדת בזיכרון עד שמשחזרים אותו ומפעילים מחדש את ה-backend ([database.md](docs/wiki/database.md)).
+- שכבות חינמיות. Railway מרדים את ה-services כשאין שימוש, אז הבקשה הראשונה אחרי הפסקה איטית והאינדקס נבנה מחדש. Supabase משהה פרויקט חינמי אחרי בערך שבוע עם מעט מדי שאילתות, וכשאין שימוש ה-backend לא שולח למסד כלום (הוא קורא מהזיכרון). לכן workflow ב-GitHub Actions ([keep-supabase-awake.yml](.github/workflows/keep-supabase-awake.yml)) פונה שלוש פעמים ביום ל-`/health/db` של ה-backend ב-main וב-dev, וכל פנייה מריצה קריאה אחת מהמסד. אין בו סודות, והוא נכשל (ו-GitHub שולח מייל) אם התשובה היא לא `ok`. אם הפרויקט בכל זאת הושהה, האפליקציה עובדת בזיכרון עד שמשחזרים אותו ומפעילים מחדש את ה-backend ([database.md](docs/wiki/database.md)).
 - מאגר ידע קטן ובדיוני: ארבעה מסמכים באנגלית (29 עמודים) וחמישה מדריכים בעברית. הגישה מיועדת לסט מדריכים אמיתי, אבל לא נבדקה על אחד.
 - אין שביעות רצון לקוחות (CSAT) בדשבורד, כי אין נתוני סקר.
 - הסתרת פרטי המטופלים מבוססת על כללים: שם בלי מילה שמסמנת אותו עובר למודל, והמסד שומר את הטקסט המקורי. כל המטופלים בדמו בדיוניים.
@@ -252,7 +253,7 @@ python scripts/eval_complaints.py --from-log logs.txt [--set holdout]   # score 
 
 ```
 .github/workflows/
-  keep-supabase-awake.yml  wakes the main backend 3 times a day so Supabase doesn't pause
+  keep-supabase-awake.yml  3 times a day: GET /health/db on both backends, so Supabase doesn't pause
 backend/
   app/
     main.py          endpoints, startup (provider, pipeline, store)
