@@ -153,10 +153,22 @@ reporting under 21 CFR 803). Support sees these first. The app flags them; a per
 - `app/complaints.py`: the levels (`possible_complaint`, `potentially_reportable`), the decisions, a warning-word
   net in Hebrew and English (hurt, injury, repeat acquisition, wrong patient...) and `level_of()`, which turns the
   model's facts into a level. Same rule as urgency: the model extracts facts, code decides.
-- The classify call asks three more facts: `alleges_deficiency`, `patient_impact` (none, delay, possible_harm,
-  reported_harm) and `complaint_evidence` (a short quote). The model sees the masked text (app/phi.py).
+- The classify call asks four more facts: `alleges_deficiency`, `clinical_data_affected` (images, measurements,
+  a report or the patient's identity lost, changed or degraded, or ArteriQ stopping mid-case), `patient_impact`
+  (none, delay, possible_harm, reported_harm) and `complaint_evidence` (a short quote). The model sees the masked
+  text (app/phi.py).
 - `level_of`: alleged fault + possible or reported harm (or measurements that may be wrong) = possibly reportable;
-  alleged fault, a warning word or reported harm alone = possible complaint. The warning words only raise the level.
+  alleged fault that touched clinical data or a patient (a delay counts), a warning word, or reported harm alone =
+  possible complaint. A fault that touched neither (slowness, install, sign-in, licence, print layout, a PACS error
+  with nothing lost) is not flagged (decision 19). The warning words only raise the level.
+- Warning words are harm and repeat-imaging signals only (hurt, injury, dissection, repeat acquisition, extra
+  injection, wrong or another patient), not general fault words. A negation up to four words before a warning word
+  in the same sentence cancels it ("לא נפגע", "אף מטופל לא נפגע", "no injury", "didn't need to re-acquire");
+  "could not avoid", "no choice but", "לא הייתה ברירה" do not.
+- Labeled set `data/tickets/complaint_tickets.json` (26 fictional tickets, Hebrew and English, with the expected
+  facts and level). `tests/test_complaint_set.py` checks the code's half: correct facts + the net give the expected
+  level, no reportable ticket missed, no warning word on a ticket expected "none". `scripts/eval_complaints.py`
+  scores the model's half with GEMINI_API_KEY (misses on reportable tickets must be 0).
 - On create the warning-word net runs before the model, so a ticket is flagged even when the model is off or
   fails; a successful analysis replaces that with the model's facts plus the same net.
 - `POST /tickets/{id}/complaint-decision`: decision, rationale (20 to 2000 characters), by. Only an active Tier 2
@@ -170,5 +182,6 @@ reporting under 21 CFR 803). Support sees these first. The app flags them; a per
   the decision form), "תלונה לבדיקה" / "לדיווח" badges in the inbox, the filter under "more filters", and a
   dashboard card whose numbers open the inbox.
 - Limits: Tier 2 is self-declared (the app has no sign-in), so this records who said they decided, not who did.
-  The warning words don't read negation ("not injured" is flagged). A ticket can tell the model it is not a
+  The negation check reads only the four words before a warning word: "injured? No." stays flagged, and an
+  unusual negation can still be read as harm or miss one. A ticket can tell the model it is not a
   complaint; the warning words still run. The app is not a complaint-handling system and does not file reports.

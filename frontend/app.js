@@ -1111,7 +1111,9 @@ function complaintBox(t, refresh) {
         h("strong", {}, head)),
       !t.demo && h("button", { class: "btn small", onclick: () => complaintDialog(t, refresh) }, last ? "עדכון ההחלטה" : "תיעוד החלטה")),
     flagged && h("div", { class: "complaint-why small" },
-      h("p", {}, `מה המערכת זיהתה: ${c.alleges_deficiency ? "הפנייה מתארת תקלה או ליקוי במוצר" : "מילים שמחייבות בדיקה של אדם"}`
+      h("p", {}, `מה המערכת זיהתה: ${!c.alleges_deficiency ? "מילים שמחייבות בדיקה של אדם"
+        : c.clinical_data_affected ? "תקלה במוצר שפגעה בנתונים קליניים (תמונות, מדידות, דוח או זיהוי המטופל)"
+        : "תקלה או ליקוי במוצר"}`
         + ` · ${PATIENT_IMPACT[c.patient_impact] || PATIENT_IMPACT.none}`),
       c.evidence && h("blockquote", { class: "prose", dir: "auto" }, c.evidence),
       c.warning_words && c.warning_words.length > 0 && h("p", { class: "muted" }, `מילים שזוהו: ${c.warning_words.join(", ")}`)),
