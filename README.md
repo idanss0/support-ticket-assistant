@@ -111,6 +111,7 @@ flowchart LR
 | Endpoint | מה |
 |---|---|
 | `GET /health` | מצב השרת, האם יש מודל, האם האינדקס מוכן, איפה נשמר (מסד או זיכרון) |
+| `GET /health/db` | קריאה אחת מהמסד (select לקריאה בלבד, לכל היותר פעם בדקה). מחזיר רק `ok`, `error` או `none`. משמש את ה-workflow ששומר את Supabase ער |
 | `GET /meta` | נציגים, בתי חולים, גרסאות המוצר (והגרסה האחרונה של כל בית חולים) ומצבי תשובה לממשק |
 | `GET /tickets`, `POST /tickets` | רשימה עם סינון (כולל `complaint=flagged\|awaiting\|reportable\|decided`); פנייה חדשה (מריצה את זרימת ה-AI) |
 | `GET /tickets/{id}`, `PATCH /tickets/{id}` | קריאה, כולל `privacy`: אילו פרטים הוסתרו ומה המודל קיבל; עדכון סטטוס, סיווג, תשובה, נציג מטפל, גרסה מותקנת. סגירה של פנייה מסומנת בלי החלטת תלונה נדחית (400) |
@@ -138,7 +139,7 @@ flowchart LR
 | Frontend | HTML, CSS וקובץ JS אחד, בלי framework ובלי שלב build |
 | מסד נתונים | Supabase Postgres, psycopg 3 (SQL רגיל, בלי Supabase SDK) |
 | אחסון בענן | Railway (Docker), סביבות `dev` ו-`main` |
-| בדיקות | pytest: 403 בדיקות, בלי רשת, עם מודל מדומה |
+| בדיקות | pytest: 408 בדיקות, בלי רשת, עם מודל מדומה |
 
 המאגר הווקטורי הוא מערך numpy ולא ChromaDB כמו בתרגולים. עם 156 קטעים חיפוש מדויק לוקח מיקרו-שניות, ומסד וקטורי היה מוסיף תלות בלי להוסיף שום דבר אחר. להחליף ל-ChromaDB זה שינוי קטן ב-`VectorIndex` שב-`rag.py`. ראו [decisions.md](docs/wiki/decisions.md), סעיף 6.
 
@@ -174,7 +175,7 @@ python -m http.server 5500                              # open http://localhost:
 
 מתוך `backend/`:
 ```bash
-GEMINI_API_KEY= DATABASE_URL= python -m pytest -q        # 403 passed, 7 skipped
+GEMINI_API_KEY= DATABASE_URL= python -m pytest -q        # 408 passed, 7 skipped
 ```
 - הבדיקות מניחות שאין מודל ואין מסד נתונים. `app/main.py` טוען את `backend/.env`, אז עם מפתח אמיתי שם הבדיקות היו פונות ל-Gemini. הקידומת הריקה מונעת את זה, כי dotenv לא דורס משתנה שכבר מוגדר. ב-PowerShell: `$env:GEMINI_API_KEY=""; $env:DATABASE_URL=""; python -m pytest -q`.
 - `backend/pytest.ini` מוסיף את `backend/` לנתיב החיפוש, אז גם `pytest` לבד עובד, כל עוד מריצים מתוך `backend/`.
@@ -257,7 +258,7 @@ python scripts/eval_complaints.py --from-log data/eval/complaints_run2_gemini_20
 ## מגבלות ידועות
 
 - אין התחברות. הנציג בוחר את שמו מרשימת הנציגים שמנוהלת במסך הניהול, וקוד מנהל אחד מגן על השמירה שם. זו הגנה על דמו ציבורי מעריכה מקרית, לא ניהול משתמשים. במערכת אמיתית השם היה בא מההתחברות. מאותה סיבה הבדיקה שרק דרג 2 מתעד החלטת תלונה נשענת על הדרג של הנציג שנבחר בטופס: היא מתעדת מי אמר שהחליט, לא מי החליט. כי הדמו ציבורי, השרת מגביל את מספר הקריאות למודל ביום ואת מספר הפניות האמיתיות (לא דמו) ל-300.
-- שכבות חינמיות. Railway מרדים את ה-services כשאין שימוש, אז הבקשה הראשונה אחרי הפסקה איטית והאינדקס נבנה מחדש. Supabase משהה פרויקט חינמי אחרי בערך שבוע עם מעט מדי שאילתות. כדי שזה לא יקרה, workflow ב-GitHub Actions ([keep-supabase-awake.yml](.github/workflows/keep-supabase-awake.yml)) פונה ל-`/health` של ה-backend ב-main שלוש פעמים ביום. הפנייה מעירה את ה-backend, והוא קורא את הטבלאות מ-Supabase בעלייה. אין בו סודות, והוא נכשל (ו-GitHub שולח מייל) אם ה-backend לא מדווח `"storage": "database"`. אם הפרויקט בכל זאת הושהה, האפליקציה עובדת בזיכרון עד שמשחזרים אותו ומפעילים מחדש את ה-backend ([database.md](docs/wiki/database.md)).
+- שכבות חינמיות. Railway מרדים את ה-services כשאין שימוש, אז הבקשה הראשונה אחרי הפסקה איטית והאינדקס נבנה מחדש. Supabase משהה פרויקט חינמי אחרי בערך שבוע עם מעט מדי שאילתות, וכשאין שימוש ה-backend לא שולח למסד כלום (הוא קורא מהזיכרון). לכן workflow ב-GitHub Actions ([keep-supabase-awake.yml](.github/workflows/keep-supabase-awake.yml)) פונה שלוש פעמים ביום ל-`/health/db` של ה-backend ב-main וב-dev, וכל פנייה מריצה קריאה אחת מהמסד. אין בו סודות, והוא נכשל (ו-GitHub שולח מייל) אם התשובה היא לא `ok`. אם הפרויקט בכל זאת הושהה, האפליקציה עובדת בזיכרון עד שמשחזרים אותו ומפעילים מחדש את ה-backend ([database.md](docs/wiki/database.md)).
 - מאגר ידע קטן ובדיוני: ארבעה מסמכים באנגלית (29 עמודים) וחמישה מדריכים בעברית. הגישה מיועדת לסט מדריכים אמיתי, אבל לא נבדקה על אחד.
 - אין שביעות רצון לקוחות (CSAT) בדשבורד, כי אין נתוני סקר.
 - הסתרת פרטי המטופלים מבוססת על כללים: שם בלי מילה שמסמנת אותו עובר למודל, והמסד שומר את הטקסט המקורי. כל המטופלים בדמו בדיוניים.
@@ -268,7 +269,7 @@ python scripts/eval_complaints.py --from-log data/eval/complaints_run2_gemini_20
 
 ```
 .github/workflows/
-  keep-supabase-awake.yml  wakes the main backend 3 times a day so Supabase doesn't pause
+  keep-supabase-awake.yml  3 times a day: GET /health/db on both backends, so Supabase doesn't pause
 backend/
   app/
     main.py          endpoints, startup (provider, pipeline, store)
