@@ -29,6 +29,7 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
+from . import phi
 from .llm import ModelError, Provider, schema_obj
 from .rag import DOC_SHORT, Pipeline, _language_problem
 
@@ -249,6 +250,11 @@ FILL_SCHEMA = schema_obj({
 }, ["reply", "used_chunks"])
 
 
+# The requester's name never goes to the model: the prompt gives this marker as the name, and the code puts the
+# real name in its place after the model's reply (app/phi.py has the reason).
+REQUESTER_MARK = "@@REQUESTER@@"
+
+
 def _safe(text: str) -> str:
     return text.replace("<", "‹").replace(">", "›")
 
@@ -335,6 +341,8 @@ class TemplateFiller:
     def _prompt(template: Template, ticket, values: dict, refs: dict) -> tuple[str, str]:
         notes = MISSING["he" if ticket.language == "he" else "en"]
         shown = {k: (v if v else f"UNKNOWN (note: {notes[k]})") for k, v in values.items() if k != "steps"}
+        if values.get("requester"):
+            shown["requester"] = REQUESTER_MARK + " (write it exactly like this; the real name is put in later)"
         system = FILL_SYSTEM.format(
             language="Hebrew" if ticket.language == "he" else "English",
             steps_rule=(STEPS_WITH_PASSAGES if refs else STEPS_NO_PASSAGES) + f' The bracket note for steps is "{notes["steps"]}".',
@@ -342,7 +350,7 @@ class TemplateFiller:
         passages = "\n\n".join(f"[{r}] {DOC_SHORT.get(c['doc_id'], c['doc'])}, page {c['page']}, section {c['section']}\n"
                                f"{c['title']}\n{c['text']}" for r, c in refs.items())
         # < and > in the ticket or the template could close a tag early, so they are swapped (as in gaps.py)
-        user = (f"<template>\n{_safe(template.body)}\n</template>\n\n<ticket>\n{_safe(ticket.text)}\n</ticket>"
+        user = (f"<template>\n{_safe(template.body)}\n</template>\n\n<ticket>\n{_safe(phi.masked(ticket.text, ticket.language))}\n</ticket>"
                 + (f"\n\n<passages>\n{passages}\n</passages>" if refs else ""))
         return system, user
 
@@ -360,6 +368,7 @@ class TemplateFiller:
     @staticmethod
     def _finish(out: dict, refs: dict, values: dict, language: str) -> dict:
         reply = str(out.get("reply") or "").strip()[:4000]
+        reply = reply.replace(REQUESTER_MARK, values.get("requester") or MISSING["he" if language == "he" else "en"]["requester"])
         used = [r for r in out.get("used_chunks") or [] if r in refs]
         for r in re.findall(r"\[(c\d+)\]", reply):
             if r in refs and r not in used:

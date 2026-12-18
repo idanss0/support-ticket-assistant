@@ -6,7 +6,7 @@ Schema file: `backend/db/schema.sql` (applied as a Supabase migration, never by 
 ## Tables
 | Table | One row per | Notes |
 |---|---|---|
-| tickets | ticket | text, requester (name, site, phone, email), product_version (ArteriQ version at the site, '' = unknown), opened_by / assigned_to (agent ids), status, category, urgency, answer, answer status, resolution (text, resolution_code, resolved_by), sources / retrieved chunks / history / work notes as jsonb |
+| tickets | ticket | text, requester (name, site, phone, email), product_version (ArteriQ version at the site, '' = unknown), opened_by / assigned_to (agent ids), status, category, urgency, answer, answer status, resolution (text, resolution_code, resolved_by), sources / retrieved chunks / history / work notes as jsonb, complaint_ai (the possible-complaint flag) and complaint_decisions (Tier 2 decisions, append-only) as jsonb |
 | feedback | "helpful / not helpful" click | ticket_id, helpful, comment, created_at. The ticket shows the latest click. |
 | escalations | handoff to Tier 2 | ticket_id, tier, reason, note, created_at. The ticket shows the latest one. |
 | agents | support agent | id (a01...), name, tier 1/2, email, active. Never deleted, only deactivated. Empty table -> the 5 default agents are saved on start. |
@@ -69,6 +69,12 @@ Added on 2026-12-17 for attachments, first on `dev` (migration dev_ticket_attach
 for app_dev). On `public` the same way with app_main (migration public_attachments), applied on Idan's OK just before the merge to main on Dec 17. Why bytea and not
 Supabase Storage: Storage needs the service key, which only Idan can copy, and the files are small and few
 (10MB each, 10 a ticket, 100MB a schema; the whole database was 15MB of the free 500MB when this was added).
+
+Columns added on 2026-12-18 for the possible regulatory complaint flag (decision 18): tickets.complaint_ai (jsonb,
+null until the ticket is created or analyzed) and tickets.complaint_decisions (jsonb not null default '[]'). On
+`dev` first (migration dev_complaint_flag). Add them to `public` just before the merge to main, or every write of
+a ticket on main fails. Demo tickets saved before them get a flag and decisions on start (backend/app/demo.py,
+the same ones every time), written back once.
 
 ## Reset the demo data
 In the SQL editor: `truncate dev.tickets cascade;` (or `public.tickets` for main), then restart the backend:

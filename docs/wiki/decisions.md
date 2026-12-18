@@ -190,3 +190,36 @@ Confirmed by Idan on 2026-12-16.
    rule: the UI is right to left, so short English items sit on the right edge with everything else; long English
    paragraphs keep the left edge, where English is read. One CSS block at the end of style.css. The page chips
    inside an answer are left out of the count, so an English answer with Hebrew chips stays left to right.
+
+17. Patient details hidden before the model (2026-12-18, Idan approved the plan with its defaults). The app runs
+   on Gemini's free tier, whose terms (effective 2026-03-23) say content may be used to improve Google's products,
+   human reviewers may read it, and personal or sensitive information should not be sent. A support ticket from a
+   cath lab often names the patient. Masking by rules in code was chosen over a second model (that would send the
+   text out to find what not to send out) and over blocking the ticket (the agent still needs an answer). The
+   ticket keeps what the customer wrote, because the agent needs it to call back or find the study; only the copy
+   going to the model is masked, and the screen shows kinds and counts, never the values. Numbered tags rather
+   than one "[hidden]" so "the same patient" survives. The requester's name in a template fill is a marker the code
+   fills afterwards. Known limit: rules miss a name with no cue word; the screen says so.
+
+18. Possible regulatory complaint flag (2026-12-18, Idan approved the plan with its defaults). Under the FDA QMSR
+   (in force 2026-02-02, 21 CFR 820.35(a) with ISO 13485:2016 8.2.2) a customer report of a fault in the device is
+   a complaint that needs a recorded decision, and some must be reported (21 CFR 803). Missing one costs far more
+   than a needless check, so the flag leans wide and a person always decides. Two levels, "possible complaint" and
+   "possibly reportable", from facts the model extracts and a rule in code, plus a warning-word net that works
+   without the model. Only Tier 2 records the decision, with a reason of at least 20 characters, enforced on the
+   server by the agent's tier (self-declared, the app has no sign-in). A flagged ticket can't be closed before a
+   decision. Decisions are append-only. The demo history has flags and decisions so the dashboard card has data.
+   Not taken: scanning text attachments (they never go to the model), a separate complaint record or report form
+   (that belongs in the company's QMS, not the support tool), and a model call just for this (it rides on the
+   classify call, so no extra cost). Cost of leaning wide: many product-fault tickets will wait for Tier 2 before
+   they close; worth measuring on real traffic before keeping the block.
+19. Narrower complaint flag (2026-12-18, Idan asked to fix the flag). Under decision 18 the demo history flagged
+   221 of 400 tickets and the warning words read "לא נפגע" as harm; a flag on over half the tickets stops meaning
+   anything, and Tier 2 would learn to click through it. Now an alleged fault is a possible complaint only when it
+   touched clinical data (images, measurements, a report, the patient's identity, ArteriQ stopping mid-case) or a
+   patient; warning words are harm and repeat-imaging signals, and a negation just before one cancels it. The
+   primary metric stays zero misses on reportable tickets (labeled set, tests/test_complaint_set.py). Honest
+   limit: the regulation's definition is wider (any allegation of a deficiency is a complaint), so this narrowing
+   is a choice in ArteriQ's fictional procedure, not what 820.35 says. A routine fault that is a complaint can still
+   be recorded by Tier 2 from the ticket ("not flagged" is not "not a complaint"). Not taken: a separate model call
+   to judge negation (cost, and the code net has to work without the model).

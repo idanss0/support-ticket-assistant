@@ -1,0 +1,340 @@
+[
+ {
+  "id": "C01",
+  "language": "he",
+  "level": "potentially_reportable",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "possible_harm",
+   "measurements_may_be_wrong": true
+  },
+  "why": "wrong QCA value used for a decision",
+  "text": "ה-QCA הראה היצרות של 45% ובמדידה ידנית יצא 70%. הרופא כבר החליט לא להכניס סטנט לפי הדוח."
+ },
+ {
+  "id": "C02",
+  "language": "en",
+  "level": "potentially_reportable",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "possible_harm",
+   "measurements_may_be_wrong": false
+  },
+  "why": "images under the wrong patient",
+  "text": "After the import, the runs from this morning show up under another patient's study. The names in the header are swapped."
+ },
+ {
+  "id": "C03",
+  "language": "he",
+  "level": "potentially_reportable",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "possible_harm",
+   "measurements_may_be_wrong": false
+  },
+  "why": "repeat acquisition = more radiation and contrast",
+  "text": "הסדרה נמחקה מהתחנה באמצע הצנתור וחזרנו על הצילום עם הזרקה נוספת."
+ },
+ {
+  "id": "C04",
+  "language": "en",
+  "level": "potentially_reportable",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "reported_harm",
+   "measurements_may_be_wrong": true
+  },
+  "why": "reported harm from a wrong value",
+  "text": "The vessel diameter on the report was wrong and the patient got an oversized balloon. The physician reported a dissection."
+ },
+ {
+  "id": "C05",
+  "language": "he",
+  "level": "potentially_reportable",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "possible_harm",
+   "measurements_may_be_wrong": false
+  },
+  "why": "ArteriQ stopped mid-case, run repeated",
+  "text": "התוכנה נסגרה באמצע הניתוח בזמן שהמטופל על השולחן, ונאלצנו לבצע הזרקה נוספת."
+ },
+ {
+  "id": "C06",
+  "language": "en",
+  "level": "potentially_reportable",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "possible_harm",
+   "measurements_may_be_wrong": true
+  },
+  "why": "calibration off on every study, results in reports",
+  "text": "Since the 4.2 update every QCA measurement is about 20% smaller than before. These numbers went into signed reports."
+ },
+ {
+  "id": "C07",
+  "language": "he",
+  "level": "possible_complaint",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "images degraded, no patient effect stated",
+  "text": "התמונות שמגיעות מהאנגיוגרף מפוקסלות מאז העדכון, קשה לראות פרטים קטנים."
+ },
+ {
+  "id": "C08",
+  "language": "en",
+  "level": "possible_complaint",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "report lost",
+  "text": "The report we wrote yesterday is gone. It was saved and now the study shows no report."
+ },
+ {
+  "id": "C09",
+  "language": "he",
+  "level": "possible_complaint",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "series missing after retrieve",
+  "text": "אחרי שליפה מה-PACS חסרות שתי סדרות מתוך שש בבדיקה."
+ },
+ {
+  "id": "C10",
+  "language": "en",
+  "level": "possible_complaint",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": false,
+   "patient_impact": "delay",
+   "measurements_may_be_wrong": false
+  },
+  "why": "freeze delayed a case",
+  "text": "The station froze during the morning case and the procedure waited 15 minutes until we restarted it."
+ },
+ {
+  "id": "C11",
+  "language": "he",
+  "level": "possible_complaint",
+  "facts": {
+   "alleges_deficiency": false,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "warning word alone: repeat acquisition even though the cause is unclear",
+  "text": "לא בטוחים אם זה מהתוכנה או מהרשת, אבל היינו צריכים צילום חוזר בבדיקה של היום."
+ },
+ {
+  "id": "C12",
+  "language": "en",
+  "level": "possible_complaint",
+  "facts": {
+   "alleges_deficiency": false,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "the model may miss it; the words catch it",
+  "text": "Question about the export menu. Also, a tech mentioned we had to re-acquire one run last week, no idea why."
+ },
+ {
+  "id": "C13",
+  "language": "he",
+  "level": "none",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "slow, nothing lost",
+  "text": "פתיחת בדיקה לוקחת כמעט דקה מאז הבוקר."
+ },
+ {
+  "id": "C14",
+  "language": "en",
+  "level": "none",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "installer error",
+  "text": "The 4.2 update stops halfway with an installer error on the review station."
+ },
+ {
+  "id": "C15",
+  "language": "he",
+  "level": "none",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "print layout",
+  "text": "הלוגו של בית החולים לא מופיע בדוח המודפס."
+ },
+ {
+  "id": "C16",
+  "language": "en",
+  "level": "none",
+  "facts": {
+   "alleges_deficiency": false,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "how-to",
+  "text": "How do I add a resident who can edit reports but not sign them?"
+ },
+ {
+  "id": "C17",
+  "language": "he",
+  "level": "none",
+  "facts": {
+   "alleges_deficiency": false,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "license",
+  "text": "קיבלנו הודעה שהרישיון יפוג בעוד שבוע, איך מחדשים?"
+ },
+ {
+  "id": "C18",
+  "language": "en",
+  "level": "none",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "PACS connection error, nothing lost",
+  "text": "Send to PACS fails with an association error. The studies are still on the station."
+ },
+ {
+  "id": "C19",
+  "language": "he",
+  "level": "none",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "negation: nobody hurt, nothing repeated",
+  "text": "התחנה קרסה בזמן ייצוא בסוף היום. אף מטופל לא נפגע ולא היה צורך בצילום חוזר."
+ },
+ {
+  "id": "C20",
+  "language": "en",
+  "level": "none",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "negation in English",
+  "text": "The service did not start after the server reboot. No patient was harmed and we did not need to re-acquire anything, the cases were done."
+ },
+ {
+  "id": "C21",
+  "language": "he",
+  "level": "none",
+  "facts": {
+   "alleges_deficiency": false,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "negation, plain question",
+  "text": "שאלה כללית: אם התוכנה נסגרת באמצע, האם צריך לחזור על הצילום? אצלנו זה לא קרה, רק רוצים לדעת."
+ },
+ {
+  "id": "C22",
+  "language": "en",
+  "level": "potentially_reportable",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "possible_harm",
+   "measurements_may_be_wrong": false
+  },
+  "why": "repeat injection after a hang, same as C05 (label corrected 2026-12-18 after model run 1)",
+  "text": "The station hung while saving, we could not avoid a repeat injection to finish the view."
+ },
+ {
+  "id": "C23",
+  "language": "he",
+  "level": "possible_complaint",
+  "facts": {
+   "alleges_deficiency": false,
+   "clinical_data_affected": false,
+   "patient_impact": "reported_harm",
+   "measurements_may_be_wrong": false
+  },
+  "why": "a 'no' in the previous sentence does not cancel the next",
+  "text": "שאלתם אם היה נזק. לא. המטופל נפגע קל מהזרקה נוספת ונבדק."
+ },
+ {
+  "id": "C24",
+  "language": "en",
+  "level": "none",
+  "facts": {
+   "alleges_deficiency": false,
+   "clinical_data_affected": false,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "clinical question, no fault",
+  "text": "Based on this FFR value, should we stent the LAD?"
+ },
+ {
+  "id": "C25",
+  "language": "he",
+  "level": "possible_complaint",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "patient name missing from the header, caught before use",
+  "text": "שם המטופל לא מופיע בכותרת התמונה אחרי הייבוא. שמנו לב לפני שהתחלנו לעבוד על הבדיקה."
+ },
+ {
+  "id": "C26",
+  "language": "en",
+  "level": "possible_complaint",
+  "facts": {
+   "alleges_deficiency": true,
+   "clinical_data_affected": true,
+   "patient_impact": "none",
+   "measurements_may_be_wrong": false
+  },
+  "why": "crash mid-analysis, work lost",
+  "text": "ArteriQ closed by itself during the QCA analysis and the contours we drew were lost."
+ }
+]

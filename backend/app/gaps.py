@@ -23,6 +23,7 @@ from typing import Optional
 
 import numpy as np
 
+from . import phi
 from .llm import ModelError, Provider, schema_obj
 from .similar import TicketVectors
 
@@ -149,7 +150,7 @@ class GapAdvisor:
             for n, g in todo:
                 newest = sorted(g, key=lambda t: t.created_at, reverse=True)[:MAX_TICKETS_IN_PROMPT]
                 # a customer's text can't close the tag and pose as a new group or new instructions
-                body = "\n".join(f"<ticket>\n{_clean(t.text, TICKET_CHARS).replace('<', '‹').replace('>', '›')}\n</ticket>"
+                body = "\n".join(f"<ticket>\n{_clean(phi.masked(t.text, t.language), TICKET_CHARS).replace('<', '‹').replace('>', '›')}\n</ticket>"
                                   for t in newest)
                 parts.append(f'<group n="{n}" tickets="{len(g)}">\n{body}\n</group>')
             try:

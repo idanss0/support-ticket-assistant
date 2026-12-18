@@ -7,6 +7,7 @@ frontend (static SPA)  --HTTP-->  backend (FastAPI)
                                     |- kb.py        document chunks + BM25 keyword search (+ Hebrew glossary, Hebrew prefixes)
                                     |- llm.py       Gemini over REST (generate JSON, embed), FakeProvider for tests
                                     |- rag.py       VectorIndex + hybrid retrieval + classify + answer
+                                    |- phi.py       hides patient details before any text goes to the model
                                     '- main.py      endpoints
 ```
 
@@ -124,3 +125,63 @@ Screens (ideas taken from Zendesk and Jira, not a copy):
 - New ticket: subject, description and a file picker; the files go up one by one after the ticket is saved.
 - Inbox: a table from 1000px wide (number, subject with requester, urgency, status, SLA, handler, updated), cards
   below; an SLA badge on open tickets; sort by last update and by closest to an SLA breach.
+
+## Patient details hidden before the model (2026-12-18)
+`app/phi.py` finds patient details in ticket text by rules and replaces them with numbered tags before the text
+reaches Gemini: name, Israeli ID (a cue word, or 9 digits that pass the check digit), record or accession number,
+date of birth (only after a birth cue; procedure dates stay), phone, email and DICOM study UIDs (standard UIDs that
+start with 1.2.840.10008. stay). Hebrew tickets get Hebrew tags (`[שם 1]`, `[ת״ז 1]`), English tickets English
+tags (`[NAME 1]`). The same value gets the same tag, so the model can still tell "the same patient" from "another".
+
+Where it applies, every place ticket text goes to the model: analysis (`main.model_text`, also the held-out run),
+gap names (`gaps.py`), the similar-ticket vector when a ticket has no search query yet (`similar.py`), the template
+fill (`reply_templates.py`; the requester's name goes as `@@REQUESTER@@` and code puts the name back after the
+fill) and hybrid search (`/kb/search`, the query is masked before it is embedded). Attachments never go to the
+model. The ticket keeps the original text; nothing new is stored. `GET /tickets/{id}` adds `privacy`:
+`found` (kind, count, Hebrew label, never the values) and `model_text` (what the model got, empty when nothing
+was found). The ticket page shows a closed "פרטי מטופל הוסתרו" line under the text that opens the model's copy.
+
+Limits: rules, not a trained model, so a name without a cue ("דוד כהן התקשר") or a detail written in an unusual
+way can pass. Analyses saved before this change were made from the full text. `tests/test_phi.py` has a guard that
+records every call to a fake model across all five paths and fails if a patient detail from the ticket is in it.
+
+## Possible regulatory complaints (2026-12-18)
+A medical device maker has to treat a customer report of a fault in the device as a complaint, record a decision
+on it and decide whether it must be reported (FDA QMSR, 21 CFR 820.35(a), which brings in ISO 13485:2016 8.2.2;
+reporting under 21 CFR 803). Support sees these first. The app flags them; a person decides (decision 18).
+
+- `app/complaints.py`: the levels (`possible_complaint`, `potentially_reportable`), the decisions, a warning-word
+  net in Hebrew and English (hurt, injury, repeat acquisition, wrong patient...) and `level_of()`, which turns the
+  model's facts into a level. Same rule as urgency: the model extracts facts, code decides.
+- The classify call asks four more facts: `alleges_deficiency`, `clinical_data_affected` (images, measurements,
+  a report or the patient's identity lost, changed or degraded, or ArteriQ stopping mid-case), `patient_impact`
+  (none, delay, possible_harm, reported_harm) and `complaint_evidence` (a short quote). The model sees the masked
+  text (app/phi.py).
+- `level_of`: alleged fault + possible or reported harm (or measurements that may be wrong) = possibly reportable;
+  alleged fault that touched clinical data or a patient (a delay counts), a warning word, or reported harm alone =
+  possible complaint. A fault that touched neither (slowness, install, sign-in, licence, print layout, a PACS error
+  with nothing lost) is not flagged (decision 19). The warning words only raise the level.
+- Warning words are harm and repeat-imaging signals only (hurt, injury, dissection, repeat acquisition, extra
+  injection, wrong or another patient), not general fault words. A negation up to four words before a warning word
+  in the same sentence cancels it ("לא נפגע", "אף מטופל לא נפגע", "no injury", "didn't need to re-acquire");
+  "could not avoid", "no choice but", "לא הייתה ברירה" do not.
+- Labeled set `data/tickets/complaint_tickets.json` (26 fictional tickets, Hebrew and English, with the expected
+  facts and level). `tests/test_complaint_set.py` checks the code's half: correct facts + the net give the expected
+  level, no reportable ticket missed, no warning word on a ticket expected "none". `scripts/eval_complaints.py`
+  scores the model's half with GEMINI_API_KEY (misses on reportable tickets must be 0).
+- On create the warning-word net runs before the model, so a ticket is flagged even when the model is off or
+  fails; a successful analysis replaces that with the model's facts plus the same net.
+- `POST /tickets/{id}/complaint-decision`: decision, rationale (20 to 2000 characters), by. Only an active Tier 2
+  agent (403 otherwise); demo tickets refused; up to 20 decisions a ticket, never edited or deleted; the last one
+  counts. A person can record a complaint on a ticket the flag missed.
+- `PATCH /tickets/{id}` refuses to close a flagged ticket with no decision (400).
+- `GET /tickets?complaint=flagged|awaiting|reportable|decided`; each row carries `complaint` (state). The dashboard
+  ignores this filter and shows a card instead (`complaints`: flagged, awaiting, reportable, how often Tier 2
+  agreed with the flag, and complaints people recorded that the flag missed).
+- Screen: a box at the top of the ticket (level, patient impact, the quote, warning words, decision history and
+  the decision form), "תלונה לבדיקה" / "לדיווח" badges in the inbox, the filter under "more filters", and a
+  dashboard card whose numbers open the inbox.
+- Limits: Tier 2 is self-declared (the app has no sign-in), so this records who said they decided, not who did.
+  The negation check reads only the four words before a warning word: "injured? No." stays flagged, and an
+  unusual negation can still be read as harm or miss one. A ticket can tell the model it is not a
+  complaint; the warning words still run. The app is not a complaint-handling system and does not file reports.

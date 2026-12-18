@@ -709,3 +709,77 @@ Read by hand:
   ticket's version is 4.2.2, and has a garbled word ("לesל"). Known weak spot, now in a new way.
 - T24: asks for details, as in run 20; one garbled word ("קוד השג הודעה").
 - H44: still stretches article 4.1 (4 of 4 runs).
+
+## Complaint flag, run 1: the model on the labeled set (dev, 2026-12-18, gemini-3.5-flash-lite)
+The 26 fictional tickets in data/tickets/complaint_tickets.json, triage step only (one call each, masked text), run
+on dev start with CLASSIFY_COMPLAINTS_ON_START=1 and scored with `scripts/eval_complaints.py --from-log`. Flag back
+to 0 after the run. 26 of 26 answered, no model errors.
+
+| expected \ got | none | possible complaint | possibly reportable |
+|---|---|---|---|
+| none (10) | 8 | 2 | 0 |
+| possible complaint (10) | 0 | 5 | 5 |
+| possibly reportable (6) | 0 | 0 | 6 |
+
+- Primary metric: reportable tickets missed 0 of 6. Every expected complaint was flagged (16 of 16).
+- False flags on non-complaints: 2 of 10, C13 (slow study opening) and C18 (PACS send error, studies still on
+  the station). In both the model set patient_impact to "delay" with no patient waiting, and under the rule any
+  delay counts as touching a patient.
+- Raised a level: 5 of the 10 possible complaints came out possibly reportable (C07 pixelated images, C09 missing
+  series, C11 unexplained repeat acquisition, C22 repeat injection after a hang, C25 patient name missing). The
+  model reads lost or degraded image data as possible harm. For C22 the label is the weak side: it is the same
+  situation as C05 (extra injection after ArteriQ failed), which is labeled reportable. C25 is arguable too
+  (missing patient identity).
+- Flag rate on the set: 18 of 26 (expected 16). Possibly reportable 11 (expected 6).
+- One run of a non-deterministic model on 26 tickets. Not enough to promise anything beyond "no misses here".
+- Proposed next step, not done: count "delay" only when a patient or procedure was actually held up (the classify
+  call already has procedure_in_progress), and say in the prompt that slowness or a failed send with nothing lost
+  is "none". Fix the C22 label. Then run the set again.
+
+## Complaint flag, run 2: after the patient-impact fix, with a held-out set (dev, 2026-12-18, gemini-3.5-flash-lite)
+What changed since run 1 (commit 140efa4, Idan chose to fix both problems):
+- The classify prompt defines patient_impact more tightly. "delay" only when a patient or procedure actually
+  waited. Lost or degraded data (pixelated images, missing series or measurements, wrong date, missing name) with
+  no stated effect on a decision, no repeat imaging and no patient held up is "none". Slowness, or a slow or
+  failed send with nothing lost, is "none". "possible_harm" names a wrong result used for a decision, wrong-patient
+  data, a repeated acquisition or injection, or a procedure that went on without a needed image.
+- Label correction made after seeing run 1's results: C22 (repeat injection after a hang) moved from possible
+  complaint to possibly reportable, to match C05. This makes the tuning set easier to score well on, so it is
+  named here.
+- New held-out set data/tickets/complaint_holdout.json: 8 fictional tickets (2 reportable, 3 possible, 3 none;
+  4 Hebrew, 4 English), written and labeled before the prompt change and not used while tuning. Same author as
+  the prompt, so it is less independent than a set written by someone else.
+
+One startup run on dev at 13:45-13:50 UTC (34 calls), flag back to 0 afterwards. 34 of 34 answered, no errors.
+Scored with `scripts/eval_complaints.py --from-log ... --set tuning|holdout`.
+
+Tuning set (26, the set the prompt was tuned on):
+
+| expected \ got | none | possible complaint | possibly reportable |
+|---|---|---|---|
+| none (10) | 10 | 0 | 0 |
+| possible complaint (9) | 0 | 6 | 3 |
+| possibly reportable (7) | 0 | 0 | 7 |
+
+Held-out set (8, not seen while tuning):
+
+| expected \ got | none | possible complaint | possibly reportable |
+|---|---|---|---|
+| none (3) | 3 | 0 | 0 |
+| possible complaint (3) | 0 | 3 | 0 |
+| possibly reportable (2) | 0 | 0 | 2 |
+
+- Primary metric: reportable missed 0 of 7 (tuning) and 0 of 2 (held-out).
+- False flags on non-complaints: 0 of 10 and 0 of 3 (run 1: 2 of 10). C13 and C18 now come back as "none".
+- The held-out patient-waited ticket (CH5) still came back as delay and possible complaint, so the narrower
+  "delay" did not lose the real case.
+- Raised a level on the tuning set: 3 of 9 (run 1: 5 of 10). Fixed: C07 pixelated images, C09 missing series,
+  C25 missing patient name. Still raised: C11 (repeat acquisition, cause unclear). Newly raised: C12 (a passing
+  "had to re-acquire one run", cause unknown) and C23 (patient lightly hurt by an extra injection, no fault named).
+  C11 and C12 follow from the new prompt wording, which counts a repeated acquisition as possible harm, and the
+  model also reads them as alleging a fault. The labels say an unexplained repeat is a possible complaint, not a
+  reportable candidate. Both readings can be defended; raising is the cautious direction for a reporting process,
+  and labels were not changed to match.
+- Flag rate: 16 of 26 (expected 16) and 5 of 8 (expected 5). Possibly reportable 10 of 26 (expected 7).
+- Limits: one run of a non-deterministic model; 8 held-out tickets is a small sample, so 8 of 8 means "no
+  problems seen", not a measured accuracy.

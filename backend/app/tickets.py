@@ -93,6 +93,25 @@ class Event(BaseModel):
     text: str
 
 
+class ComplaintAI(BaseModel):
+    """What triage found about a possible complaint (app/complaints.py). Set again on every analysis."""
+    level: Literal["none", "possible_complaint", "potentially_reportable"] = "none"
+    alleges_deficiency: bool = False
+    clinical_data_affected: bool = False  # images, measurements, reports or patient identity lost, wrong or degraded
+    patient_impact: Literal["none", "delay", "possible_harm", "reported_harm"] = "none"
+    evidence: str = ""                 # a short quote from the text the model saw
+    warning_words: list[str] = []      # words the code net found (app/complaints.py)
+    at: datetime
+
+
+class ComplaintDecision(BaseModel):
+    """A Tier 2 agent's decision on a possible complaint. Only added, never edited or deleted; the last one counts."""
+    decision: Literal["complaint_reportable", "complaint_not_reportable", "not_complaint"]
+    rationale: str
+    by: str                            # agent id, Tier 2
+    at: datetime
+
+
 class Note(BaseModel):
     """An internal work note on a ticket: never part of the answer to the customer. Notes are only added, never
     edited or deleted (like an audit log). kind: note (free text), waiting (what the customer was asked for when the
@@ -146,6 +165,8 @@ class Ticket(BaseModel):
     events: list[Event] = []
     notes: list[Note] = []       # internal work notes, oldest first
     attachments: list[Attachment] = []  # files on the ticket (app/attachments.py), oldest first
+    complaint_ai: Optional[ComplaintAI] = None   # possible regulatory complaint, from triage
+    complaint_decisions: list[ComplaintDecision] = []  # Tier 2 decisions, oldest first
     # filled when the ticket is resolved (required then), cleared when it is opened again
     resolution: str = ""         # what fixed it, written by the agent who closed the ticket
     resolution_code: Optional[str] = None  # one of RESOLUTION_CODES
@@ -360,6 +381,33 @@ class TicketStore:
             self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
         return len(changed)
 
+    def fill_demo_complaints(self, fill) -> int:
+        """Demo tickets get their complaint flag and decisions from fill(t) (app/demo.py complaint_for,
+        deterministic per ticket id). Run on every start, so a change to the rule reaches the stored demo history;
+        a ticket whose flag and decisions come out the same (times aside) is left as it was and not written.
+        Demo tickets refuse decisions from people, so nothing typed is lost. Returns how many changed."""
+        kinds = ("complaint_flag", "complaint_decision")
+
+        def gist(t):
+            c = t.complaint_ai.model_dump(exclude={"at"}) if t.complaint_ai else None
+            return c, [(d.decision, d.by, d.rationale) for d in t.complaint_decisions]
+
+        changed = []
+        for t in (x for x in self._tickets.values() if x.demo):
+            old = (t.complaint_ai, t.complaint_decisions, t.events)
+            had = t.complaint_ai is not None
+            before = gist(t)
+            t.complaint_ai, t.complaint_decisions = None, []
+            t.events = [e for e in t.events if e.type not in kinds]
+            fill(t)
+            if had and gist(t) == before:
+                t.complaint_ai, t.complaint_decisions, t.events = old
+            else:
+                changed.append(t)
+        if changed:
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+        return len(changed)
+
     def attachment_bytes(self) -> int:
         return sum(a.size for t in self._tickets.values() for a in t.attachments)
 
@@ -538,6 +586,26 @@ class TicketUpdate(_PeopleChecks):
     @classmethod
     def _resolver(cls, v):
         return None if v is None else clean_agent(v)
+
+
+class ComplaintDecisionIn(BaseModel):
+    """POST /tickets/{id}/complaint-decision. The server also checks that `by` is a Tier 2 agent."""
+    decision: Literal["complaint_reportable", "complaint_not_reportable", "not_complaint"]
+    rationale: str = Field(min_length=1, max_length=2000)
+    by: str = Field(min_length=1, max_length=40)
+
+    @field_validator("by")
+    @classmethod
+    def _by(cls, v):
+        v = clean_agent(v)
+        if not v:
+            raise ValueError("by: required, one of the active agents")
+        return v
+
+    @field_validator("rationale")
+    @classmethod
+    def _rationale(cls, v):
+        return v.strip()
 
 
 class NoteIn(BaseModel):
