@@ -128,3 +128,9 @@ create index if not exists attachments_ticket_idx on attachments(ticket_id);
 alter table attachments enable row level security;
 -- then, per schema: grant select, insert, update, delete on attachments to app_dev (or app_main),
 -- and create policy backend_all on attachments for all to app_dev using (true) with check (true).
+
+-- Added Dec 18 (possible regulatory complaints, backend/app/complaints.py, docs/wiki/decisions.md 18):
+-- what triage found {level, alleges_deficiency, patient_impact, evidence, warning_words, at} (null = not analyzed
+-- since the feature), and the Tier 2 decisions [{decision, rationale, by, at}], only added, never edited.
+alter table tickets add column if not exists complaint_ai        jsonb;
+alter table tickets add column if not exists complaint_decisions jsonb not null default '[]'::jsonb;

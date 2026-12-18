@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager
 import os
 import threading
 from pathlib import Path
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from dotenv import load_dotenv
@@ -19,7 +19,7 @@ from fastapi import Path as Path_
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import attachments as att
-from . import phi
+from . import complaints, phi
 from .admin import AgentIn, AgentPatch, SettingsIn, gate, registry
 from .dashboard import Filters, build as build_dashboard, il_day, matches, with_ as with_filters
 from .db import open_database
@@ -30,7 +30,7 @@ from .gaps import GapAdvisor, build as build_gaps
 from .reply_templates import TemplateFiller, TemplateIn, TemplatePatch, templates
 from .similar import TicketVectors, similar_to
 from .sla import ticket_clock
-from .tickets import (CATEGORIES, MAX_NOTES, RESOLUTION_CODES, Event, EscalateIn, FeedbackIn, NoteIn, RetrievedChunk, Source, Ticket,
+from .tickets import (CATEGORIES, ComplaintAI, ComplaintDecision, ComplaintDecisionIn, MAX_NOTES, RESOLUTION_CODES, Event, EscalateIn, FeedbackIn, NoteIn, RetrievedChunk, Source, Ticket,
                       TicketCreate, TicketStore, TicketUpdate, agent_name, clean_agent, make_subject, now)
 
 load_dotenv()
@@ -61,6 +61,9 @@ if any(t.demo for t in store.list()):  # demo history saved before resolutions e
     from .demo import resolution_for as _demo_resolution
     if _n := store.fill_demo_resolutions(_demo_resolution):
         log.info("documented a resolution on %d resolved demo tickets", _n)
+    from .demo import complaint_for as _demo_complaint
+    if _n := store.fill_demo_complaints(lambda t: _demo_complaint(t, now())):
+        log.info("set the complaint flag on %d demo tickets", _n)
 
 STATUS_HE = {"new": "חדשה", "open": "בטיפול", "pending": "ממתינה ללקוח", "escalated": "הועברה לדרג 2", "resolved": "נפתרה"}
 REASON_HE = {"not_in_docs": "אין תשובה במסמכים", "clinical": "שאלה קלינית", "needs_remote_access": "דרושה גישה מרחוק",
@@ -167,6 +170,15 @@ app.add_middleware(
 )
 
 
+def _set_complaint(t: Ticket, c: dict, at: datetime) -> None:
+    """Store the complaint level (app/complaints.py) and add a history line when it rises to a new level."""
+    before = t.complaint_ai.level if t.complaint_ai else "none"
+    t.complaint_ai = ComplaintAI(**c, at=at)
+    if c["level"] != "none" and c["level"] != before:
+        t.events.append(Event(at=at, type="complaint_flag",
+                              text=f"סומנה: {complaints.LEVEL_HE[c['level']]}. נציג/ת דרג 2 צריך/ה להחליט ולתעד."))
+
+
 def _apply(t: Ticket, a: Analysis) -> None:
     t.category, t.urgency = a.category, a.urgency
     t.search_query, t.classification_reason = a.search_query, a.reason
@@ -175,6 +187,9 @@ def _apply(t: Ticket, a: Analysis) -> None:
     t.sources = [Source(**s) for s in a.sources]
     t.model, t.model_connected, t.analysis_error = a.model, True, ""
     t.analyzed_at = now()
+    c = (a.triage or {}).get("complaint")
+    if c:
+        _set_complaint(t, c, t.analyzed_at)
     if t.answer_by != "agent":  # never overwrite what the agent wrote
         t.answer, t.answer_by = a.answer, "model"
 
@@ -293,14 +308,15 @@ def meta() -> dict:
 # ---------- tickets ----------
 
 def _filters(status, urgency, category, q, assigned_to, opened_by, site, version, channel, language, answer_status,
-             escalated, sla, date_from, date_to, resolved_from, resolved_to, demo, resolution=None) -> Filters:
+             escalated, sla, date_from, date_to, resolved_from, resolved_to, demo, resolution=None,
+             complaint=None) -> Filters:
     return Filters(status=status or None, urgency=urgency or None, category=category or None, q=q,
                    assigned_to=assigned_to or None, opened_by=opened_by or None, site=site or None,
                    version=version or None,
                    channel=channel or None, language=language or None, answer_status=answer_status or None,
                    escalated={"1": True, "0": False}.get(escalated or ""), sla=sla or None,
                    date_from=date_from, date_to=date_to, resolved_from=resolved_from, resolved_to=resolved_to,
-                   demo=demo != "0", resolution=resolution or None)
+                   demo=demo != "0", resolution=resolution or None, complaint=complaint or None)
 
 
 class _FilterParams:
@@ -323,10 +339,11 @@ class _FilterParams:
                  date_to: Optional[date] = Query(default=None, alias="to"),
                  resolved_from: Optional[date] = None, resolved_to: Optional[date] = None,
                  resolution: Optional[str] = Query(default=None, max_length=30),
+                 complaint: Optional[str] = Query(default=None, pattern="^(flagged|awaiting|reportable|decided)?$"),
                  demo: Optional[str] = Query(default="1", pattern="^[01]?$")) -> None:
         self.filters = _filters(status, urgency, category, q, assigned_to, opened_by, site, version, channel, language,
                                 answer_status, escalated, sla, date_from, date_to, resolved_from, resolved_to, demo,
-                                resolution)
+                                resolution, complaint)
 
 
 LIST_FIELDS = {"resolution_code", "id", "subject", "language", "requester", "requester_site", "product_version", "channel", "opened_by", "assigned_to",
@@ -339,7 +356,8 @@ def list_tickets(p: _FilterParams = Depends()) -> list[dict]:
     escalated). category: one category, or "unclassified". assigned_to: an agent id, or "none".
     from / to: created between these days (Israel time). demo=0 leaves the demo history out."""
     t_now = now()
-    return [{**t.model_dump(include=LIST_FIELDS), "sla": clock_of(t, t_now), "files": len(t.attachments)}
+    return [{**t.model_dump(include=LIST_FIELDS), "sla": clock_of(t, t_now), "files": len(t.attachments),
+             "complaint": complaints.state_of(t)}
             for t in store.list() if matches(t, p.filters, t_now)]
 
 
@@ -385,6 +403,9 @@ def create_ticket(body: TicketCreate) -> Ticket:
                          product_version=body.product_version, opened_by=body.opened_by, assigned_to=body.assigned_to)
     except OverflowError:
         raise HTTPException(429, "too many tickets in this demo")
+    # The code's warning-word net runs first, so a ticket that says a patient was hurt is flagged even when the
+    # model is off or its call fails. A successful analysis replaces this with the model's facts plus the same net.
+    _set_complaint(t, complaints.assess({}, t.text), now())
     return analyze_ticket(t)
 
 
@@ -419,6 +440,10 @@ def reanalyze(tid: str) -> Ticket:
 @app.patch("/tickets/{tid}", response_model=Ticket)
 def update_ticket(tid: str, body: TicketUpdate) -> Ticket:
     t = _get(tid)
+    # A flagged possible complaint can't be closed before a Tier 2 agent has recorded a decision on it.
+    if body.status == "resolved" and t.status != "resolved" and complaints.flagged(t) and not t.complaint_decisions:
+        raise HTTPException(400, "הפנייה סומנה כתלונה אפשרית. לפני הסגירה נציג/ת דרג 2 צריך/ה לתעד אם זו תלונה "
+                                 "ואם נדרש דיווח")
     # A close without a resolution is refused before anything else in the request is applied.
     if body.status == "resolved" or (t.status == "resolved" and body.status in (None, "resolved") and (
             body.resolution is not None or body.resolution_code is not None or body.resolved_by is not None)):
@@ -524,6 +549,30 @@ def add_note(tid: str, body: NoteIn) -> Ticket:
     t = _get(tid)
     _check_note_room(t)
     store.add_note(t, body.by, body.text)
+    return t
+
+
+@app.post("/tickets/{tid}/complaint-decision", response_model=Ticket)
+def complaint_decision(tid: str, body: ComplaintDecisionIn) -> Ticket:
+    """A Tier 2 agent records whether this is a complaint and whether it must be reported, with the reason.
+    Works on any ticket, flagged or not (the flag can miss). Decisions are only added; the last one counts.
+    There is no sign-in, so the agent is the one picked in the form: the server checks the tier, not the person."""
+    t = _get(tid)
+    if t.demo:
+        raise HTTPException(400, "פניית דמו: אין תיעוד החלטות עליה")
+    agent = registry.get(body.by)
+    if agent is None or agent.tier != 2:
+        raise HTTPException(403, "רק נציג/ת דרג 2 מתעד/ת החלטה על תלונה")
+    if len(body.rationale) < complaints.MIN_RATIONALE:
+        raise HTTPException(400, f"צריך לכתוב את הנימוק להחלטה (לפחות {complaints.MIN_RATIONALE} תווים)")
+    if len(t.complaint_decisions) >= complaints.MAX_DECISIONS:
+        raise HTTPException(409, f"לפנייה הזו כבר יש {complaints.MAX_DECISIONS} החלטות, וזה המקסימום")
+    at = now()
+    t.complaint_decisions.append(ComplaintDecision(decision=body.decision, rationale=body.rationale, by=body.by, at=at))
+    first = len(t.complaint_decisions) == 1
+    store.touch(t, "complaint_decision",
+                f"{'החלטת תלונה' if first else 'החלטת התלונה עודכנה'}: {complaints.DECISION_HE[body.decision]} "
+                f"({agent.name})")
     return t
 
 

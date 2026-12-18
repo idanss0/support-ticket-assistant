@@ -8,6 +8,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
 
+from . import complaints
 from .sla import ticket_sla
 from .versions import vkey
 
@@ -39,6 +40,7 @@ class Filters:
     demo: bool = True                  # include the demo history
     q: str = ""
     resolution: Optional[str] = None   # a resolution code, or "none" (resolved without a documented resolution)
+    complaint: Optional[str] = None    # flagged | awaiting | reportable | decided (app/complaints.py)
 
 
 def il_day(dt: datetime) -> date:
@@ -88,6 +90,8 @@ def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
         return False
     if f.escalated is not None and (t.escalation is not None) != f.escalated:
         return False
+    if f.complaint and not complaints.matches(t, f.complaint):
+        return False
     if dates:
         d = il_day(t.created_at)
         if (f.date_from and d < f.date_from) or (f.date_to and d > f.date_to):
@@ -106,8 +110,28 @@ def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
     return True
 
 
+def _complaint_summary(in_range: list, drill) -> dict:
+    """Possible regulatory complaints in range (app/complaints.py): how many the AI flagged, how many still wait for
+    a Tier 2 decision, how many were decided as reportable; and how often the people agreed with the flag."""
+    flagged = [t for t in in_range if complaints.flagged(t)]
+    decided_flagged = [t for t in flagged if t.complaint_decisions]
+    confirmed = sum(1 for t in decided_flagged if complaints.last_decision(t) != "not_complaint")
+    missed = sum(1 for t in in_range if not complaints.flagged(t) and complaints.last_decision(t) in (
+        "complaint_reportable", "complaint_not_reportable"))
+    return {
+        "flagged": len(flagged), "drill_flagged": drill(complaint="flagged"),
+        "awaiting": sum(1 for t in flagged if not t.complaint_decisions), "drill_awaiting": drill(complaint="awaiting"),
+        "reportable": sum(1 for t in in_range if complaints.state_of(t) == "reportable"),
+        "drill_reportable": drill(complaint="reportable"),
+        "decided_flagged": len(decided_flagged), "confirmed": confirmed,
+        "confirmed_pct": _pct(confirmed, len(decided_flagged)),
+        "missed": missed,  # decided as a complaint by a person though the AI did not flag it
+    }
+
+
 DRILL_FIELDS = ("status", "urgency", "category", "assigned_to", "opened_by", "site", "version", "channel", "language",
-                "answer_status", "escalated", "sla", "date_from", "date_to", "resolved_from", "resolved_to", "resolution")
+                "answer_status", "escalated", "sla", "date_from", "date_to", "resolved_from", "resolved_to", "resolution",
+                "complaint")
 QUERY_NAMES = {"date_from": "from", "date_to": "to"}
 
 
@@ -202,7 +226,8 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
     today = il_day(now)
     start = f.date_from or today - timedelta(days=29)
     end = f.date_to or today
-    f = with_(f, date_from=start, date_to=end)
+    # the complaint filter is the inbox's own: the dashboard shows the complaint numbers as a card instead
+    f = with_(f, date_from=start, date_to=end, complaint=None)
     in_range = [t for t in all_tickets if matches(t, f, now)]
     # "Open now" ignores the date range and the status filter: it is a status of its own.
     f_open = with_(f, date_from=None, date_to=None, status="open_now")
@@ -288,6 +313,7 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
         "by_version": [{"key": k, "count": n, "drill": drill(version=k)} for k, n in by_version],
         "by_resolution": [{"key": k, "count": n, "drill": drill(status="resolved", resolution=k)} for k, n in by_resolution],
         "agents": agent_rows,
+        "complaints": _complaint_summary(in_range, drill),
         "ai": {
             "analyzed": len(analyzed),
             "coverage": coverage,

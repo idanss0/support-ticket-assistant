@@ -201,3 +201,15 @@ Confirmed by Idan on 2026-12-16.
    than one "[hidden]" so "the same patient" survives. The requester's name in a template fill is a marker the code
    fills afterwards. Known limit: rules miss a name with no cue word; the screen says so.
 
+18. Possible regulatory complaint flag (2026-12-18, Idan approved the plan with its defaults). Under the FDA QMSR
+   (in force 2026-02-02, 21 CFR 820.35(a) with ISO 13485:2016 8.2.2) a customer report of a fault in the device is
+   a complaint that needs a recorded decision, and some must be reported (21 CFR 803). Missing one costs far more
+   than a needless check, so the flag leans wide and a person always decides. Two levels, "possible complaint" and
+   "possibly reportable", from facts the model extracts and a rule in code, plus a warning-word net that works
+   without the model. Only Tier 2 records the decision, with a reason of at least 20 characters, enforced on the
+   server by the agent's tier (self-declared, the app has no sign-in). A flagged ticket can't be closed before a
+   decision. Decisions are append-only. The demo history has flags and decisions so the dashboard card has data.
+   Not taken: scanning text attachments (they never go to the model), a separate complaint record or report form
+   (that belongs in the company's QMS, not the support tool), and a model call just for this (it rides on the
+   classify call, so no extra cost). Cost of leaning wide: many product-fault tickets will wait for Tier 2 before
+   they close; worth measuring on real traffic before keeping the block.

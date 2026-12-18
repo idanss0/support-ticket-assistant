@@ -288,7 +288,7 @@ function kbResultsList(data, onInsert) {
 
 const INBOX_DEFAULTS = { q: "", status: "", urgency: "", category: "", assigned_to: "", opened_by: "", site: "", version: "", channel: "",
   language: "", from: "", to: "", resolved_from: "", resolved_to: "", sla: "", escalated: "", answer_status: "", resolution: "",
-  sort: "newest" };
+  complaint: "", sort: "newest" };
 // Filters that only the dashboard sets; the inbox shows them as chips that can be removed.
 const CHIP_KEYS = ["from", "to", "resolved_from", "resolved_to", "sla", "escalated", "answer_status", "resolution"];
 
@@ -356,7 +356,7 @@ async function viewInbox(root) {
   // Search, status and sort are always shown. Urgency and category show on a wide screen; the rest wait behind
   // "more filters", which opens by itself when one of them is set (for example after a dashboard drill-down).
   const wide = window.matchMedia("(min-width: 721px)").matches;
-  const hiddenKeys = ["assigned_to", "opened_by", "site", "version", "channel", "language", ...(wide ? [] : ["urgency", "category"])];
+  const hiddenKeys = ["assigned_to", "opened_by", "site", "version", "channel", "language", "complaint", ...(wide ? [] : ["urgency", "category"])];
   const hiddenOn = hiddenKeys.filter((k) => f[k]).length;
   const filtersEl = h("div", { class: `filters${hiddenOn ? "" : " closed"}` },
     h("input", { type: "search", dir: "auto", placeholder: "חיפוש בפניות (טקסט, מספר פנייה, פונה, טלפון או מייל)", value: f.q,
@@ -379,7 +379,8 @@ async function viewInbox(root) {
     select("site", Object.fromEntries(state.sites.map((s) => [s, s])), "כל בתי החולים", "sec"),
     select("version", versionFilterOptions(), "כל הגרסאות", "sec"),
     select("channel", L.channel, "כל הערוצים", "sec"),
-    select("language", { he: "עברית", en: "English" }, "כל השפות", "sec"));
+    select("language", { he: "עברית", en: "English" }, "כל השפות", "sec"),
+    select("complaint", COMPLAINT_FILTER, "תלונה אפשרית: הכל", "sec"));
 
   mount(root,
     h("header", { class: "page-head" },
@@ -488,7 +489,7 @@ function ticketTable(items) {
         h("span", { class: "tsubject", role: "cell" },
           h("span", { class: "subject" }, h("span", { dir: "auto" }, t.subject),
             t.files > 0 && h("span", { class: "muted small", title: `${t.files} קבצים מצורפים` }, ` 📎${t.files > 1 ? t.files : ""}`),
-            t.demo && h("span", { class: "badge demo" }, "דמו")),
+            t.demo && h("span", { class: "badge demo" }, "דמו"), complaintRowBadge(t)),
           who && h("span", { class: "muted small who", dir: "auto" }, who)),
         h("span", { role: "cell" }, t.urgency ? badge("urgency", t.urgency) : h("span", { class: "muted small" }, "טרם סווג")),
         h("span", { role: "cell" }, badge("status", t.status)),
@@ -508,6 +509,7 @@ function ticketRow(t) {
       h("span", { class: "subject", dir: "auto" }, t.subject),
       t.files > 0 && h("span", { class: "muted small", title: `${t.files} קבצים מצורפים` }, `📎${t.files > 1 ? t.files : ""}`),
       t.demo && h("span", { class: "badge demo" }, "דמו"),
+      complaintRowBadge(t),
       h("span", { class: "row-time muted small" }, timeAgo(t.created_at))),
     h("div", { class: "row-meta" },
       badge("urgency", t.urgency),
@@ -757,6 +759,7 @@ async function viewDashboard(root) {
         h("h3", { class: "sub-title" }, "קטגוריות עם הכי הרבה \"אין תשובה במסמכים\""),
         barList(ai.not_in_docs_by_category, { labels: { ...L.category, unclassified: "טרם סווג" }, cls: () => "warn",
           empty: "אין פניות כאלה בטווח" })),
+      complaintCard(d.complaints, card),
       gapsCard(params, f));
   }
 
@@ -1002,6 +1005,7 @@ async function viewTicket(root, id, keepScroll = false) {
       h("strong", {}, `הועברה לדרג 2 · ${L.reason[t.escalation.reason]}`),
       t.escalation.note && h("p", { class: "prose", dir: "auto" }, t.escalation.note),
       h("small", { class: "muted" }, fmtTime(t.escalation.at))),
+    complaintBox(t, refresh),
     t.category === "clinical_question" && h("p", { class: "notice warn" }, "שאלה קלינית לא נענית על ידי התמיכה. מעבירים לרופא המטפל."),
     t.status === "resolved" && resolutionNotice(t, refresh),
     h("div", { class: "ticket-layout" },
@@ -1009,6 +1013,7 @@ async function viewTicket(root, id, keepScroll = false) {
       h("div", { class: "col area-main" },
         h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text prose", dir: "auto" }, t.text),
           privacyBox(t.privacy),
+          complaintLink(t, refresh),
           attachmentsBox(t, refresh)),
         h("section", { class: "card answer-card" },
           h("div", { class: "card-head" },
@@ -1063,6 +1068,133 @@ async function viewTicket(root, id, keepScroll = false) {
           state.modelConnected && t.analyzed_at && !t.demo && h("div", { class: "editor-actions" },
             h("button", { class: "btn small", onclick: reanalyze }, "ניתוח מחדש"))))));
   if (keepScroll) window.scrollTo(0, y);
+}
+
+
+// ---------- possible regulatory complaints (backend app/complaints.py, decision 18) ----------
+// The model says whether the ticket alleges a fault in ArteriQ and what happened to the patient; the server's code
+// turns that into a level. Only a Tier 2 agent decides whether it is a complaint and whether it must be reported,
+// with a reason. The flag is a suggestion and never the decision.
+const COMPLAINT_LEVEL = { possible_complaint: "תלונה אפשרית", potentially_reportable: "ייתכן אירוע מדווח" };
+const COMPLAINT_DECISION = { complaint_reportable: "תלונה, נדרש דיווח לרגולטור", complaint_not_reportable: "תלונה, לא נדרש דיווח",
+  not_complaint: "לא תלונה" };
+const PATIENT_IMPACT = { none: "לא צוין מטופל", delay: "עיכוב בטיפול במטופל", possible_harm: "ייתכן נזק למטופל",
+  reported_harm: "דווח על נזק למטופל" };
+const COMPLAINT_FILTER = { awaiting: "ממתינות להחלטת תלונה", flagged: "סומנו כתלונה אפשרית", reportable: "הוחלט: נדרש דיווח",
+  decided: "יש החלטת תלונה" };
+const MIN_COMPLAINT_RATIONALE = 20;  // same as the server (app/complaints.py)
+const complaintFlagged = (t) => !!(t.complaint_ai && t.complaint_ai.level && t.complaint_ai.level !== "none");
+const lastComplaintDecision = (t) => { const d = t.complaint_decisions || []; return d.length ? d[d.length - 1] : null; };
+const tier2Agents = () => state.agents.filter((a) => a.tier === 2 && a.active !== false);
+
+// In the inbox: the rows the server marks "awaiting" (flagged, no decision yet) or "reportable".
+function complaintRowBadge(t) {
+  if (t.complaint === "awaiting") return h("span", { class: "badge complaint", title: "סומנה כתלונה אפשרית וממתינה להחלטה של דרג 2" }, "תלונה לבדיקה");
+  if (t.complaint === "reportable") return h("span", { class: "badge complaint decided", title: COMPLAINT_DECISION.complaint_reportable }, "לדיווח");
+  return null;
+}
+
+// On the ticket page, above everything: what the system saw, and the decisions people recorded.
+function complaintBox(t, refresh) {
+  const flagged = complaintFlagged(t);
+  const decisions = t.complaint_decisions || [];
+  if (!flagged && !decisions.length) return null;
+  const c = t.complaint_ai || {};
+  const last = lastComplaintDecision(t);
+  const head = last
+    ? `החלטה: ${COMPLAINT_DECISION[last.decision] || last.decision}`
+    : "ממתינה להחלטה של נציג/ת דרג 2";
+  return h("section", { class: `notice complaint-box${last ? " decided" : ""}` },
+    h("div", { class: "resolution-head" },
+      h("div", {},
+        flagged && h("span", { class: "badge complaint" }, COMPLAINT_LEVEL[c.level] || c.level), " ",
+        h("strong", {}, head)),
+      !t.demo && h("button", { class: "btn small", onclick: () => complaintDialog(t, refresh) }, last ? "עדכון ההחלטה" : "תיעוד החלטה")),
+    flagged && h("div", { class: "complaint-why small" },
+      h("p", {}, `מה המערכת זיהתה: ${c.alleges_deficiency ? "הפנייה מתארת תקלה או ליקוי במוצר" : "מילים שמחייבות בדיקה של אדם"}`
+        + ` · ${PATIENT_IMPACT[c.patient_impact] || PATIENT_IMPACT.none}`),
+      c.evidence && h("blockquote", { class: "prose", dir: "auto" }, c.evidence),
+      c.warning_words && c.warning_words.length > 0 && h("p", { class: "muted" }, `מילים שזוהו: ${c.warning_words.join(", ")}`)),
+    !last && h("p", { class: "muted small" }, "הסימון הוא הצעה של המערכת. נציג/ת דרג 2 מחליט/ה אם זו תלונה ואם נדרש דיווח, ומתעד/ת נימוק. "
+      + "אי אפשר לסגור את הפנייה לפני כן."),
+    decisions.length > 0 && h("ol", { class: "complaint-history small" }, decisions.slice().reverse().map((d) => h("li", {},
+      h("strong", {}, COMPLAINT_DECISION[d.decision] || d.decision),
+      h("span", { class: "muted" }, ` · ${agentName(d.by)} · ${fmtTime(d.at)}`),
+      h("p", { class: "prose", dir: "auto" }, d.rationale)))));
+}
+
+// Under the ticket text, when the system raised nothing: a person can still record a complaint.
+function complaintLink(t, refresh) {
+  if (t.demo || complaintFlagged(t) || (t.complaint_decisions || []).length) return null;
+  return h("p", { class: "complaint-link small" },
+    h("button", { class: "link", type: "button", onclick: () => complaintDialog(t, refresh) }, "יש כאן תלונה על המוצר? תיעוד החלטה"));
+}
+
+function complaintDialog(t, done) {
+  const tier2 = tier2Agents();
+  const keep = tier2.some((a) => a.id === t.assigned_to) ? t.assigned_to : "";
+  const by = h("select", {}, h("option", { value: "", disabled: true, selected: !keep }, "בחירת נציג/ה"),
+    tier2.map((a) => h("option", { value: a.id, selected: a.id === keep }, a.name)));
+  const last = lastComplaintDecision(t);
+  const choice = { value: "" };
+  const radios = Object.entries(COMPLAINT_DECISION).map(([v, txt]) => h("label", { class: "radio" },
+    h("input", { type: "radio", name: "complaint-decision", value: v, onchange: () => { choice.value = v; err.textContent = ""; } }), " ", txt));
+  const text = h("textarea", { rows: 4, dir: "auto", maxlength: 2000,
+    placeholder: "למה: מה נבדק, למשל אם הבעיה במוצר או בהגדרה באתר, ואם הייתה או יכלה להיות השפעה על מטופל." });
+  const count = h("span", { class: "muted small" });
+  const err = h("p", { class: "field-error", role: "alert" });
+  const upd = () => { const n = text.value.trim().length; count.textContent = n < MIN_COMPLAINT_RATIONALE ? `עוד ${MIN_COMPLAINT_RATIONALE - n} תווים לפחות` : ""; };
+  text.addEventListener("input", () => { syncDir(text); upd(); err.textContent = ""; });
+  upd();
+  const btn = h("button", { class: "btn primary" }, "שמירת ההחלטה");
+  btn.addEventListener("click", async () => {
+    if (!by.value) { err.textContent = "צריך לבחור מי מחליט/ה (נציג/ת דרג 2)"; by.focus(); return; }
+    if (!choice.value) { err.textContent = "צריך לבחור החלטה"; return; }
+    if (text.value.trim().length < MIN_COMPLAINT_RATIONALE) {
+      err.textContent = `צריך נימוק (לפחות ${MIN_COMPLAINT_RATIONALE} תווים)`; text.focus(); return;
+    }
+    btn.disabled = true;
+    try {
+      await api(`/tickets/${encodeURIComponent(t.id)}/complaint-decision`, { method: "POST",
+        body: { decision: choice.value, rationale: text.value.trim(), by: by.value } });
+      m.done(); toast("ההחלטה נשמרה בפנייה"); done();
+    } catch (e) { err.textContent = e.message; btn.disabled = false; }
+  });
+  const m = modal(last ? `עדכון החלטת התלונה ב-${t.id}` : `החלטת תלונה ב-${t.id}`, [
+    h("p", { class: "muted small" }, "רק נציג/ת דרג 2 מתעד/ת את ההחלטה. ההחלטה נשמרת בפנייה ולא נמחקת, ועדכון מוסיף החלטה חדשה."),
+    tier2.length ? h("label", {}, "מי מחליט/ה", by) : h("p", { class: "notice warn small" }, "אין נציגים פעילים בדרג 2. אפשר להוסיף בהגדרות."),
+    h("fieldset", { class: "radios" }, h("legend", {}, "ההחלטה"), radios),
+    h("label", {}, "נימוק", text, count),
+    err,
+    h("div", { class: "modal-actions" }, h("button", { class: "btn", onclick: () => m.close() }, "ביטול"), tier2.length && btn),
+  ]);
+}
+
+// Closing a flagged ticket before the decision: say why, and offer the decision form instead.
+function complaintBlocksClose(t, done, cancelled) {
+  const m = modal(`סגירת ${t.id}`, [
+    h("p", {}, "הפנייה סומנה כ", h("strong", {}, COMPLAINT_LEVEL[t.complaint_ai.level] || "תלונה אפשרית"),
+      ". לפני הסגירה נציג/ת דרג 2 צריך/ה לתעד אם זו תלונה ואם נדרש דיווח לרגולטור."),
+    h("div", { class: "modal-actions" },
+      h("button", { class: "btn", onclick: () => m.close() }, "ביטול"),
+      h("button", { class: "btn primary", onclick: () => { m.done(); if (cancelled) cancelled(); complaintDialog(t, done); } }, "תיעוד החלטה")),
+  ], cancelled);
+}
+
+// The dashboard card. Numbers count tickets opened in the range; each one opens the inbox on its tickets.
+function complaintCard(c, card) {
+  if (!c) return null;
+  const tile = (n, label, params, cls = "") => params && n
+    ? h("button", { class: `ai-tile ${cls}`, onclick: () => drill(params) }, h("strong", {}, n), h("span", {}, label))
+    : h("div", { class: `ai-tile ${cls}` }, h("strong", {}, n), h("span", {}, label));
+  return card("תלונות אפשריות", "סימון של המערכת והחלטה של דרג 2",
+    h("div", { class: "ai-tiles" },
+      tile(c.flagged, "סומנו כתלונה אפשרית", c.drill_flagged),
+      tile(c.awaiting, "ממתינות להחלטה של דרג 2", c.drill_awaiting, c.awaiting ? "warn" : ""),
+      tile(c.reportable, "הוחלט שנדרש דיווח", c.drill_reportable),
+      tile(pct(c.confirmed_pct), `מהסימונים אושרו כתלונה, מתוך ${c.decided_flagged} שהוחלטו`, null)),
+    h("p", { class: "muted small routing-note" },
+      `תלונות שהמערכת לא סימנה ונציג/ה תיעד/ה: ${c.missed}. מספר גבוה כאן אומר שהסימון מפספס.`));
 }
 
 
@@ -1647,6 +1779,7 @@ function modal(title, body, onClose) {
 // Close a ticket (or fix the documented resolution of a closed one): what fixed it, how, and who closed it.
 function resolveDialog(t, done, cancelled) {
   const editing = t.status === "resolved";
+  if (!editing && complaintFlagged(t) && !lastComplaintDecision(t)) { complaintBlocksClose(t, done, cancelled); return; }
   const text = h("textarea", { rows: 5, dir: "auto", maxlength: 2000,
     placeholder: "מה תיקן את הבעיה, כך שנציג אחר יוכל לחזור על זה. למשל: הוגדר מחדש ה-AE Title בתחנה, הסדרה נשלחה שוב והגיעה." });
   text.value = t.resolution || ""; syncDir(text);

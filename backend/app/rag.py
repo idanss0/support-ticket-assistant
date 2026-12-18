@@ -28,6 +28,8 @@ from pathlib import Path
 
 import numpy as np
 
+from . import complaints
+from .complaints import PATIENT_IMPACTS
 from .kb import KnowledgeBase, get_rag_kb
 from .llm import ModelError, Provider, schema_obj
 from .versions import VERSION_RE, vkey
@@ -174,6 +176,21 @@ Fill the fields in this order. Decide the facts first, then the category.
   (AQ-xxx), on-screen messages and menu names exactly as written. Use the manual's vocabulary
   (e.g. "freezes during a live procedure", "hardware ID mismatch", "Receive Log"), and describe the
   symptom the way the manual would, not only in the customer's words.
+- alleges_deficiency: true if the ticket says ArteriQ itself did not work as it should: an error, crash or
+  freeze, a result that is wrong or missing, data lost or shown under the wrong patient, a feature that behaves
+  differently from the manual, or something unsafe. False for a how-to question, a request, a license or price
+  question, a question about what would happen ("what if"), a complaint about the support service or about
+  people (who saw what), and a problem the ticket itself puts outside ArteriQ (the network is down, the PACS
+  server is off).
+- patient_impact: what the ticket says the problem did, or could do, to a patient:
+  none: no patient is affected, or none is mentioned
+  delay: a patient's procedure or report waited, nothing more
+  possible_harm: a result that is or may be wrong was or could be used for a patient, one patient's images or
+                 data appear under another patient, an acquisition or injection was or may have to be repeated
+                 (more radiation or contrast), or the procedure went on without a measurement it needed
+  reported_harm: the ticket says a patient was injured or got the wrong treatment
+- complaint_evidence: when alleges_deficiency is true or patient_impact is not none, the shortest quote from the
+  ticket, in its own language and words (up to 25 words), that shows it. Otherwise an empty string.
 
 The installed version in <installed_version> comes from the ticket form ("unknown" when nobody filled it in).
 Release notes sections RN 2 (fixed issues, by version) and RN 3 (known issues) can explain a symptom in a
@@ -249,8 +266,12 @@ CLASSIFY_SCHEMA = schema_obj({
     "measurements_may_be_wrong": {"type": "BOOLEAN"},
     "likely_sections": {"type": "ARRAY", "items": {"type": "STRING"}},
     "search_query": {"type": "STRING"},
+    "alleges_deficiency": {"type": "BOOLEAN"},
+    "patient_impact": {"type": "STRING", "enum": list(PATIENT_IMPACTS)},
+    "complaint_evidence": {"type": "STRING"},
 }, ["reason", "needs_medical_judgement", "category", "impact", "procedure_in_progress",
-    "measurements_may_be_wrong", "likely_sections", "search_query"])
+    "measurements_may_be_wrong", "likely_sections", "search_query", "alleges_deficiency", "patient_impact",
+    "complaint_evidence"])
 
 MAX_PICKED = 3
 CONTACT_SECTION = "12.1"  # "Before you contact support": what to ask for when the ticket lacks details
@@ -534,6 +555,7 @@ class Pipeline:
             if k in self.sections and k not in picked:
                 picked.append(k)
         out["likely_sections"] = picked[:MAX_PICKED]
+        out["complaint"] = complaints.assess(out, text)
         return out
 
     def picked_sections(self, chunks: list[dict], picked: list[str]) -> list[dict]:
@@ -734,6 +756,7 @@ class Pipeline:
         triage = {k: cls.get(k) for k in ("impact", "procedure_in_progress", "measurements_may_be_wrong",
                                            "needs_medical_judgement", "likely_sections")}
         triage["version"] = version or "unknown"
+        triage["complaint"] = cls.get("complaint") or complaints.assess({}, text)
         base = dict(category=cls["category"], urgency=cls["urgency"], search_query=cls["search_query"],
                     reason=str(cls.get("reason", ""))[:300], retrieved=retrieved, triage=triage)
         if cls["category"] == "clinical_question":
