@@ -1,0 +1,43 @@
+name: keep-supabase-awake
+
+# Supabase pauses a free project after about a week with too few database queries, and Railway's
+# free plan puts the backend to sleep when nobody uses it, so an idle demo sends the database nothing.
+# This job wakes the main backend three times a day. On every start the backend reads its tables
+# (agents, settings, tickets, feedback, escalations) from Supabase, which counts as activity.
+# No secrets: it only calls the public /health endpoint, which returns no ticket data, and it prints
+# only the storage field (the full answer can hold a connection error, and Actions logs are public).
+
+on:
+  schedule:
+    - cron: "17 3,11,19 * * *"   # UTC: 05:17, 13:17, 21:17 in Israel
+  workflow_dispatch:
+  push:
+    branches: [dev, main]
+    paths: [".github/workflows/keep-supabase-awake.yml"]
+
+permissions: {}
+
+concurrency:
+  group: keep-supabase-awake
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wake the main backend and check that it reached the database
+        env:
+          HEALTH_URL: https://backend-main-a25312b0.up.railway.app/health
+        run: |
+          for i in 1 2 3 4 5; do
+            storage=$(curl -sS --fail --max-time 90 "$HEALTH_URL" | jq -r '.storage // empty' || true)
+            if [ "$storage" = "database" ]; then
+              echo "try $i: storage=database"
+              exit 0
+            fi
+            echo "try $i: storage=${storage:-no answer}"
+            sleep 30
+          done
+          echo "The backend did not report database storage: check Supabase (paused?) and Railway."
+          exit 1
