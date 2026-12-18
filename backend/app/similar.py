@@ -23,6 +23,7 @@ from typing import Iterable, Optional
 
 import numpy as np
 
+from . import phi
 from .llm import ModelError, Provider
 
 log = logging.getLogger("similar")
@@ -48,7 +49,7 @@ def ticket_key_text(t) -> str:
     q = (t.search_query or "").strip()
     if q:
         return f"{t.category or 'other'}: {q}"
-    return t.text.strip()[:600]
+    return phi.masked(t.text.strip(), t.language)[:600]
 
 
 def _digest(text: str) -> str:

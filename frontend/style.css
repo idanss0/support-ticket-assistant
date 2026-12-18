@@ -636,3 +636,9 @@ a.trow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; 
 #view .prose[dir="ltr"], #modal-root .prose[dir="ltr"],
 #view textarea[dir="ltr"], #modal-root textarea[dir="ltr"],
 #view .chart-wrap { text-align: left; }
+
+/* patient details hidden before the model (app.js privacyBox) */
+.privacy { margin-top: 10px; }
+.privacy summary { cursor: pointer; }
+.badge.privacy-badge { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+.privacy .model-copy { background: var(--surface-2); padding: 8px 10px; border-radius: 8px; margin-top: 6px; }

@@ -19,6 +19,7 @@ from fastapi import Path as Path_
 from fastapi.middleware.cors import CORSMiddleware
 
 from . import attachments as att
+from . import phi
 from .admin import AgentIn, AgentPatch, SettingsIn, gate, registry
 from .dashboard import Filters, build as build_dashboard, il_day, matches, with_ as with_filters
 from .db import open_database
@@ -120,7 +121,7 @@ def _analyze_holdout() -> None:
     for h in items:
         try:
             version = h.get("version") or default_version
-            a = pipeline.analyze(h["text"], h["language"], version)
+            a = pipeline.analyze(phi.masked(h["text"], h["language"]), h["language"], version)
             rec = {"id": h["id"], "holdout": True, "language": h["language"], "version": version,
                    "category": a.category,
                    "urgency": a.urgency, "answer_status": a.answer_status, "search_query": a.search_query,
@@ -192,12 +193,17 @@ def _log_analysis(t: Ticket, triage: Optional[dict] = None) -> None:
     log.info("ANALYSIS_JSON %s", json.dumps(rec, ensure_ascii=False))
 
 
-def model_text(t: Ticket) -> str:
-    """What the model reads: the text, with the subject on top when the agent wrote one (a subject made from the
-    text's first line would only repeat it, so tickets without their own subject read as before)."""
+def model_text_raw(t: Ticket) -> str:
     if t.subject and t.subject != make_subject(t.text):
         return f"{t.subject}\n\n{t.text}"
     return t.text
+
+
+def model_text(t: Ticket) -> str:
+    """What the model reads: the text, with the subject on top when the agent wrote one (a subject made from the
+    text's first line would only repeat it, so tickets without their own subject read as before), with patient
+    identifiers masked (app/phi.py)."""
+    return phi.masked(model_text_raw(t), t.language)
 
 
 def analyze_ticket(t: Ticket, force: bool = False) -> Ticket:
@@ -389,7 +395,7 @@ def get_ticket(tid: str) -> dict:
         analyze_ticket(t)  # sample tickets are analyzed the first time they are opened
     related = _related_from(t) if t.retrieved else get_kb().search(t.text, limit=5)
     return {**t.model_dump(mode="json"), "related": related, "customer_docs": customer_docs(t.sources),
-            "sla": clock_of(t, now())}
+            "sla": clock_of(t, now()), "privacy": phi.view(model_text_raw(t), t.language)}
 
 
 @app.get("/tickets/{tid}/similar")
@@ -769,7 +775,8 @@ def kb_search(q: str = Query(min_length=2, max_length=300), limit: int = Query(d
     kb = get_kb()
     if pipeline is not None and mode == "auto" and lang != "he":
         try:
-            hits = pipeline.retrieve(q, extra_keyword_query=q, k=limit if not customer else 20)
+            mq = phi.masked(q)  # the query is embedded by the model; an agent may paste ticket text into it
+            hits = pipeline.retrieve(mq, extra_keyword_query=mq, k=limit if not customer else 20)
             words = set(tokenize(q))
             by_id = {c["id"]: c for c in kb.chunks}
             results = [{**kb.result_meta(by_id[h["chunk_id"]]), "snippet": kb._snippet(h["text"], words),
