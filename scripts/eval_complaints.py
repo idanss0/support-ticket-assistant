@@ -55,8 +55,11 @@ def main() -> None:
     ap.add_argument("--gap", type=float, default=4.0, help="seconds between calls (free tier)")
     ap.add_argument("--out")
     ap.add_argument("--from-log")
+    ap.add_argument("--set", choices=["tuning", "holdout"], default="tuning",
+                    help="tuning: complaint_tickets.json (26); holdout: complaint_holdout.json (8, not used for tuning)")
     args = ap.parse_args()
-    cases = json.loads((ROOT / "data" / "tickets" / "complaint_tickets.json").read_text("utf-8"))
+    name = {"tuning": "complaint_tickets.json", "holdout": "complaint_holdout.json"}[args.set]
+    cases = json.loads((ROOT / "data" / "tickets" / name).read_text("utf-8"))
     rows, table = [], Counter()
     if args.from_log:
         got_by_id = {}

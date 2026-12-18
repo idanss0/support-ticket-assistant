@@ -128,5 +128,45 @@
   "id": "C26",
   "language": "en",
   "text": "ArteriQ closed by itself during the QCA analysis and the contours we drew were lost."
+ },
+ {
+  "id": "CH1",
+  "language": "he",
+  "text": "אחרי העדכון אחוז ההיצרות ב-QCA יוצא נמוך בהרבה ממה שרואים בעין. בשני מקרים השבוע החלטנו לא לטפל לפי המספר מהתוכנה."
+ },
+ {
+  "id": "CH2",
+  "language": "en",
+  "text": "During a PCI the live view on the ArteriQ monitor froze on an old frame. The operator only noticed after the wire was advanced, and we had to repeat the run with more contrast."
+ },
+ {
+  "id": "CH3",
+  "language": "he",
+  "text": "המדידות שנשמרו אתמול בבדיקה נעלמו כשפתחנו אותה היום. עשינו אותן מחדש לפני שהדוח נחתם."
+ },
+ {
+  "id": "CH4",
+  "language": "en",
+  "text": "Images imported this morning show yesterday's date in the overlay. We caught it before reading them."
+ },
+ {
+  "id": "CH5",
+  "language": "he",
+  "text": "התחנה לא עלתה בבוקר והמטופל הראשון חיכה על השולחן כעשרים דקות עד שהפעלנו מחדש."
+ },
+ {
+  "id": "CH6",
+  "language": "en",
+  "text": "Exporting a study to USB takes over ten minutes since last week. Everything arrives in the end."
+ },
+ {
+  "id": "CH7",
+  "language": "he",
+  "text": "משתמשים לא מצליחים להתחבר עם סיסמה חדשה. לא היו צנתורים באותה שעה ואף מטופל לא הושפע."
+ },
+ {
+  "id": "CH8",
+  "language": "en",
+  "text": "Can someone run a short session for our new nurses on reviewing runs and printing a report?"
  }
 ]

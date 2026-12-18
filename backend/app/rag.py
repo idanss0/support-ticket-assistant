@@ -188,11 +188,17 @@ Fill the fields in this order. Decide the facts first, then the category.
   in the middle of a case or an analysis. False for slowness, an installer or update error, a service that does
   not start, sign-in, licenses, print layout or a logo, and a connection error to PACS with nothing lost.
 - patient_impact: what the ticket says the problem did, or could do, to a patient:
-  none: no patient is affected, or none is mentioned
-  delay: a patient's procedure or report waited, nothing more
-  possible_harm: a result that is or may be wrong was or could be used for a patient, one patient's images or
-                 data appear under another patient, an acquisition or injection was or may have to be repeated
-                 (more radiation or contrast), or the procedure went on without a measurement it needed
+  none: no patient is affected, or none is mentioned. Also none when clinical data was lost, degraded or shown
+        wrong (pixelated images, missing series or measurements, a wrong date, a missing name) and the ticket
+        does not say it reached a decision on a patient, led to repeat imaging or held up a patient; that is
+        clinical_data_affected, not patient impact. Also none for slowness, a slow or failed export or send, or a
+        report that waited, when no patient waited.
+  delay: a patient or a procedure actually waited because of the problem (a patient on the table, a case
+         postponed or stopped), nothing more
+  possible_harm: a result that is or may be wrong was used, or is about to be used, for a decision on a
+                 patient; one patient's images or data appear under another patient; an acquisition or
+                 injection was or may have to be repeated (more radiation or contrast); or the procedure went on
+                 without a measurement or image it needed
   reported_harm: the ticket says a patient was injured or got the wrong treatment
 - complaint_evidence: when alleges_deficiency is true or patient_impact is not none, the shortest quote from the
   ticket, in its own language and words (up to 25 words), that shows it. Otherwise an empty string.
