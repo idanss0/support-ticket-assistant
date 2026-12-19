@@ -607,7 +607,15 @@ table.agents.admin-table tbody tr:hover { background: transparent; }
 .trow:last-child { border-bottom: 0; }
 a.trow:hover { background: var(--surface-2); }
 a.trow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.trow.thead { background: var(--surface-2); font-size: .8rem; font-weight: 600; color: var(--muted); padding-block: 7px; }
+.trow.thead { background: var(--surface-2); padding-block: 7px; }
+/* The column widths are in em. A smaller font on the header row itself made its columns narrower than the
+   rows' columns, so the labels drifted off their columns (Dec 19). Only the labels get the smaller font. */
+.trow.thead > [role="columnheader"] { font-size: .8rem; font-weight: 600; color: var(--muted); min-width: 0; }
+.sort-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 0; margin: 0; border: 0;
+  background: none; font: inherit; color: inherit; cursor: pointer; text-align: start; }
+.sort-btn:hover, .sort-btn.on { color: var(--text); }
+.sort-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.sort-arrow { font-size: .75em; min-width: 1em; }
 .trow.urg-critical { border-inline-start-color: var(--u-critical); }
 .trow.urg-high { border-inline-start-color: var(--u-high); }
 .trow.urg-medium { border-inline-start-color: var(--u-medium); }
