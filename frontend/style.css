@@ -622,6 +622,10 @@ a.trow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; 
 .trow.urg-low { border-inline-start-color: var(--u-low); }
 .trow .tsubject { display: flex; flex-direction: column; min-width: 0; }
 .trow .tsubject .subject { flex: none; }
+/* In the table the subject wraps to two lines, then cuts. On one line an English subject inside the RTL cell lost
+   its beginning, not its end ("...hat FFR cutoff"), because the overflow of an RTL line runs off its left side. */
+.trow .tsubject .subject { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2; }
 .trow .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 900px) {
