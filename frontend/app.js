@@ -359,13 +359,13 @@ async function viewInbox(root) {
       Object.entries(labels).map(([v, t]) => h("option", { value: v, selected: f[key] === v }, t)));
 
   // The sort menu and the table headers share f.sort. A header click that has no name in the menu
-  // shows there as "לפי עמודה: ..." until the agent picks a named order again.
+  // shows there as "לפי <column> ▲/▼" until the agent picks a named order again.
   const sortSelect = h("select", { "aria-label": "מיון", onchange: (e) => { f.sort = e.target.value; load(); } });
   const drawSortOptions = () => {
     const col = colSort(f.sort);
     const named = Object.entries(SORT_NAMES).map(([v, text]) => h("option", { value: v, selected: f.sort === v }, text));
     const extra = col && !SORT_NAMES[f.sort]
-      ? [h("option", { value: f.sort, selected: true }, `לפי עמודה: ${col.label} (${col.dir === "asc" ? "▲" : "▼"})`)]
+      ? [h("option", { value: f.sort, selected: true }, `לפי ${col.label} ${col.dir === "asc" ? "▲" : "▼"}`)]
       : [];
     sortSelect.replaceChildren(...named, ...extra);
   };
