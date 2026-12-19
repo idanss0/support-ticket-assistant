@@ -601,19 +601,31 @@ table.agents.admin-table tbody tr:hover { background: transparent; }
 /* inbox as a table on a wide screen */
 .ticket-table { display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; }
-.trow { display: grid; grid-template-columns: 5.2em minmax(0, 1fr) 6.8em 7.4em 8.4em 7.6em 6.6em; gap: 10px; align-items: center;
+.trow { display: grid; grid-template-columns: 4.8em minmax(0, 1fr) 6.2em 7.6em 7.8em 7.2em 4.6em 6.4em; gap: 8px; align-items: center;
   padding: 9px 14px; border-bottom: 1px solid var(--border); border-inline-start: 4px solid transparent;
   text-decoration: none; color: var(--text); }
 .trow:last-child { border-bottom: 0; }
 a.trow:hover { background: var(--surface-2); }
 a.trow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
-.trow.thead { background: var(--surface-2); font-size: .8rem; font-weight: 600; color: var(--muted); padding-block: 7px; }
+.trow.thead { background: var(--surface-2); padding-block: 7px; }
+/* The column widths are in em. A smaller font on the header row itself made its columns narrower than the
+   rows' columns, so the labels drifted off their columns (Dec 19). Only the labels get the smaller font. */
+.trow.thead > [role="columnheader"] { font-size: .8rem; font-weight: 600; color: var(--muted); min-width: 0; }
+.sort-btn { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 0; margin: 0; border: 0;
+  background: none; font: inherit; color: inherit; cursor: pointer; text-align: start; }
+.sort-btn:hover, .sort-btn.on { color: var(--text); }
+.sort-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.sort-arrow { font-size: .75em; min-width: 1em; }
 .trow.urg-critical { border-inline-start-color: var(--u-critical); }
 .trow.urg-high { border-inline-start-color: var(--u-high); }
 .trow.urg-medium { border-inline-start-color: var(--u-medium); }
 .trow.urg-low { border-inline-start-color: var(--u-low); }
 .trow .tsubject { display: flex; flex-direction: column; min-width: 0; }
 .trow .tsubject .subject { flex: none; }
+/* In the table the subject wraps to two lines, then cuts. On one line an English subject inside the RTL cell lost
+   its beginning, not its end ("...hat FFR cutoff"), because the overflow of an RTL line runs off its left side. */
+.trow .tsubject .subject { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2; }
 .trow .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 900px) {

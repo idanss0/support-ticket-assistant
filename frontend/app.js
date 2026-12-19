@@ -177,6 +177,11 @@ function timeAgo(iso) {
   return days === 1 ? "אתמול" : `לפני ${days} ימים`;
 }
 
+// The calendar day of a timestamp in Israel, YYYY-MM-DD (en-CA formats dates that way); fmtDay shortens it.
+function ilDay(iso) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date(iso));
+}
+
 function fmtTime(iso) {
   return new Date(iso).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 }
@@ -353,6 +358,24 @@ async function viewInbox(root) {
       h("option", { value: "" }, allLabel),
       Object.entries(labels).map(([v, t]) => h("option", { value: v, selected: f[key] === v }, t)));
 
+  // The sort menu and the table headers share f.sort. A header click that has no name in the menu
+  // shows there as "לפי <column> ▲/▼" until the agent picks a named order again.
+  const sortSelect = h("select", { "aria-label": "מיון", onchange: (e) => { f.sort = e.target.value; load(); } });
+  const drawSortOptions = () => {
+    const col = colSort(f.sort);
+    const named = Object.entries(SORT_NAMES).map(([v, text]) => h("option", { value: v, selected: f.sort === v }, text));
+    const extra = col && !SORT_NAMES[f.sort]
+      ? [h("option", { value: f.sort, selected: true }, `לפי ${col.label} ${col.dir === "asc" ? "▲" : "▼"}`)]
+      : [];
+    sortSelect.replaceChildren(...named, ...extra);
+  };
+  drawSortOptions();
+  const onHeaderSort = (key) => {
+    f.sort = nextColSort(f.sort, key);
+    drawSortOptions();
+    load();
+  };
+
   // Search, status and sort are always shown. Urgency and category show on a wide screen; the rest wait behind
   // "more filters", which opens by itself when one of them is set (for example after a dashboard drill-down).
   const wide = window.matchMedia("(min-width: 721px)").matches;
@@ -364,11 +387,7 @@ async function viewInbox(root) {
     select("status", { active: "פתוחות (חדשה, בטיפול, ממתינה)", open_now: "פתוחות כולל דרג 2", ...L.status }, "כל הסטטוסים"),
     select("urgency", { ...L.urgency, unclassified: "טרם סווג" }, "כל רמות הדחיפות", "mid"),
     select("category", { ...L.category, unclassified: "ממתינות לסיווג" }, "כל הקטגוריות", "mid"),
-    h("select", { "aria-label": "מיון", onchange: (e) => { f.sort = e.target.value; load(); } },
-      h("option", { value: "newest", selected: f.sort === "newest" }, "החדשות קודם"),
-      h("option", { value: "urgency", selected: f.sort === "urgency" }, "הדחופות קודם"),
-      h("option", { value: "updated", selected: f.sort === "updated" }, "עודכנו לאחרונה"),
-      h("option", { value: "sla", selected: f.sort === "sla" }, "הכי קרובות לחריגת SLA")),
+    sortSelect,
     h("button", { class: "btn more-filters", type: "button", "aria-expanded": hiddenOn ? "true" : "false",
       onclick: (e) => {
         const closed = filtersEl.classList.toggle("closed");
@@ -444,15 +463,9 @@ async function viewInbox(root) {
     const { sort, ...params } = f;
     try {
       let items = await api(`/tickets?${qs(params)}`);
-      if (sort === "urgency") {
-        items = items.slice().sort((a, b) => (URGENCY_RANK[a.urgency] ?? 9) - (URGENCY_RANK[b.urgency] ?? 9));
-      } else if (sort === "updated") {
-        items = items.slice().sort((a, b) => new Date(b.updated_at) - new Date(a.updated_at));
-      } else if (sort === "sla") {
-        // open tickets with a running clock first, the least time left (or most over) on top
-        const left = (t) => (t.sla && t.sla.next && t.status !== "resolved" ? t.sla.left_min : Infinity);
-        items = items.slice().sort((a, b) => left(a) - left(b));
-      }
+      // The server sends the newest first; any other order is sorted here, over every ticket, before the first 100 are shown.
+      const col = colSort(sort);
+      if (col) items = sortTickets(items, col.key, col.dir);
       if (!items.length) {
         listEl.replaceChildren(h("div", { class: "empty" }, "אין פניות שמתאימות לסינון."));
         return;
@@ -461,7 +474,7 @@ async function viewInbox(root) {
       const asTable = tableQuery.matches;
       listEl.replaceChildren(
         h("p", { class: "muted small list-count" }, `${items.length} פניות`),
-        ...(asTable ? [ticketTable(shown)] : shown.map(ticketRow)),
+        ...(asTable ? [ticketTable(shown, colSort(sort), onHeaderSort)] : shown.map(ticketRow)),
         ...(items.length > shown.length
           ? [h("button", { class: "btn more", onclick: () => { state.inboxLimit += 100; load(); } },
               `להציג עוד (${items.length - shown.length} נוספות)`)]
@@ -472,16 +485,72 @@ async function viewInbox(root) {
   }
   state.inboxLimit = 100;
   // A table on a wide screen, cards on a phone. Turning the phone or resizing the window redraws the list.
-  const tableQuery = window.matchMedia("(min-width: 1000px)");
+  // Eight columns need about 1280px before the subject gets too narrow (with the 236px sidebar beside it).
+  const tableQuery = window.matchMedia("(min-width: 1280px)");
   tableQuery.onchange = () => { if (listEl.isConnected) load(); };
   load();
 }
 
+// ---------- inbox sort (menu and table headers) ----------
+// A click on a column header sorts by that column, and another click on the same header flips the order.
+// "first" is the order of the first click: A to Z for text, most urgent first, workflow order for status
+// (new, open, pending, escalated, resolved), least SLA time left first, newest opened or updated first.
+// Text sorts with the Hebrew collation: Hebrew א to ת, then English A to Z, numbers by value (T5 before T10).
+// Tickets with nothing in the column (no urgency yet, no running SLA clock, not assigned) stay at the bottom
+// in both directions, and equal values keep the server's order (newest first).
+const STATUS_ORDER = { new: 0, open: 1, pending: 2, escalated: 3, resolved: 4 };
+const HE_COLLATOR = new Intl.Collator("he", { numeric: true, sensitivity: "base" });
+const TABLE_COLS = [
+  { key: "id", label: "מס'", first: "asc", text: true, value: (t) => t.id },
+  { key: "subject", label: "נושא", first: "asc", text: true, value: (t) => t.subject },
+  { key: "urgency", label: "דחיפות", first: "asc", value: (t) => URGENCY_RANK[t.urgency] },
+  { key: "status", label: "סטטוס", first: "asc", value: (t) => STATUS_ORDER[t.status] },
+  { key: "sla", label: "SLA", first: "asc", value: (t) => (t.sla && t.sla.next && t.status !== "resolved" ? t.sla.left_min : null) },
+  { key: "assigned_to", label: "מטפל/ת", first: "asc", text: true, value: (t) => (t.assigned_to ? agentName(t.assigned_to) : null) },
+  { key: "created", label: "נפתחה", first: "desc", value: (t) => Date.parse(t.created_at) },
+  { key: "updated", label: "עודכנה", first: "desc", value: (t) => Date.parse(t.updated_at) },
+];
+// The menu's named orders are column sorts too, so the header shows the arrow when one of them is picked.
+const SORT_NAMES = { newest: "החדשות קודם", urgency: "הדחופות קודם", updated: "עודכנו לאחרונה", sla: "הכי קרובות לחריגת SLA" };
+const SORT_AS_COL = { newest: "created:desc", urgency: "urgency:asc", updated: "updated:desc", sla: "sla:asc" };
+
+function sortTickets(items, key, dir) {
+  const col = TABLE_COLS.find((c) => c.key === key);
+  if (!col) return items;
+  const empty = (v) => v === null || v === undefined || v === "" || Number.isNaN(v);
+  const cmp = col.text ? (a, b) => HE_COLLATOR.compare(String(a), String(b)) : (a, b) => a - b;
+  const sign = dir === "desc" ? -1 : 1;
+  return items.map((t) => [t, col.value(t)])
+    .sort(([, a], [, b]) => (empty(a) || empty(b) ? empty(a) - empty(b) : sign * cmp(a, b)))
+    .map(([t]) => t);
+}
+
+// f.sort is a menu name ("newest", "urgency", ...) or "col:<key>:<dir>". Returns { key, dir, label } or null (server order).
+function colSort(sort) {
+  const m = /^col:([a-z_]+):(asc|desc)$/.exec(SORT_AS_COL[sort] ? `col:${SORT_AS_COL[sort]}` : sort || "");
+  const col = m && TABLE_COLS.find((c) => c.key === m[1]);
+  return col ? { key: col.key, dir: m[2], label: col.label } : null;
+}
+
+function nextColSort(sort, key) {
+  const col = TABLE_COLS.find((c) => c.key === key);
+  const cur = colSort(sort);
+  const dir = cur && cur.key === key ? (cur.dir === "asc" ? "desc" : "asc") : col.first;
+  const named = Object.keys(SORT_AS_COL).find((n) => SORT_AS_COL[n] === `${key}:${dir}`);
+  return named || `col:${key}:${dir}`;
+}
+
 // The inbox as a table: one line per ticket, columns to scan down. Each row is a link to the ticket.
-function ticketTable(items) {
-  const cols = ["מס'", "נושא", "דחיפות", "סטטוס", "SLA", "מטפל/ת", "עודכנה"];
+// Each header is a button that sorts by its column (see sortTickets).
+function ticketTable(items, sort, onSort) {
   return h("div", { class: "ticket-table", role: "table", "aria-label": "פניות" },
-    h("div", { class: "trow thead", role: "row" }, cols.map((c) => h("span", { role: "columnheader" }, c))),
+    h("div", { class: "trow thead", role: "row" }, TABLE_COLS.map((c) => {
+      const on = sort && sort.key === c.key;
+      return h("span", { role: "columnheader", "aria-sort": on ? (sort.dir === "asc" ? "ascending" : "descending") : "none" },
+        h("button", { type: "button", class: `sort-btn${on ? " on" : ""}`, onclick: () => onSort(c.key),
+          title: on ? "לחיצה הופכת את סדר המיון" : `מיון לפי ${c.label}` },
+          c.label, h("span", { class: "sort-arrow", "aria-hidden": "true" }, on ? (sort.dir === "asc" ? "▲" : "▼") : "")));
+    })),
     items.map((t) => {
       const who = [t.requester, t.requester_site].filter(Boolean).join(", ");
       return h("a", { class: `trow urg-${t.urgency || "none"}`, href: `#/ticket/${t.id}`, role: "row" },
@@ -495,6 +564,7 @@ function ticketTable(items) {
         h("span", { role: "cell" }, badge("status", t.status)),
         h("span", { role: "cell" }, slaBadge(t) || h("span", { class: "muted small" }, "–")),
         h("span", { class: `small ${t.assigned_to ? "" : "muted"}`, role: "cell" }, t.assigned_to ? agentName(t.assigned_to) : "לא משויכת"),
+        h("span", { class: "small", role: "cell", title: fmtTime(t.created_at) }, fmtDay(ilDay(t.created_at))),
         h("span", { class: "muted small", role: "cell", title: fmtTime(t.updated_at) }, timeAgo(t.updated_at)));
     }));
 }
