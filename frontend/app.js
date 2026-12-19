@@ -177,6 +177,11 @@ function timeAgo(iso) {
   return days === 1 ? "אתמול" : `לפני ${days} ימים`;
 }
 
+// The calendar day of a timestamp in Israel, YYYY-MM-DD (en-CA formats dates that way); fmtDay shortens it.
+function ilDay(iso) {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" }).format(new Date(iso));
+}
+
 function fmtTime(iso) {
   return new Date(iso).toLocaleString("he-IL", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 }
@@ -480,7 +485,8 @@ async function viewInbox(root) {
   }
   state.inboxLimit = 100;
   // A table on a wide screen, cards on a phone. Turning the phone or resizing the window redraws the list.
-  const tableQuery = window.matchMedia("(min-width: 1000px)");
+  // Eight columns need about 1280px before the subject gets too narrow (with the 236px sidebar beside it).
+  const tableQuery = window.matchMedia("(min-width: 1280px)");
   tableQuery.onchange = () => { if (listEl.isConnected) load(); };
   load();
 }
@@ -488,7 +494,7 @@ async function viewInbox(root) {
 // ---------- inbox sort (menu and table headers) ----------
 // A click on a column header sorts by that column, and another click on the same header flips the order.
 // "first" is the order of the first click: A to Z for text, most urgent first, workflow order for status
-// (new, open, pending, escalated, resolved), least SLA time left first, most recently updated first.
+// (new, open, pending, escalated, resolved), least SLA time left first, newest opened or updated first.
 // Text sorts with the Hebrew collation: Hebrew א to ת, then English A to Z, numbers by value (T5 before T10).
 // Tickets with nothing in the column (no urgency yet, no running SLA clock, not assigned) stay at the bottom
 // in both directions, and equal values keep the server's order (newest first).
@@ -501,11 +507,12 @@ const TABLE_COLS = [
   { key: "status", label: "סטטוס", first: "asc", value: (t) => STATUS_ORDER[t.status] },
   { key: "sla", label: "SLA", first: "asc", value: (t) => (t.sla && t.sla.next && t.status !== "resolved" ? t.sla.left_min : null) },
   { key: "assigned_to", label: "מטפל/ת", first: "asc", text: true, value: (t) => (t.assigned_to ? agentName(t.assigned_to) : null) },
+  { key: "created", label: "נפתחה", first: "desc", value: (t) => Date.parse(t.created_at) },
   { key: "updated", label: "עודכנה", first: "desc", value: (t) => Date.parse(t.updated_at) },
 ];
 // The menu's named orders are column sorts too, so the header shows the arrow when one of them is picked.
 const SORT_NAMES = { newest: "החדשות קודם", urgency: "הדחופות קודם", updated: "עודכנו לאחרונה", sla: "הכי קרובות לחריגת SLA" };
-const SORT_AS_COL = { urgency: "urgency:asc", updated: "updated:desc", sla: "sla:asc" };
+const SORT_AS_COL = { newest: "created:desc", urgency: "urgency:asc", updated: "updated:desc", sla: "sla:asc" };
 
 function sortTickets(items, key, dir) {
   const col = TABLE_COLS.find((c) => c.key === key);
@@ -557,6 +564,7 @@ function ticketTable(items, sort, onSort) {
         h("span", { role: "cell" }, badge("status", t.status)),
         h("span", { role: "cell" }, slaBadge(t) || h("span", { class: "muted small" }, "–")),
         h("span", { class: `small ${t.assigned_to ? "" : "muted"}`, role: "cell" }, t.assigned_to ? agentName(t.assigned_to) : "לא משויכת"),
+        h("span", { class: "small", role: "cell", title: fmtTime(t.created_at) }, fmtDay(ilDay(t.created_at))),
         h("span", { class: "muted small", role: "cell", title: fmtTime(t.updated_at) }, timeAgo(t.updated_at)));
     }));
 }
