@@ -22,15 +22,15 @@ const agentName = (id) => AGENTS[id] || id;
 """
 
 TICKETS = [
-    {"id": "T36", "subject": "התמונות לא מגיעות", "urgency": "high", "status": "new", "assigned_to": "a2",
+    {"id": "T36", "created_at": "2026-12-15T10:00:00Z", "subject": "התמונות לא מגיעות", "urgency": "high", "status": "new", "assigned_to": "a2",
      "updated_at": "2026-12-17T10:00:00Z", "sla": {"next": "response", "left_min": -2880}},
-    {"id": "D023", "subject": "איפה מוצאים את המדריך", "urgency": "medium", "status": "open", "assigned_to": "a1",
+    {"id": "D023", "created_at": "2026-12-14T09:00:00Z", "subject": "איפה מוצאים את המדריך", "urgency": "medium", "status": "open", "assigned_to": "a1",
      "updated_at": "2026-12-17T12:00:00Z", "sla": {"next": "resolution", "left_min": 180}},
-    {"id": "T5", "subject": "Export fails", "urgency": None, "status": "pending", "assigned_to": None,
+    {"id": "T5", "created_at": "2026-12-19T08:00:00Z", "subject": "Export fails", "urgency": None, "status": "pending", "assigned_to": None,
      "updated_at": "2026-12-19T09:00:00Z", "sla": None},
-    {"id": "D213", "subject": "השירות ברקע לא עולה", "urgency": "critical", "status": "resolved", "assigned_to": "a3",
+    {"id": "D213", "created_at": "2026-11-30T08:00:00Z", "subject": "השירות ברקע לא עולה", "urgency": "critical", "status": "resolved", "assigned_to": "a3",
      "updated_at": "2026-12-16T08:00:00Z", "sla": {"next": "resolution", "left_min": 30}},
-    {"id": "T10", "subject": "בעיה בהתחברות", "urgency": "low", "status": "escalated", "assigned_to": "a2",
+    {"id": "T10", "created_at": "2026-12-18T07:00:00Z", "subject": "בעיה בהתחברות", "urgency": "low", "status": "escalated", "assigned_to": "a2",
      "updated_at": "2026-12-18T08:00:00Z", "sla": {"next": "resolution", "left_min": -39}},
 ]
 
@@ -73,6 +73,8 @@ def test_status_and_updated_orders():
     assert ids("status", "asc") == ["T36", "D023", "T5", "T10", "D213"]       # new, open, pending, escalated, resolved
     assert ids("updated", "desc") == ["T5", "T10", "D023", "T36", "D213"]
     assert ids("updated", "asc") == ["D213", "T36", "D023", "T10", "T5"]
+    assert ids("created", "desc") == ["T5", "T10", "T36", "D023", "D213"]
+    assert ids("created", "asc") == ["D213", "D023", "T36", "T10", "T5"]
 
 
 @needs_node
@@ -97,7 +99,11 @@ def test_header_clicks_toggle_and_match_the_menu():
     assert run('nextColSort("col:sla:desc", "sla")') == "sla"
     # and a menu name shows as an arrow on its header
     assert run('colSort("urgency")') == {"key": "urgency", "dir": "asc", "label": "דחיפות"}
-    assert run('colSort("newest")') is None
+    # the menu's default "newest first" is the opened-date column, newest first
+    assert run('colSort("newest")') == {"key": "created", "dir": "desc", "label": "נפתחה"}
+    assert run('nextColSort("newest", "created")') == "col:created:asc"
+    assert run('nextColSort("col:created:asc", "created")') == "newest"
+    assert run('colSort("")') is None
     assert run('colSort("col:nope:asc")') is None
     assert run('colSort("col:id:sideways")') is None
 
@@ -116,6 +122,12 @@ def test_headers_are_sort_buttons():
     assert 'h("button", { type: "button", class: `sort-btn' in table
     assert '"aria-sort"' in table
     assert "TABLE_COLS.map" in table
+    # one cell per column: the header and the rows have the same count, and the grid has that many tracks
+    labels = re.findall(r'\{ key: "(\w+)", label: "([^"]+)"', APP)
+    assert [k for k, _ in labels] == ["id", "subject", "urgency", "status", "sla", "assigned_to", "created", "updated"]
+    assert table.count('role: "cell"') == len(labels)
+    tracks = re.search(r"\.trow \{ display: grid; grid-template-columns: ([^;]*);", CSS).group(1)
+    assert len(re.findall(r"minmax\([^)]*\)|[\d.]+em", tracks)) == len(labels)
     # sorting runs over every ticket, before the first 100 are cut
     load = re.search(r"async function load\(\) \{[\s\S]*?const shown", APP).group(0)
     assert "sortTickets(items, col.key, col.dir)" in load
