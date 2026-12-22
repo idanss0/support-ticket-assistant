@@ -899,6 +899,71 @@ function gapItem(g) {
         h("span", { class: "muted small" }, ` · ${timeAgo(t.created_at)}`))))));
 }
 
+// ---------- ticket page tabs ----------
+// The ticket page in three tabs, by what the agent does there: answer the ticket, follow the work, look for help.
+// The header, the requester card, the details panel and every banner (complaint, Tier 2, clinical question,
+// resolution) stay outside the tabs: a complaint flag must never hide behind a tab.
+const TICKET_TABS = [
+  { id: "reply", label: "פנייה ותשובה" },
+  { id: "activity", label: "פעילות" },
+  { id: "helpers", label: "עזרים" },
+];
+const tabLabel = (label, count) => (count === null || count === undefined ? label : `${label} (${count})`);
+// Arrow keys follow the page's direction: in RTL the next tab is the one to the left. Home and End jump to the ends.
+function nextTabIndex(i, key, n, rtl = true) {
+  if (key === "Home") return 0;
+  if (key === "End") return n - 1;
+  if (key === (rtl ? "ArrowLeft" : "ArrowRight")) return (i + 1) % n;
+  if (key === (rtl ? "ArrowRight" : "ArrowLeft")) return (i - 1 + n) % n;
+  return i;
+}
+// When the same ticket re-renders (after a note, a file, a status) the agent stays on their tab;
+// any other ticket opens on the first tab.
+function ticketTabFor(id) {
+  const s = state.ticketTab;
+  return s && s.id === id && TICKET_TABS.some((x) => x.id === s.tab) ? s.tab : TICKET_TABS[0].id;
+}
+
+// panels: tab id -> its cards. counts: tab id -> number shown next to the label (none for a tab left out).
+function ticketTabs(id, panels, counts = {}) {
+  const bar = h("div", { class: "ticket-tabs", role: "tablist", "aria-label": "חלקי הפנייה" });
+  const btns = {};
+  const panes = {};
+  let current = null;
+  for (const tab of TICKET_TABS) {
+    btns[tab.id] = h("button", { class: "ticket-tab", type: "button", role: "tab", id: `tt-${tab.id}`, "aria-controls": `tp-${tab.id}`,
+      onclick: () => select(tab.id, true) }, tabLabel(tab.label, counts[tab.id]));
+    panes[tab.id] = h("div", { class: "col tab-panel", role: "tabpanel", id: `tp-${tab.id}`, "aria-labelledby": `tt-${tab.id}` },
+      panels[tab.id]);
+    bar.append(btns[tab.id]);
+  }
+  bar.addEventListener("keydown", (e) => {
+    const i = TICKET_TABS.findIndex((x) => x.id === current);
+    const j = nextTabIndex(i, e.key, TICKET_TABS.length, document.documentElement.dir !== "ltr");
+    if (j === i) return;
+    e.preventDefault();
+    select(TICKET_TABS[j].id, true);
+  });
+  function select(tabId, focus) {
+    current = tabId;
+    state.ticketTab = { id, tab: tabId };
+    for (const tab of TICKET_TABS) {
+      const on = tab.id === tabId;
+      btns[tab.id].classList.toggle("on", on);
+      btns[tab.id].setAttribute("aria-selected", on ? "true" : "false");
+      btns[tab.id].tabIndex = on ? 0 : -1;
+      panes[tab.id].hidden = !on;
+    }
+    if (focus) btns[tabId].focus();
+  }
+  select(ticketTabFor(id), false);
+  return {
+    nodes: [bar, ...TICKET_TABS.map((x) => panes[x.id])],
+    select,
+    setCount: (tabId, n) => { btns[tabId].textContent = tabLabel(TICKET_TABS.find((x) => x.id === tabId).label, n); },
+  };
+}
+
 // A refresh after a change on the page (a note, a file, a status) keeps the agent where they were
 // on the page, instead of jumping back to the top behind a loading line.
 async function viewTicket(root, id, keepScroll = false) {
@@ -938,12 +1003,17 @@ async function viewTicket(root, id, keepScroll = false) {
   editBtn.addEventListener("click", () => { editing = !editing; showAnswer(); if (editing) answer.focus(); });
   answer.addEventListener("input", () => { editBtn.hidden = !answer.value.trim(); });
   showAnswer();
+  // The snippets and similar tickets sit in the "עזרים" tab; what the agent adds from there goes to the draft
+  // in the first tab, so the page moves there to show it.
+  let tabs = null;
+  const toReply = () => { if (tabs) tabs.select("reply", false); };
   const insert = (r) => {
     const guide = r.language === "he" && docInfo(r.doc_id).pdf;
     const cite = guide ? `${docInfo(r.doc_id).title}: ${absUrl(docInfo(r.doc_id).pdf)}`
       : `${r.snippet}\n(${r.doc}, ${pageLabel(r).replace("עמ'", "p.")})`;
     answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + cite; syncDir(answer);
     editing = true; showAnswer();
+    toReply();
     answer.focus();
     toast("הקטע נוסף לטיוטה. לא לשכוח לשמור.");
   };
@@ -1059,6 +1129,71 @@ async function viewTicket(root, id, keepScroll = false) {
       field("התקבלה", h("span", {}, fmtTime(t.created_at))),
       field("עדכון אחרון", h("span", { title: fmtTime(t.updated_at) }, timeAgo(t.updated_at)))));
 
+  // ticket text and the answer (first tab)
+  const ticketCard = h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text prose", dir: "auto" }, t.text),
+    privacyBox(t.privacy),
+    complaintLink(t, refresh),
+    attachmentsBox(t, refresh));
+  const answerCard = h("section", { class: "card answer-card" },
+    h("div", { class: "card-head" },
+      h("h2", {}, "תשובה ללקוח"),
+      // Demo tickets carry answer_by "model" in their data, but their answers were
+      // written in advance, so the page must not call them model drafts.
+      t.demo ? h("span", { class: "badge demo" }, "תשובה לדוגמה")
+        : t.answer_by === "model" && h("span", { class: "badge ai" }, "טיוטה של המודל")),
+    t.demo ? h("p", { class: "muted small" }, "תשובה שנכתבה מראש לנתוני הדמו, בלי מודל.")
+      : t.answer_by === "model" && h("p", { class: "muted small" }, "כדאי לבדוק מול המקורות לפני שליחה. לחיצה על עמוד פותחת אותו."),
+    // why there is no draft: no model on this server, or the analysis failed. Next to the draft, not in a tab.
+    modelNotice(),
+    t.analysis_error && h("div", { class: "notice warn" }, h("span", {}, t.analysis_error), " ",
+      h("button", { class: "btn small", onclick: reanalyze }, "ניסיון נוסף")),
+    answerStatusNotice(t),
+    undoBar,
+    answerBox,
+    t.sources.length > 0 && h("div", { class: "sources" }, h("span", { class: "muted small" }, "מקורות:"),
+      t.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, terms),
+        title: s.section || "" }, h("span", { dir: "auto" }, `${s.section || s.doc}`), ` · עמ' ${s.page}`))),
+    customerDocsBox(t.customer_docs),
+    h("div", { class: "editor-actions" },
+      h("button", { class: "btn primary", onclick: () => patch({ answer: answer.value }, "הטיוטה נשמרה") }, "שמירת טיוטה"),
+      editBtn,
+      h("button", { class: "btn", type: "button", onclick: () => templateDialog(t, putTemplate) }, "הכנסת תבנית"),
+      h("button", { class: "btn", onclick: async () => {
+        try { await navigator.clipboard.writeText(answer.value); toast("התשובה הועתקה"); } catch { toast("ההעתקה לא הצליחה", "err"); }
+      } }, "העתקה")),
+    feedback);
+
+  // help for the answer (third tab): the manual snippets, similar tickets, how the system read the ticket
+  const kbCard = h("section", { class: "card" },
+    h("h2", {}, "מהמאגר: קטעים שעשויים לעזור"),
+    h("p", { class: "muted small" }, t.related.mode === "hybrid"
+      ? "הקטעים שהמערכת שלפה מהמדריכים (חיפוש סמנטי וחיפוש מילים), והמודל ענה רק מהם."
+      : "חיפוש אוטומטי לפי טקסט הפנייה."),
+    kbSearch, relatedEl);
+  const similar = similarCard(t, (text) => {
+    answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + text; syncDir(answer);
+    editing = true; showAnswer(); toReply(); answer.focus();
+    toast("התשובה מהפנייה הדומה נוספה לטיוטה. כדאי להתאים אותה לפנייה הזו ולשמור.");
+  }, (n) => { if (tabs) tabs.setCount("helpers", n); });
+  const analysisCard = h("section", { class: "card" },
+    h("h2", {}, "ניתוח המערכת"),
+    (t.classification_reason || t.search_query) ? h("details", { class: "how" },
+      h("summary", {}, "איך המערכת הבינה את הפנייה"),
+      t.classification_reason && h("div", { class: "kv" }, h("span", { class: "muted small" }, "סיכום המודל"),
+        h("span", { class: "small prose", dir: "auto" }, t.classification_reason)),
+      t.search_query && h("div", { class: "kv" }, h("span", { class: "muted small" }, "מה חיפשה במדריכים"),
+        h("span", { class: "small", dir: "auto" }, t.search_query)))
+      : h("p", { class: "muted small" }, t.analysis_error ? "הניתוח נכשל. הפרטים ליד התשובה ללקוח." : "הפנייה עוד לא נותחה."),
+    state.modelConnected && t.analyzed_at && !t.demo && h("div", { class: "editor-actions" },
+      h("button", { class: "btn small", onclick: reanalyze }, "ניתוח מחדש")));
+
+  // "עזרים" counts the similar tickets once they load (the snippets are always there, so counting them says nothing)
+  tabs = ticketTabs(t.id, {
+    reply: [ticketCard, answerCard],
+    activity: [activityCard(t, refresh)],
+    helpers: [kbCard, similar, analysisCard],
+  }, { activity: activityStream(t).length });
+
   mount(root,
     h("a", { class: "back", href: "#/inbox" }, "→ חזרה לתיבת הפניות"),
     h("header", { class: "page-head ticket-head" },
@@ -1081,63 +1216,9 @@ async function viewTicket(root, id, keepScroll = false) {
     h("div", { class: "ticket-layout" },
       h("div", { class: "area-details" }, details),
       h("div", { class: "col area-main" },
-        // who opened it, above the ticket text (on a phone, above the details panel too: style.css)
+        // who opened it, above the tabs (on a phone, above the details panel too: style.css)
         requesterCard(t, patch),
-        h("section", { class: "card" }, h("h2", {}, "הפנייה"), h("p", { class: "ticket-text prose", dir: "auto" }, t.text),
-          privacyBox(t.privacy),
-          complaintLink(t, refresh),
-          attachmentsBox(t, refresh)),
-        h("section", { class: "card answer-card" },
-          h("div", { class: "card-head" },
-            h("h2", {}, "תשובה ללקוח"),
-            // Demo tickets carry answer_by "model" in their data, but their answers were
-            // written in advance, so the page must not call them model drafts.
-            t.demo ? h("span", { class: "badge demo" }, "תשובה לדוגמה")
-              : t.answer_by === "model" && h("span", { class: "badge ai" }, "טיוטה של המודל")),
-          t.demo ? h("p", { class: "muted small" }, "תשובה שנכתבה מראש לנתוני הדמו, בלי מודל.")
-            : t.answer_by === "model" && h("p", { class: "muted small" }, "כדאי לבדוק מול המקורות לפני שליחה. לחיצה על עמוד פותחת אותו."),
-          answerStatusNotice(t),
-          undoBar,
-          answerBox,
-          t.sources.length > 0 && h("div", { class: "sources" }, h("span", { class: "muted small" }, "מקורות:"),
-            t.sources.map((s) => h("button", { class: "cite", type: "button", onclick: () => openPage(s.doc_id || docIdOf(s.doc), s.page, terms),
-              title: s.section || "" }, h("span", { dir: "auto" }, `${s.section || s.doc}`), ` · עמ' ${s.page}`))),
-          customerDocsBox(t.customer_docs),
-          h("div", { class: "editor-actions" },
-            h("button", { class: "btn primary", onclick: () => patch({ answer: answer.value }, "הטיוטה נשמרה") }, "שמירת טיוטה"),
-            editBtn,
-            h("button", { class: "btn", type: "button", onclick: () => templateDialog(t, putTemplate) }, "הכנסת תבנית"),
-            h("button", { class: "btn", onclick: async () => {
-              try { await navigator.clipboard.writeText(answer.value); toast("התשובה הועתקה"); } catch { toast("ההעתקה לא הצליחה", "err"); }
-            } }, "העתקה")),
-          feedback),
-        activityCard(t, refresh),
-        similarCard(t, (text) => {
-          answer.value = (answer.value.trim() ? answer.value.trim() + "\n\n" : "") + text; syncDir(answer);
-          editing = true; showAnswer(); answer.focus();
-          toast("התשובה מהפנייה הדומה נוספה לטיוטה. כדאי להתאים אותה לפנייה הזו ולשמור.");
-        })),
-      h("aside", { class: "col side area-side" },
-        h("section", { class: "card" },
-          h("h2", {}, "מהמאגר: קטעים שעשויים לעזור"),
-          h("p", { class: "muted small" }, t.related.mode === "hybrid"
-            ? "הקטעים שהמערכת שלפה מהמדריכים (חיפוש סמנטי וחיפוש מילים), והמודל ענה רק מהם."
-            : "חיפוש אוטומטי לפי טקסט הפנייה."),
-          kbSearch, relatedEl),
-        h("section", { class: "card" },
-          h("h2", {}, "ניתוח המערכת"),
-          modelNotice(),
-          t.analysis_error && h("div", { class: "notice warn" }, h("span", {}, t.analysis_error), " ",
-            h("button", { class: "btn small", onclick: reanalyze }, "ניסיון נוסף")),
-          (t.classification_reason || t.search_query) ? h("details", { class: "how" },
-            h("summary", {}, "איך המערכת הבינה את הפנייה"),
-            t.classification_reason && h("div", { class: "kv" }, h("span", { class: "muted small" }, "סיכום המודל"),
-              h("span", { class: "small prose", dir: "auto" }, t.classification_reason)),
-            t.search_query && h("div", { class: "kv" }, h("span", { class: "muted small" }, "מה חיפשה במדריכים"),
-              h("span", { class: "small", dir: "auto" }, t.search_query)))
-            : !t.analysis_error && h("p", { class: "muted small" }, "הפנייה עוד לא נותחה."),
-          state.modelConnected && t.analyzed_at && !t.demo && h("div", { class: "editor-actions" },
-            h("button", { class: "btn small", onclick: reanalyze }, "ניתוח מחדש"))))));
+        tabs.nodes)));
   if (keepScroll) window.scrollTo(0, y);
 }
 
@@ -1460,6 +1541,22 @@ function slaBadge(t) {
 
 const ACTIVITY_TABS = { all: "הכל", notes: "הערות", history: "היסטוריה" };
 
+// Notes and history in one list, newest first; consecutive re-analyses fold into one line.
+// The ticket page's "פעילות" tab counts the same list, so its number matches the inner "הכל" count.
+function activityStream(t) {
+  const items = [
+    ...(t.notes || []).map((n) => ({ note: true, at: n.at, by: n.by, text: n.text, kind: n.kind })),
+    ...(t.events || []).map((ev) => ({ note: false, at: ev.at, text: ev, type: ev.type })),
+  ].sort((a, b) => new Date(b.at) - new Date(a.at));
+  const stream = [];
+  for (const it of items) {
+    const prev = stream[stream.length - 1];
+    if (prev && !it.note && !prev.note && it.type === "analyzed" && prev.type === "analyzed") { prev.count += 1; continue; }
+    stream.push({ ...it, count: 1 });
+  }
+  return stream;
+}
+
 function activityCard(t, refresh) {
   const who = t.assigned_to || t.opened_by;
   const by = h("select", { "aria-label": "נכתבה על ידי" },
@@ -1476,17 +1573,7 @@ function activityCard(t, refresh) {
     } catch (e) { toast(e.message, "err"); btn.disabled = false; }
   });
 
-  // newest first; consecutive re-analyses fold into one line
-  const items = [
-    ...(t.notes || []).map((n) => ({ note: true, at: n.at, by: n.by, text: n.text, kind: n.kind })),
-    ...t.events.map((ev) => ({ note: false, at: ev.at, text: ev, type: ev.type })),
-  ].sort((a, b) => new Date(b.at) - new Date(a.at));
-  const stream = [];
-  for (const it of items) {
-    const prev = stream[stream.length - 1];
-    if (prev && !it.note && !prev.note && it.type === "analyzed" && prev.type === "analyzed") { prev.count += 1; continue; }
-    stream.push({ ...it, count: 1 });
-  }
+  const stream = activityStream(t);
   const counts = { all: stream.length, notes: stream.filter((x) => x.note).length, history: stream.filter((x) => !x.note).length };
   const list = h("ol", { class: "activity" });
   const tabs = h("div", { class: "seg", role: "tablist" });
@@ -1600,7 +1687,7 @@ function templateMeta(x, t) {
   return x.language === t.language || t.demo || !state.modelConnected ? lang : `${lang} · יתורגם לשפת הפנייה`;
 }
 
-function similarCard(t, onUse) {
+function similarCard(t, onUse, onCount) {
   if (t.demo) return null;
   const list = h("div", { class: "similar-list" }, loading());
   const card = h("section", { class: "card similar-card" },
@@ -1610,6 +1697,7 @@ function similarCard(t, onUse) {
   const load = async () => {
     try {
       const d = await api(`/tickets/${encodeURIComponent(t.id)}/similar`);
+      if (onCount) onCount(d.items.length);
       if (!d.items.length) {
         mount(list, h("p", { class: "muted small" }, SIMILAR_EMPTY[d.reason] || SIMILAR_EMPTY.none),
           (d.reason === "unavailable" || d.reason === "warming") && h("button", { class: "btn small", onclick: () => { mount(list, loading()); load(); } }, "ניסיון נוסף"));

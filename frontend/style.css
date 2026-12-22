@@ -523,11 +523,18 @@ table.agents.admin-table tbody tr:hover { background: transparent; }
 .similar-item.res-documented .res-label { color: var(--good); }
 
 /* ticket page: details panel on the side, activity stream, SLA, files (Zendesk/Jira ideas, not a copy) */
-.ticket-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); grid-template-rows: auto 1fr;
-  grid-template-areas: "main details" "main side"; gap: 16px; align-items: start; }
+.ticket-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-areas: "main details"; gap: 16px; align-items: start; }
 .area-details { grid-area: details; min-width: 0; }
 .area-main { grid-area: main; }
-.area-side { grid-area: side; }
+/* ticket page tabs: "פנייה ותשובה", "פעילות", "עזרים" (the banners and the details panel stay outside them) */
+.ticket-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.ticket-tab { border: 0; border-bottom: 3px solid transparent; background: transparent; color: var(--muted); font: inherit;
+  font-weight: 600; padding: 10px 14px 8px; margin-bottom: -1px; cursor: pointer; white-space: nowrap; border-radius: 8px 8px 0 0; }
+.ticket-tab:hover { color: var(--text); background: var(--surface-2); }
+.ticket-tab.on { color: var(--primary); border-bottom-color: var(--primary); }
+.ticket-tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.tab-panel[hidden] { display: none; }
 .head-main { min-width: 0; flex: 1; }
 .subject-line { display: flex; align-items: flex-start; gap: 4px; margin-top: 6px; }
 .subject-line h1 { margin: 0; overflow-wrap: anywhere; }
@@ -629,14 +636,14 @@ a.trow:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; 
 .trow .who { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 900px) {
-  /* one column: requester details first, then the details panel, the ticket and the rest of the main column, then the side.
+  /* one column: requester details first, then the details panel, then the tabs and their panels.
      The main column's cards join the page's column (display: contents) so the requester card can move above the panel. */
   .ticket-layout { display: flex; flex-direction: column; align-items: stretch; }
   .ticket-layout .area-main { display: contents; }
   .ticket-layout .requester-card { order: 0; }
   .ticket-layout .area-details { order: 1; }
   .ticket-layout .area-main > :not(.requester-card) { order: 2; }
-  .ticket-layout .area-side { order: 3; }
+  .ticket-tab { flex: 1; padding-inline: 8px; }
 }
 @media (max-width: 720px) {
   .props { grid-template-columns: 1fr 1fr; gap: 8px 10px; }
