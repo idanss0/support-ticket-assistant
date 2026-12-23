@@ -293,10 +293,14 @@ function kbResultsList(data, onInsert) {
 
 const INBOX_DEFAULTS = { q: "", status: "", urgency: "", category: "", assigned_to: "", opened_by: "", site: "", version: "", channel: "",
   language: "", from: "", to: "", resolved_from: "", resolved_to: "", sla: "", escalated: "", answer_status: "", resolution: "",
-  complaint: "", reply: "", sort: "newest" };
+  complaint: "", reply: "", evaluation: "", sort: "newest" };
 // Filters that only the dashboard sets; the inbox shows them as chips that can be removed.
-const CHIP_KEYS = ["from", "to", "resolved_from", "resolved_to", "sla", "escalated", "answer_status", "resolution", "reply"];
+const CHIP_KEYS = ["from", "to", "resolved_from", "resolved_to", "sla", "escalated", "answer_status", "resolution", "reply", "evaluation"];
 const REPLY_OUTCOME = { as_is: "נשלחה כמו שהיא", edited: "נערכה", discarded: "נזרקה" };
+
+// The evaluation set (app/evaluation.py): kept out of SLA and workload on the team screen, and marked wherever it shows.
+const EVAL_TITLE = "פנייה מסט ההערכה, שקיים כדי לבדוק את תשובות ה-AI. במסך ניהול הצוות היא לא נספרת ב-SLA ובעומס.";
+const evalBadge = (t) => t.evaluation && h("span", { class: "badge eval", title: EVAL_TITLE }, "הערכה");
 
 function demoParam() { return state.showDemo ? "1" : "0"; }
 
@@ -317,6 +321,7 @@ function chipLabel(key, f) {
   if (key === "answer_status") return `מצב תשובה: ${state.answerStatuses[f.answer_status] || f.answer_status}`;
   if (key === "resolution") return `סוג פתרון: ${resolutionLabel(f.resolution)}`;
   if (key === "reply") return `טיוטת ה-AI: ${REPLY_OUTCOME[f.reply] || f.reply}`;
+  if (key === "evaluation") return f.evaluation === "1" ? "רק פניות הערכה" : "בלי פניות הערכה";
   return null;
 }
 
@@ -560,7 +565,7 @@ function ticketTable(items, sort, onSort) {
         h("span", { class: "tsubject", role: "cell" },
           h("span", { class: "subject" }, h("span", { dir: "auto" }, t.subject),
             t.files > 0 && h("span", { class: "muted small", title: `${t.files} קבצים מצורפים` }, ` 📎${t.files > 1 ? t.files : ""}`),
-            t.demo && h("span", { class: "badge demo" }, "דמו"), complaintRowBadge(t)),
+            t.demo && h("span", { class: "badge demo" }, "דמו"), evalBadge(t), complaintRowBadge(t)),
           who && h("span", { class: "muted small who", dir: "auto" }, who)),
         h("span", { role: "cell" }, t.urgency ? badge("urgency", t.urgency) : h("span", { class: "muted small" }, "טרם סווג")),
         h("span", { role: "cell" }, badge("status", t.status)),
@@ -581,6 +586,7 @@ function ticketRow(t) {
       h("span", { class: "subject", dir: "auto" }, t.subject),
       t.files > 0 && h("span", { class: "muted small", title: `${t.files} קבצים מצורפים` }, `📎${t.files > 1 ? t.files : ""}`),
       t.demo && h("span", { class: "badge demo" }, "דמו"),
+      evalBadge(t),
       complaintRowBadge(t),
       h("span", { class: "row-time muted small" }, timeAgo(t.created_at))),
     h("div", { class: "row-meta" },
@@ -875,7 +881,7 @@ function teamCard(title, sub, ...content) {
 
 function slaRiskCard(q, refresh) {
   const share = Math.round(q.risk_share * 100);
-  const sub = `${q.breached} כבר חרגו · ${q.at_risk} בסיכון (נותר פחות מ-${share}% מהיעד)`;
+  const sub = `${q.breached} כבר חרגו · ${q.at_risk} בסיכון (נותר פחות מ-${share}% מהיעד)${evalOut(q.evaluation_left_out)}`;
   if (!q.items.length) return teamCard("בסיכון SLA", sub, h("p", { class: "muted small" }, "אין פניות פתוחות שחרגו או קרובות לחריגה"));
   return teamCard("בסיכון SLA", sub,
     h("p", { class: "muted small" }, "פניות פתוחות, מהקרובה ביותר לחריגה. פניות שממתינות ללקוח לא כאן, כי השעון שלהן עוצר."),
@@ -904,7 +910,7 @@ function workloadCard(w) {
   const rows = [...w.agents, ...(w.unassigned.open ? [{ ...w.unassigned, name: "ללא שיוך" }] : [])];
   const maxOpen = Math.max(1, ...rows.map((r) => r.open));
   const age = (m) => (m == null ? "–" : fmtSpan(m));
-  return teamCard("עומס לפי נציג", `${w.open} פניות פתוחות עכשיו, כולל ממתינות ללקוח`,
+  return teamCard("עומס לפי נציג", `${w.open} פניות פתוחות עכשיו, כולל ממתינות ללקוח${evalOut(w.evaluation_left_out)}`,
     h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
       h("thead", {}, h("tr", {}, ["נציג/ה", "פתוחות", "ממתינות ללקוח", "גיל ממוצע", "הוותיקה", "חרגו מ-SLA", "בסיכון", "תלונות"]
         .map((c) => h("th", {}, c)))),
@@ -1026,6 +1032,17 @@ function teamTabs(panels, counts) {
 }
 
 // Three numbers above the tabs; each opens the first tab, where those tickets are listed.
+const evalOut = (lo) => (lo && lo.count ? ` · בלי ${lo.count} פניות הערכה` : "");
+
+// Said on screen, next to the counts, so leaving the evaluation set out never looks like hiding it.
+function evalNote(lo) {
+  if (!lo || !lo.count) return null;
+  return h("p", { class: "muted small eval-note" },
+    h("span", { class: "badge eval" }, "הערכה"),
+    ` ${lo.count} פניות הערכה פתוחות (${lo.breached} מהן חרגו מ-SLA) לא נספרות כאן: הן קיימות כדי לבדוק את תשובות ה-AI, ואף לקוח לא מחכה להן. `,
+    h("button", { class: "link-btn", type: "button", onclick: () => drill(lo.drill) }, "לפתוח אותן"));
+}
+
 function teamStrip(c, onOpen) {
   const tile = (n, label, cls) => h("button", { class: `kpi team-kpi ${n ? cls : "good"}`, type: "button", onclick: onOpen },
     h("span", { class: "kpi-label" }, label), h("strong", {}, n));
@@ -1049,7 +1066,7 @@ async function viewTeam(root) {
       const c = teamCounts(d);
       const tabs = teamTabs({ now: [slaRiskCard(d.sla_risk, load), complaintQueueCard(d.complaints, load)],
         team: [workloadCard(d.workload)], trends: [trendsCard(d.trends)] }, c.tabs);
-      mount(body, teamStrip(c, () => tabs.select("now", true)), ...tabs.nodes);
+      mount(body, teamStrip(c, () => tabs.select("now", true)), evalNote(d.sla_risk.evaluation_left_out), ...tabs.nodes);
     } catch (e) {
       body.replaceChildren(errorBox(e, load));
     }
@@ -1448,7 +1465,8 @@ async function viewTicket(root, id, keepScroll = false) {
     h("header", { class: "page-head ticket-head" },
       h("div", { class: "head-main" },
         h("div", { class: "row-top" }, h("span", { class: "tid" }, t.id), badge("status", t.status), t.urgency && badge("urgency", t.urgency),
-          t.demo && h("span", { class: "badge demo", title: "פנייה מהיסטוריית הדמו של הדשבורד. התשובה נכתבה מראש, בלי מודל." }, "דמו")),
+          t.demo && h("span", { class: "badge demo", title: "פנייה מהיסטוריית הדמו של הדשבורד. התשובה נכתבה מראש, בלי מודל." }, "דמו"),
+          evalBadge(t)),
         title,
         h("p", { class: "muted small" }, [t.requester, t.requester_site].filter(Boolean).join(", ") || "פונה לא ידוע",
           ` · ${timeAgo(t.created_at)}`)),

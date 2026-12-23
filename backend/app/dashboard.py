@@ -9,6 +9,7 @@ from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
 
 from . import complaints
+from .evaluation import is_evaluation
 from .sla import ticket_sla
 from .versions import vkey
 
@@ -42,6 +43,7 @@ class Filters:
     resolution: Optional[str] = None   # a resolution code, or "none" (resolved without a documented resolution)
     complaint: Optional[str] = None    # flagged | awaiting | reportable | decided (app/complaints.py)
     reply: Optional[str] = None        # what became of the model's draft: as_is | edited | discarded (app/reply_outcome.py)
+    evaluation: Optional[bool] = None  # True: only the evaluation set, False: without it (app/evaluation.py)
 
 
 def il_day(dt: datetime) -> date:
@@ -94,6 +96,8 @@ def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
     if f.complaint and not complaints.matches(t, f.complaint):
         return False
     if f.reply and (t.reply_outcome.outcome if t.reply_outcome else None) != f.reply:
+        return False
+    if f.evaluation is not None and is_evaluation(t) != f.evaluation:
         return False
     if dates:
         d = il_day(t.created_at)
@@ -165,7 +169,7 @@ def _complaint_summary(in_range: list, drill) -> dict:
 
 DRILL_FIELDS = ("status", "urgency", "category", "assigned_to", "opened_by", "site", "version", "channel", "language",
                 "answer_status", "escalated", "sla", "date_from", "date_to", "resolved_from", "resolved_to", "resolution",
-                "complaint", "reply")
+                "complaint", "reply", "evaluation")
 QUERY_NAMES = {"date_from": "from", "date_to": "to"}
 
 

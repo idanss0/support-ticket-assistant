@@ -405,6 +405,20 @@ class TicketStore:
             self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
         return len(changed)
 
+    def place_demo_at_risk(self, shifts) -> "list[str]":
+        """Move every time on a few demo tickets by the same delta (app/team.py demo_at_risk_shifts), so their
+        SLA clock sits near its target now. Gaps between steps stay as they were. Demo tickets only."""
+        changed = []
+        for t, delta in shifts:
+            if not t.demo or not delta:
+                continue
+            moved = Ticket.model_validate(_shift(t.model_dump(), delta))
+            self._tickets[t.id] = moved
+            changed.append(moved)
+        if changed:
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+        return [t.id for t in changed]
+
     def fill_demo_complaints(self, fill) -> int:
         """Demo tickets get their complaint flag and decisions from fill(t) (app/demo.py complaint_for,
         deterministic per ticket id). Run on every start, so a change to the rule reaches the stored demo history;
@@ -661,3 +675,14 @@ class FeedbackIn(BaseModel):
 class EscalateIn(BaseModel):
     reason: Literal["not_in_docs", "clinical", "needs_remote_access", "bug_suspected", "other"]
     note: str = Field(default="", max_length=1000)
+
+
+def _shift(value, delta):
+    """Every datetime inside a ticket dump, moved by delta (place_demo_at_risk)."""
+    if isinstance(value, datetime):
+        return value + delta
+    if isinstance(value, dict):
+        return {k: _shift(v, delta) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_shift(v, delta) for v in value]
+    return value

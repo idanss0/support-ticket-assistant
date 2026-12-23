@@ -261,3 +261,17 @@ Confirmed by Idan on 2026-12-16.
      tab shows a count (act-now items, open tickets, rising rows). The tab is kept when the screen reloads after a
      reassign. Same tab look and keyboard as the ticket page. Later the same day Idan found "צוות (49)" unclear:
      a tab count is for what needs action, and the number of open tickets is not, so "צוות" shows no count.
+   - Evaluation set out of SLA and workload (2026-12-23, Idan: "1 ו-2 עם תווית"). 35 of the 40 tickets over SLA on
+     dev were the evaluation tickets (the 20 samples and the held-out T21-T35 in the inbox), which nobody answers as
+     a customer would expect. app/evaluation.py names them (sample, or a held-out id; never a demo ticket; T36,
+     opened by hand, is a real ticket). The team screen leaves them out of the SLA queue, its numbers and the
+     workload, and says so in the open: a line under the three numbers with their count, how many are over SLA and
+     a link that opens them, "בלי N פניות הערכה" on the two cards, and a "הערכה" badge in the inbox and on the
+     ticket page. The inbox has a matching filter (evaluation=0/1) so every drill still opens exactly its count.
+     The dashboard still counts them. Not taken: changing the T tickets' data (they are the record of the
+     model's answers), or leaving them out silently (looks like hiding a number).
+   - Demo tickets near their target (same day, same answer). With aged demo history "בסיכון" read 0. On every
+     server start TicketStore.place_demo_at_risk moves all times of 3 open demo tickets (lowest ids whose first
+     response was in time, never paused) by one delta, so they have used 80%, 87% and 93% of their resolution
+     target; gaps between steps stay. The same tickets are chosen on every start. They drift: the first crosses its
+     target within hours, so a deploy or restart just before a demo resets them. Demo tickets only.
