@@ -21,3 +21,11 @@ def test_every_filter_control_goes_through_load():
 
 def test_clear_all_counts_every_filter_but_the_sort():
     assert 'Object.entries(INBOX_DEFAULTS).some(([k, v]) => k !== "sort" && (f[k] || "") !== v)' in INBOX
+
+
+def test_more_filters_count_follows_every_filter_change():
+    # Dec 23, same cause: the "(N)" on "עוד מסננים" was drawn once, so a filter picked behind it never changed the count.
+    render = re.search(r"function renderChips\(\) \{([\s\S]*?)\n  \}\n", INBOX).group(1)
+    assert 'more.textContent = moreLabel();' in render
+    assert "moreLabel())," in INBOX and "hiddenOn ? `עוד מסננים (${hiddenOn})`" not in INBOX
+    assert 'n ? `עוד מסננים (${n})` : "עוד מסננים"' in INBOX
