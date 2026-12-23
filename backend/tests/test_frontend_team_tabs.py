@@ -1,0 +1,59 @@
+"""Team manager screen in three tabs (Dec 23): "דורש טיפול עכשיו" (SLA queue and complaints, the default),
+"צוות" (workload), "מגמות" (trends), with three numbers above the tabs. Runs the tab code from frontend/app.js with
+Node on the fake DOM of test_frontend_tabs.py; skipped where Node is not installed."""
+import json
+import re
+import shutil
+import subprocess
+
+import pytest
+
+from tests.test_frontend_tabs import APP, FAKE_DOM, H_SRC
+
+SRC = re.search(r"const TICKET_TABS[\s\S]*?\nfunction nextTabIndex[\s\S]*?\n}\n", APP).group(0)
+TEAM_SRC = re.search(r"const TEAM_TABS[\s\S]*?(?=\nasync function viewTeam)", APP).group(0)
+needs_node = pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+
+DATA = {"sla_risk": {"breached": 4, "at_risk": 2}, "complaints": {"total": 1}, "workload": {"open": 30},
+        "trends": {"sites": [{"rising": True}, {"rising": False}], "versions": [{"rising": True}]}}
+
+
+def run(body):
+    out = subprocess.run(["node", "-e", FAKE_DOM + H_SRC + SRC + TEAM_SRC + "\n" + body], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    return json.loads(out.stdout)
+
+
+BUILD = f"""
+const d = {json.dumps(DATA)};
+const c = teamCounts(d);
+const tabs = teamTabs({{ now: [h("section", {{}}, "sla"), h("section", {{}}, "complaints")], team: [h("section", {{}}, "load")],
+  trends: [h("section", {{}}, "trends")] }}, c.tabs);
+const [bar, ...panes] = tabs.nodes;
+const snap = () => ({{ labels: bar.children.map((b) => b.textContent), hidden: panes.map((p) => p.hidden),
+  selected: bar.children.map((b) => b.getAttribute("aria-selected")), saved: state.teamTab }});
+"""
+
+
+@needs_node
+def test_counts_and_default_tab():
+    s = run(BUILD + "process.stdout.write(JSON.stringify({ c, ...snap(), sizes: panes.map((p) => p.children.length) }));")
+    assert s["c"] == {"breached": 4, "at_risk": 2, "complaints": 1, "tabs": {"now": 7, "team": 30, "trends": 2}}
+    assert s["labels"] == ["דורש טיפול עכשיו (7)", "צוות (30)", "מגמות (2)"]
+    assert s["hidden"] == [False, True, True] and s["selected"] == ["true", "false", "false"]
+    assert s["sizes"] == [2, 1, 1]  # the act-now tab holds both queues
+
+
+@needs_node
+def test_tab_is_kept_across_a_reload_and_keyboard_follows_rtl():
+    s = run(BUILD + """bar.children[2].fire('click');
+      const again = teamTabs({ now: [], team: [], trends: [] }, c.tabs);
+      const keys = [];
+      for (const key of ["ArrowLeft", "ArrowRight", "Home"]) { bar.fire("keydown", { key }); keys.push(state.teamTab); }
+      process.stdout.write(JSON.stringify({ reopened: again.nodes.slice(1).map((p) => p.hidden), keys }));""")
+    assert s["reopened"] == [True, True, False]   # after a reassign the screen reloads on the same tab
+    assert s["keys"] == ["now", "trends", "now"]  # from the last tab, left wraps to the first (RTL)
+
+
+def test_unknown_saved_tab_falls_back_to_the_first():
+    assert 'TEAM_TABS.some((x) => x.id === state.teamTab) ? state.teamTab : TEAM_TABS[0].id' in TEAM_SRC
