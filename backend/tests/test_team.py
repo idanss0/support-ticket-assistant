@@ -41,6 +41,7 @@ def test_missed_response_stays_breached_and_shows_the_resolution_clock():
     t = tk("T1", status="open", age_min=6 * 60, first_response_min=5 * 60)
     r = risk_state(t, NOW)
     assert r["state"] == "breached" and r["part"] == "resolution" and r["response_missed"]
+    assert r["response_over_min"] == 60  # answered after 5h against a 4h target
     assert r["left_min"] == 24 * 60 - 6 * 60
 
 
@@ -182,3 +183,12 @@ def test_trend_ignores_old_tickets_and_puts_unknown_version_last():
 def test_trend_drill_opens_the_newest_week():
     d = trends([opened("A1", 1)], NOW)
     assert d["sites"][0]["drill"] == {"site": "מרכז רפואי הדרים", "from": "2026-12-17", "to": "2026-12-23"}
+
+
+def test_missed_response_is_listed_with_the_breaches_and_unanswered_counts_up():
+    late = tk("T1", status="open", age_min=6 * 60, first_response_min=5 * 60)   # 18h left on resolution
+    soon = tk("T2", age_min=4 * 60 - 20)                                         # 20 min left on response
+    waiting = tk("T3", age_min=5 * 60)                                           # no response yet, 1h over
+    q = sla_risk([soon, late, waiting], NOW)
+    assert [x["id"] for x in q["items"]] == ["T3", "T1", "T2"]
+    assert q["items"][0]["response_over_min"] == 60 and q["items"][2]["response_over_min"] is None

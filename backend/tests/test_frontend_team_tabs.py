@@ -93,3 +93,24 @@ def test_breach_labels_say_now_or_the_range():
     assert s == ["ב-30 ימים", "ביום אחד", "ב-7 ימים"]
     assert 'tile(c.breached, "חורגות עכשיו", "bad")' in APP and '"חורגות עכשיו", "בסיכון", "תלונות"]' in APP
     assert "חריגות ${inRange(d.range)}, מתוך" in APP
+
+
+
+TIME_SRC = re.search(r"function fmtLeft[\s\S]*?\n}\n[\s\S]*?function timeCell[\s\S]*?\n}\n", APP).group(0)
+SPAN_SRC = re.search(r"function fmtSpan[\s\S]*?\n}\n", APP).group(0)
+
+
+@needs_node
+def test_time_column_puts_a_missed_first_response_first():
+    body = """
+const cell = (x) => timeCell(x).textContent;
+process.stdout.write(JSON.stringify([
+  cell({ part: "resolution", response_missed: true, response_over_min: 452, left_min: 354 }),
+  cell({ part: "resolution", response_missed: false, left_min: 186 }),
+  cell({ part: "response", response_missed: true, response_over_min: 300, left_min: -300 }),
+  timeCell({ part: "resolution", response_missed: true, response_over_min: 60, left_min: 90 }).className]));"""
+    out = subprocess.run(["node", "-e", FAKE_DOM + H_SRC + SPAN_SRC + TIME_SRC + body], capture_output=True, text=True)
+    assert out.returncode == 0, out.stderr
+    late, ok, unanswered, cls = json.loads(out.stdout)
+    assert late.startswith("תגובה ראשונה חרגה ב-") and "לפתרון נותרו" in late
+    assert ok.startswith("נותרו") and unanswered.startswith("חריגה של") and cls == "bad"

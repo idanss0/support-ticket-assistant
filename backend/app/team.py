@@ -43,8 +43,12 @@ def risk_state(t, now: datetime) -> Optional[dict]:
         state = "at_risk"
     else:
         return None
+    resp = c["response"]
+    missed = resp["state"] == "breached"
     return {"state": state, "part": c["next"], "left_min": left, "target_min": part["target_min"],
-            "response_missed": c["response"]["state"] == "breached"}
+            "response_missed": missed,
+            # how far past its target the first response came (or, with none yet, how far past it is now)
+            "response_over_min": max(0, resp["used_min"] - resp["target_min"]) if missed else None}
 
 
 # Demo tickets near their target, re-placed on every server start (TicketStore.place_demo_at_risk), so the
@@ -102,7 +106,9 @@ def sla_risk(tickets: list, now: datetime) -> dict:
         r = None if is_evaluation(t) else risk_state(t, now)
         if r:
             rows.append(_row(t, r))
-    rows.sort(key=lambda x: (x["left_min"], x["id"]))
+    # over SLA first (a missed first response counts even while the resolution clock still has time), then the
+    # least time left
+    rows.sort(key=lambda x: (x["state"] != "breached", x["left_min"], x["id"]))
     return {"breached": sum(1 for x in rows if x["state"] == "breached"),
             "at_risk": sum(1 for x in rows if x["state"] == "at_risk"),
             "risk_share": RISK_SHARE, "items": rows, "evaluation_left_out": left_out(tickets, now)}

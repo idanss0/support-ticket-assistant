@@ -853,6 +853,15 @@ function fmtLeft(m) {
   return m < 0 ? `חריגה של ${fmtSpan(-m)}` : `נותרו ${fmtSpan(m)}`;
 }
 
+// A missed first response stays a breach even while the resolution clock still has time, so it reads first.
+function timeCell(x) {
+  if (x.response_missed && x.part === "resolution" && x.left_min >= 0) {
+    return h("td", { class: "bad" }, `תגובה ראשונה חרגה ב-${fmtSpan(x.response_over_min || 0)}`,
+      h("span", { class: "muted small time-sub" }, `לפתרון ${fmtLeft(x.left_min)}`));
+  }
+  return h("td", { class: x.left_min < 0 ? "bad" : "soon" }, fmtLeft(x.left_min));
+}
+
 function ticketLink(x) {
   return h("a", { class: "team-ticket", href: `#/ticket/${x.id}` }, h("span", { class: "tid" }, x.id), " ",
     h("span", { dir: "auto" }, x.subject), x.demo && h("span", { class: "badge demo" }, "דמו"));
@@ -889,9 +898,8 @@ function slaRiskCard(q, refresh) {
     limitedTable(q.items, ["פנייה", "דחיפות", "שעון", "זמן", "בית חולים", "משויכת ל"], (x) => h("tr", { class: x.state === "breached" ? "is-over" : "is-soon" },
         h("td", { class: "wrap" }, ticketLink(x)),
         h("td", {}, badge("urgency", x.urgency)),
-        h("td", {}, SLA_PART[x.part], x.response_missed && x.part === "resolution"
-          && h("span", { class: "muted small" }, " · תגובה ראשונה חרגה")),
-        h("td", { class: x.left_min < 0 ? "bad" : "soon" }, fmtLeft(x.left_min)),
+        h("td", {}, SLA_PART[x.part]),
+        timeCell(x),
         h("td", { dir: "auto" }, x.requester_site || "–"),
         h("td", {}, reassignSelect(x, refresh)))));
 }

@@ -370,6 +370,7 @@ button.ai-tile:hover { border-color: var(--primary); }
 .team-table td.wrap { white-space: normal; min-width: 220px; }
 .team-table tbody tr { cursor: default; }
 .team-table td.soon { color: var(--medium); font-weight: 600; }
+.team-table .time-sub { display: block; font-weight: 400; }
 .team-table tr.is-over td:first-child { box-shadow: inset -3px 0 0 var(--critical); }
 .team-table tr.is-soon td:first-child { box-shadow: inset -3px 0 0 var(--medium); }
 .team-ticket { color: var(--text); text-decoration: none; }
