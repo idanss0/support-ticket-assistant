@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 
 from app import main
-from app.team import build, complaint_queue, risk_state, sla_risk
+from app.team import build, complaint_queue, risk_state, sla_risk, workload
 from app.tickets import ComplaintAI, ComplaintDecision, Event, StatusChange, Ticket
 
 NOW = datetime(2026, 12, 23, 10, 0, tzinfo=timezone.utc)
@@ -113,3 +113,41 @@ def test_complaint_queue_matches_the_inbox_awaiting_filter():
     c = TestClient(main.app)
     team, inbox = c.get("/team?demo=1").json(), c.get("/tickets?complaint=awaiting&demo=1").json()
     assert {x["id"] for x in team["complaints"]["items"]} == {x["id"] for x in inbox}
+
+
+# ---------- workload per agent ----------
+
+AG = [{"id": "dana", "name": "דנה", "tier": 1, "active": True}, {"id": "noa", "name": "נועה", "tier": 2, "active": True},
+      {"id": "old", "name": "ותיק", "tier": 1, "active": False}]
+
+
+def test_workload_counts_open_tickets_per_agent():
+    items = [tk("T1", assigned_to="dana", age_min=60), tk("T2", assigned_to="dana", age_min=5 * 60),
+             tk("T3", assigned_to="dana", status="pending", age_min=180, first_response_min=10),
+             tk("T4", assigned_to="noa", status="resolved", age_min=60, first_response_min=5,
+                resolved_at=NOW - timedelta(minutes=1)),
+             tk("T5", age_min=4 * 60 - 20), flagged("T6", assigned_to="noa")]
+    w = workload(items, NOW, AG)
+    dana = next(r for r in w["agents"] if r["id"] == "dana")
+    assert (dana["open"], dana["pending"], dana["breached"], dana["at_risk"]) == (3, 1, 1, 0)
+    assert dana["avg_age_min"] == round((60 + 300 + 180) / 3) and dana["oldest_age_min"] == 300
+    noa = next(r for r in w["agents"] if r["id"] == "noa")
+    assert noa["open"] == 1 and noa["complaints"] == 1  # the resolved one is not on her desk
+    assert w["unassigned"]["open"] == 1 and w["unassigned"]["at_risk"] == 1
+    assert [r["id"] for r in w["agents"]] == ["dana", "noa"]  # inactive with nothing open is left out
+    assert w["open"] == 5
+
+
+def test_inactive_agent_with_open_tickets_stays_visible():
+    w = workload([tk("T1", assigned_to="old")], NOW, AG)
+    assert any(r["id"] == "old" and r["open"] == 1 for r in w["agents"])
+
+
+def test_workload_drills_list_the_same_tickets():
+    c = TestClient(main.app)
+    w = c.get("/team?demo=1").json()["workload"]
+    for r in w["agents"] + [w["unassigned"]]:
+        q = "&".join(f"{k}={v}" for k, v in r["drill_open"].items())
+        assert len(c.get(f"/tickets?{q}&demo=1").json()) == r["open"]
+        q = "&".join(f"{k}={v}" for k, v in r["drill_breached"].items())
+        assert len(c.get(f"/tickets?{q}&demo=1").json()) == r["breached"]

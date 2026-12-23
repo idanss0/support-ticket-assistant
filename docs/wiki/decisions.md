@@ -236,3 +236,6 @@ Confirmed by Idan on 2026-12-16.
      the oldest flag first, with level and patient impact. The age counts from the first flag line in the ticket's
      history, because complaint_ai.at is reset on every analysis. No deadline is shown: reporting clocks are the
      company's QMS procedure, and a made-up one would look like a rule.
+   - Workload per agent: open tickets now (pending included: still on the agent's desk), average and oldest age,
+     over SLA (pending included, so the number matches its inbox list), at risk, complaints waiting. A row for
+     unassigned open tickets. The dashboard's agent table stays: it counts the date range, this one the desk today.
