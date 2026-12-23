@@ -28,6 +28,7 @@ from .kb import HEB, get_kb, tokenize
 from .llm import ModelError, get_provider
 from .rag import Analysis, Pipeline
 from .gaps import GapAdvisor, build as build_gaps
+from .reply_outcome import demo_outcome_for, outcome_of
 from .reply_templates import TemplateFiller, TemplateIn, TemplatePatch, templates
 from .similar import TicketVectors, similar_to
 from .sla import ticket_clock
@@ -63,6 +64,8 @@ if any(t.demo for t in store.list()):  # demo history saved before resolutions e
     from .demo import resolution_for as _demo_resolution
     if _n := store.fill_demo_resolutions(_demo_resolution):
         log.info("documented a resolution on %d resolved demo tickets", _n)
+    if _n := store.fill_demo_reply_outcomes(demo_outcome_for):
+        log.info("set the reply outcome on %d resolved demo tickets", _n)
     from .demo import complaint_for as _demo_complaint
     if _n := store.fill_demo_complaints(lambda t: _demo_complaint(t, now())):
         log.info("set the complaint flag on %d demo tickets", _n)
@@ -218,6 +221,7 @@ def _apply(t: Ticket, a: Analysis) -> None:
     c = (a.triage or {}).get("complaint")
     if c:
         _set_complaint(t, c, t.analyzed_at)
+    t.model_answer = a.answer  # kept as the model wrote it, for the AI reliability numbers (app/reply_outcome.py)
     if t.answer_by != "agent":  # never overwrite what the agent wrote
         t.answer, t.answer_by = a.answer, "model"
 
@@ -362,14 +366,15 @@ def meta() -> dict:
 
 def _filters(status, urgency, category, q, assigned_to, opened_by, site, version, channel, language, answer_status,
              escalated, sla, date_from, date_to, resolved_from, resolved_to, demo, resolution=None,
-             complaint=None) -> Filters:
+             complaint=None, reply=None) -> Filters:
     return Filters(status=status or None, urgency=urgency or None, category=category or None, q=q,
                    assigned_to=assigned_to or None, opened_by=opened_by or None, site=site or None,
                    version=version or None,
                    channel=channel or None, language=language or None, answer_status=answer_status or None,
                    escalated={"1": True, "0": False}.get(escalated or ""), sla=sla or None,
                    date_from=date_from, date_to=date_to, resolved_from=resolved_from, resolved_to=resolved_to,
-                   demo=demo != "0", resolution=resolution or None, complaint=complaint or None)
+                   demo=demo != "0", resolution=resolution or None, complaint=complaint or None,
+                   reply=reply or None)
 
 
 class _FilterParams:
@@ -393,10 +398,11 @@ class _FilterParams:
                  resolved_from: Optional[date] = None, resolved_to: Optional[date] = None,
                  resolution: Optional[str] = Query(default=None, max_length=30),
                  complaint: Optional[str] = Query(default=None, pattern="^(flagged|awaiting|reportable|decided)?$"),
+                 reply: Optional[str] = Query(default=None, pattern="^(as_is|edited|discarded)?$"),
                  demo: Optional[str] = Query(default="1", pattern="^[01]?$")) -> None:
         self.filters = _filters(status, urgency, category, q, assigned_to, opened_by, site, version, channel, language,
                                 answer_status, escalated, sla, date_from, date_to, resolved_from, resolved_to, demo,
-                                resolution, complaint)
+                                resolution, complaint, reply)
 
 
 LIST_FIELDS = {"resolution_code", "id", "subject", "language", "requester", "requester_site", "product_version", "channel", "opened_by", "assigned_to",
@@ -571,6 +577,7 @@ def _change_status(t: Ticket, body: TicketUpdate) -> None:
         text, code, by = _resolution_from(body, t)
         t.resolution, t.resolution_code, t.resolved_by = text, code, by
         store.set_status(t, new)
+        t.reply_outcome = outcome_of(t, t.resolved_at or now())  # what became of the model's draft
         if note:
             store.add_note(t, by or who, note, "note", save=False)
         store.touch(t, "status", f"סטטוס: {STATUS_HE[new]} · {RESOLUTION_HE[code]}")

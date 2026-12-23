@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app import main
 from app.demo import generate
+from app.reply_outcome import demo_outcome_for
 from app.tickets import TicketStore
 
 NOW = datetime(2026, 12, 17, 10, 0, tzinfo=timezone.utc)
@@ -27,6 +28,7 @@ DASHBOARDS = [
     {"from": "2026-06-20", "to": "2026-12-17", "version": "unknown"},
     {"from": "2026-07-01", "to": "2026-12-17", "resolution": "tier2_fix"},
     {"from": "2026-06-20", "to": "2026-12-17", "complaint": "reportable"},  # ignored by the dashboard
+    {"from": "2026-06-20", "to": "2026-12-17", "category": "installation_update", "version": "4.1.2"},
 ]
 
 
@@ -34,6 +36,7 @@ DASHBOARDS = [
 def api(monkeypatch):
     s = TicketStore()
     s.add_demo(generate(NOW))
+    s.fill_demo_reply_outcomes(demo_outcome_for)
     s.create("A real ticket from today", opened_by="maya")
     old = s.create("A real ticket closed before resolutions were required", opened_by="maya")
     s.set_status(old, "resolved", NOW)  # resolved, no resolution code ("none" in the breakdown)
@@ -66,6 +69,12 @@ def _numbers(d: dict):
     yield "not in docs", d["ai"]["not_in_docs"], d["ai"]["drill_not_in_docs"]
     for i in d["ai"]["not_in_docs_by_category"]:
         yield f"not in docs {i['key']}", i["count"], i["drill"]
+    r = d["ai"]["replies"]
+    for o in ("as_is", "edited", "discarded"):
+        yield f"replies {o}", r[o], r[f"drill_{o}"]
+        for group in ("by_category", "by_version"):
+            for i in r[group]:
+                yield f"replies {group} {i['key']} {o}", i[o], i[f"drill_{o}"]
 
 
 @pytest.mark.parametrize("demo", ["1", "0"])

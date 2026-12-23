@@ -134,3 +134,9 @@ alter table attachments enable row level security;
 -- since the feature), and the Tier 2 decisions [{decision, rationale, by, at}], only added, never edited.
 alter table tickets add column if not exists complaint_ai        jsonb;
 alter table tickets add column if not exists complaint_decisions jsonb not null default '[]'::jsonb;
+
+-- Added Dec 23 (AI reliability, backend/app/reply_outcome.py, docs/wiki/decisions.md 20): the model's draft as it
+-- wrote it (kept when the agent edits the answer), and what became of it, set when the ticket is resolved:
+-- {outcome: as_is | edited | discarded, similarity 0..1, at}. null = not judged.
+alter table tickets add column if not exists model_answer  text not null default '';
+alter table tickets add column if not exists reply_outcome jsonb;

@@ -90,3 +90,7 @@ the same ones every time), written back once.
 ## Reset the demo data
 In the SQL editor: `truncate dev.tickets cascade;` (or `public.tickets` for main), then restart the backend:
 it saves the 20 sample tickets again.
+
+Columns added on 2026-12-23 for AI reliability (decision 20): tickets.model_answer (text not null default '') and
+tickets.reply_outcome (jsonb, null = not judged), on `dev` only (migration dev_reply_outcome). Add them to `public`
+just before the merge to main, before the new code starts (its writes list both columns).

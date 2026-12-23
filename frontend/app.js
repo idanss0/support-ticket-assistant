@@ -293,9 +293,10 @@ function kbResultsList(data, onInsert) {
 
 const INBOX_DEFAULTS = { q: "", status: "", urgency: "", category: "", assigned_to: "", opened_by: "", site: "", version: "", channel: "",
   language: "", from: "", to: "", resolved_from: "", resolved_to: "", sla: "", escalated: "", answer_status: "", resolution: "",
-  complaint: "", sort: "newest" };
+  complaint: "", reply: "", sort: "newest" };
 // Filters that only the dashboard sets; the inbox shows them as chips that can be removed.
-const CHIP_KEYS = ["from", "to", "resolved_from", "resolved_to", "sla", "escalated", "answer_status", "resolution"];
+const CHIP_KEYS = ["from", "to", "resolved_from", "resolved_to", "sla", "escalated", "answer_status", "resolution", "reply"];
+const REPLY_OUTCOME = { as_is: "נשלחה כמו שהיא", edited: "נערכה", discarded: "נזרקה" };
 
 function demoParam() { return state.showDemo ? "1" : "0"; }
 
@@ -315,6 +316,7 @@ function chipLabel(key, f) {
   if (key === "escalated") return f.escalated === "1" ? "הועברו לדרג 2 (בשלב כלשהו)" : "לא הועברו לדרג 2";
   if (key === "answer_status") return `מצב תשובה: ${state.answerStatuses[f.answer_status] || f.answer_status}`;
   if (key === "resolution") return `סוג פתרון: ${resolutionLabel(f.resolution)}`;
+  if (key === "reply") return `טיוטת ה-AI: ${REPLY_OUTCOME[f.reply] || f.reply}`;
   return null;
 }
 
@@ -829,6 +831,7 @@ async function viewDashboard(root) {
         h("h3", { class: "sub-title" }, "קטגוריות עם הכי הרבה \"אין תשובה במסמכים\""),
         barList(ai.not_in_docs_by_category, { labels: { ...L.category, unclassified: "טרם סווג" }, cls: () => "warn",
           empty: "אין פניות כאלה בטווח" })),
+      replyCard(ai.replies, card),
       complaintCard(d.complaints, card),
       gapsCard(params, f));
   }
@@ -984,6 +987,32 @@ async function viewTeam(root) {
   }
 
   load();
+}
+
+// AI reliability (app/reply_outcome.py): what became of the model's draft, judged when the ticket was resolved.
+function replyCard(r, card) {
+  const sub = `${r.judged} פניות שנסגרו עם טיוטה של המודל`;
+  const note = h("p", { class: "muted small" }, "נמדד כשהפנייה נסגרת: התשובה שבפנייה מושווית לטיוטה שהמודל כתב. "
+    + "\"נערכה\" = נשאר רוב הנוסח, \"נזרקה\" = נמחקה או נכתבה תשובה אחרת. שאלות קליניות לא נספרות, כי התשובה שם קבועה.",
+    r.not_judged ? ` ${r.not_judged} פניות נסגרו לפני שהתחלנו למדוד ולא נספרות.` : "");
+  if (!r.judged) return card("אמינות הטיוטות של ה-AI", sub, note, h("p", { class: "muted small" }, "אין עדיין פניות שנסגרו עם טיוטה בטווח"));
+  const cell = (row, o) => h("td", { class: o === "discarded" && row.discarded_pct >= 30 ? "bad" : "" },
+    row[o] ? h("button", { class: "link-btn", onclick: () => drill(row[`drill_${o}`]) }, row[o]) : "0",
+    h("span", { class: "muted small" }, ` (${pct(row[`${o}_pct`])})`));
+  const table = (rows, labels) => h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
+    h("thead", {}, h("tr", {}, ["", "נמדדו", ...Object.values(REPLY_OUTCOME)].map((c) => h("th", {}, c)))),
+    h("tbody", {}, rows.map((row) => h("tr", {},
+      h("td", { dir: "auto" }, labels[row.key] || row.key), h("td", {}, row.judged),
+      ...Object.keys(REPLY_OUTCOME).map((o) => cell(row, o)))))));
+  return card("אמינות הטיוטות של ה-AI", sub,
+    h("div", { class: "ai-tiles reply-tiles" }, Object.entries(REPLY_OUTCOME).map(([o, label]) =>
+      h("button", { class: `ai-tile reply-${o}`, onclick: () => drill(r[`drill_${o}`]) },
+        h("strong", {}, pct(r[`${o}_pct`])), h("span", {}, `${label} · ${r[o]}`)))),
+    note,
+    h("h3", { class: "sub-title" }, "לפי קטגוריה"),
+    table(r.by_category, { ...L.category, unclassified: "טרם סווג" }),
+    h("h3", { class: "sub-title" }, "לפי גרסה, מהישנה לחדשה"),
+    table(r.by_version, { unknown: "לא ידועה" }));
 }
 
 // ---------- Knowledge gaps (app/gaps.py): what the manuals don't answer, grouped by topic ----------
