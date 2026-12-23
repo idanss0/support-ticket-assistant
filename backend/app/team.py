@@ -5,13 +5,15 @@ this morning": queues of live tickets, each row linking to its ticket. See docs/
 
 - sla_risk: open tickets whose SLA clock is already over or close to it, the closest first.
 - workload: per agent, the open tickets now: how many, how old, how many over SLA or close to it.
+- trends: tickets opened per site and per product version in the last 8 weeks, with a rise flag.
 - complaint_queue: tickets flagged as a possible complaint that no Tier 2 agent has decided yet, oldest flag first.
 """
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from typing import Optional
 
 from . import complaints
-from .dashboard import OPEN_STATUSES, Filters, params_of
+from .dashboard import OPEN_STATUSES, Filters, il_day, params_of
+from .versions import vkey
 from .sla import TARGETS, ticket_clock
 
 # Tickets that wait on the customer ("pending") are left out: their clock is paused (app/sla.py).
@@ -100,6 +102,57 @@ def workload(tickets: list, now: datetime, agents: list[dict]) -> dict:
     return {"open": len(open_), "agents": rows, "unassigned": unassigned, "unknown_agent": len(stray)}
 
 
+WEEKS = 8           # rolling 7-day windows, the newest ends today (Israel day)
+BASE_WEEKS = 4      # the rise is measured against the average of the 4 windows before the newest
+RISE_MIN = 3        # at least 3 tickets in the newest window
+RISE_RATIO = 1.5    # and at least 1.5 times the average before it (and 2 more than it)
+
+
+def _windows(today: date) -> list[tuple[date, date]]:
+    """Oldest first. Rolling windows rather than calendar weeks, so the newest is always a full 7 days."""
+    return [(today - timedelta(days=7 * i + 6), today - timedelta(days=7 * i)) for i in range(WEEKS - 1, -1, -1)]
+
+
+def _trend_rows(tickets: list, key, wins: list, field: str) -> list[dict]:
+    first = wins[0][0]
+    counts: dict[str, list[int]] = {}
+    for t in tickets:
+        k = key(t)
+        d = il_day(t.created_at)
+        if d < first or d > wins[-1][1]:
+            continue
+        i = (d - first).days // 7
+        counts.setdefault(k, [0] * WEEKS)[i] += 1
+    rows = []
+    for k, c in counts.items():
+        base = sum(c[-1 - BASE_WEEKS:-1]) / BASE_WEEKS
+        last = c[-1]
+        rising = last >= RISE_MIN and last >= RISE_RATIO * base and last - base >= 2
+        lo, hi = wins[-1]
+        rows.append({"key": k, "weeks": c, "last": last, "base_avg": round(base, 1), "rising": rising,
+                     "change_pct": round(100 * (last - base) / base) if base else None,
+                     "drill": params_of(Filters(**{field: k}, date_from=lo, date_to=hi))})
+    return rows
+
+
+def trends(tickets: list, now: datetime) -> dict:
+    """Tickets opened per site and per product version, per rolling week. A rise in one version can be a bug
+    before it spreads; it can also just mean more sites moved to that version, which the screen says."""
+    wins = _windows(il_day(now))
+    sites = _trend_rows([t for t in tickets if t.requester_site], lambda t: t.requester_site, wins, "site")
+    sites.sort(key=lambda r: (not r["rising"], -r["last"], -sum(r["weeks"]), r["key"]))
+    versions = _trend_rows(tickets, lambda t: t.product_version or "unknown", wins, "version")
+    def newest_first(r):
+        try:
+            return (0, tuple(-x for x in vkey(r["key"])))
+        except ValueError:  # "unknown" (no version on the ticket) last
+            return (1, ())
+    versions.sort(key=newest_first)
+    return {"weeks": [{"from": a.isoformat(), "to": b.isoformat()} for a, b in wins],
+            "rule": {"min": RISE_MIN, "ratio": RISE_RATIO, "base_weeks": BASE_WEEKS},
+            "sites": sites[:10], "sites_total": len(sites), "versions": versions}
+
+
 def flagged_at(t) -> datetime:
     """When the ticket was first flagged: the first flag line in its history. complaint_ai.at is reset on every
     analysis, so it is only the fallback (tickets flagged before the history line existed)."""
@@ -128,4 +181,4 @@ def complaint_queue(tickets: list, now: datetime) -> dict:
 def build(tickets: list, now: datetime, agents: list[dict], demo: bool = True) -> dict:
     pool = [t for t in tickets if demo or not t.demo]
     return {"at": now.isoformat(), "sla_risk": sla_risk(pool, now),
-            "workload": workload(pool, now, agents), "complaints": complaint_queue(pool, now)}
+            "workload": workload(pool, now, agents), "trends": trends(pool, now), "complaints": complaint_queue(pool, now)}

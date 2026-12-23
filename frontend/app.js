@@ -910,6 +910,43 @@ function workloadCard(w) {
     w.unknown_agent ? h("p", { class: "muted small" }, `${w.unknown_agent} פניות משויכות לנציג/ה שכבר לא ברשימה`) : null);
 }
 
+// Eight small bars, one per rolling week. Time runs left to right, as in the dashboard's chart; the newest is colored.
+function weekBars(weeks, rising) {
+  const max = Math.max(1, ...weeks);
+  const w = 8, gap = 3, H = 26;
+  return s("svg", { class: `spark${rising ? " rising" : ""}`, viewBox: `0 0 ${weeks.length * (w + gap)} ${H}`, width: weeks.length * (w + gap), height: H,
+    role: "img", "aria-label": `לפי שבוע, מהישן לחדש: ${weeks.join(", ")}` },
+    weeks.map((n, i) => {
+      const bh = n ? Math.max(2, (H - 2) * n / max) : 1;
+      return s("rect", { x: i * (w + gap), y: H - bh, width: w, height: bh, rx: 1.5,
+        class: i === weeks.length - 1 ? "now" : "" });
+    }));
+}
+
+function trendTable(rows, labels = {}) {
+  if (!rows.length) return h("p", { class: "muted small" }, "אין פניות ב-8 השבועות האחרונים");
+  return h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
+    h("thead", {}, h("tr", {}, ["", "8 שבועות", "בשבוע האחרון", "ממוצע 4 קודמים", "שינוי"].map((c) => h("th", {}, c)))),
+    h("tbody", {}, rows.map((r) => h("tr", {},
+      h("td", { dir: "auto" }, labels[r.key] || r.key, r.rising && h("span", { class: "badge rise" }, "עלייה")),
+      h("td", {}, weekBars(r.weeks, r.rising)),
+      h("td", {}, r.last ? h("button", { class: "link-btn", onclick: () => drill(r.drill) }, r.last) : "0"),
+      h("td", {}, r.base_avg),
+      h("td", { class: r.rising ? "bad" : "" }, r.change_pct == null ? (r.last ? "חדש" : "–") : `${r.change_pct > 0 ? "+" : ""}${r.change_pct}%`))))));
+}
+
+function trendsCard(d) {
+  const w = d.weeks;
+  const ru = d.rule;
+  return teamCard("מגמות לפי בית חולים וגרסה", `${fmtDay(w[0].from)} עד ${fmtDay(w[w.length - 1].to)} · שבועות של 7 ימים`,
+    h("p", { class: "muted small" }, `"עלייה" = לפחות ${ru.min} פניות בשבוע האחרון, ופי ${ru.ratio} או יותר מהממוצע של ${ru.base_weeks} השבועות שלפניו.`),
+    h("h3", { class: "sub-title" }, d.sites_total > d.sites.length ? `בתי חולים (${d.sites.length} מתוך ${d.sites_total})` : "בתי חולים"),
+    trendTable(d.sites),
+    h("h3", { class: "sub-title" }, "גרסאות, מהחדשה לישנה"),
+    trendTable(d.versions, { unknown: "לא ידועה" }),
+    h("p", { class: "muted small" }, "עלייה בגרסה חדשה יכולה לנבוע גם מעוד אתרים שעברו אליה, לא רק מבאג. כדאי לפתוח את הפניות ולבדוק אם הן על אותה בעיה."));
+}
+
 function complaintQueueCard(q, refresh) {
   const sub = `${q.total} ממתינות להחלטה · ${q.reportable} מהן "ייתכן אירוע מדווח"`;
   if (!q.items.length) return teamCard("תלונות שממתינות להחלטה", sub, h("p", { class: "muted small" }, "אין סימוני תלונה שממתינים להחלטה"));
@@ -939,7 +976,8 @@ async function viewTeam(root) {
   async function load() {
     try {
       const d = await api(`/team?demo=${demoParam()}`);
-      mount(body, slaRiskCard(d.sla_risk, load), workloadCard(d.workload), complaintQueueCard(d.complaints, load));
+      mount(body, slaRiskCard(d.sla_risk, load), workloadCard(d.workload), complaintQueueCard(d.complaints, load),
+        trendsCard(d.trends));
     } catch (e) {
       body.replaceChildren(errorBox(e, load));
     }

@@ -239,3 +239,8 @@ Confirmed by Idan on 2026-12-16.
    - Workload per agent: open tickets now (pending included: still on the agent's desk), average and oldest age,
      over SLA (pending included, so the number matches its inbox list), at risk, complaints waiting. A row for
      unassigned open tickets. The dashboard's agent table stays: it counts the date range, this one the desk today.
+   - Trends by site and version: tickets opened per rolling 7-day window, the last 8 windows (rolling, so the
+     newest is always a full week). "Rising" = at least 3 in the newest window, at least 1.5 times and 2 more than
+     the average of the 4 windows before. Top 10 sites (rising first), all versions newest first. The screen says
+     that a rise in a new version may only mean more sites moved to it. Not taken: tickets per site running each
+     version (the app knows only the version on each ticket, not the install base).
