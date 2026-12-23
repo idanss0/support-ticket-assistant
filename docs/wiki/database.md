@@ -94,3 +94,12 @@ it saves the 20 sample tickets again.
 Columns added on 2026-12-23 for AI reliability (decision 20): tickets.model_answer (text not null default '') and
 tickets.reply_outcome (jsonb, null = not judged), on `dev` only (migration dev_reply_outcome). Add them to `public`
 just before the merge to main, before the new code starts (its writes list both columns).
+
+Demo dates moved forward on 2026-12-23, `dev` only (Idan asked: "רק להזיז דמו"). The demo history was seeded on
+Dec 16 and its newest ticket was a week old, so the team screen's trends showed zero for the last week. Every
+timestamp of the 400 demo tickets (columns, the "at" inside events, status_history, complaint_decisions,
+complaint_ai, reply_outcome) and of their escalations and feedback rows moved by 6 days; the few changes people
+made on demo tickets after Dec 17 (tests) were placed in the last 10 minutes before the shift, in the same order,
+so nothing lies in the future. Real tickets (T) untouched. The backend was restarted after the update so it
+reloaded the new dates. Backup before the change: tables dev._demo_dates_backup_20261223 and
+dev._demo_esc_fb_backup_20261223 (RLS on); drop them once nobody needs to undo it. `public` (main) not changed.
