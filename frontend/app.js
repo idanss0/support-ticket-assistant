@@ -467,6 +467,9 @@ async function viewInbox(root) {
   }).catch(() => statsEl.replaceChildren());
 
   async function load() {
+    // Every filter change comes through here, so the chips and "ניקוי כל הסינונים" follow it. Before, only
+    // a full redraw drew them, and a filter picked in the bar left the button hidden.
+    renderChips();
     const { sort, ...params } = f;
     try {
       let items = await api(`/tickets?${qs(params)}`);
