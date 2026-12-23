@@ -879,16 +879,25 @@ function slaRiskCard(q, refresh) {
   if (!q.items.length) return teamCard("בסיכון SLA", sub, h("p", { class: "muted small" }, "אין פניות פתוחות שחרגו או קרובות לחריגה"));
   return teamCard("בסיכון SLA", sub,
     h("p", { class: "muted small" }, "פניות פתוחות, מהקרובה ביותר לחריגה. פניות שממתינות ללקוח לא כאן, כי השעון שלהן עוצר."),
-    h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
-      h("thead", {}, h("tr", {}, ["פנייה", "דחיפות", "שעון", "זמן", "בית חולים", "משויכת ל"].map((c) => h("th", {}, c)))),
-      h("tbody", {}, q.items.map((x) => h("tr", { class: x.state === "breached" ? "is-over" : "is-soon" },
+    limitedTable(q.items, ["פנייה", "דחיפות", "שעון", "זמן", "בית חולים", "משויכת ל"], (x) => h("tr", { class: x.state === "breached" ? "is-over" : "is-soon" },
         h("td", { class: "wrap" }, ticketLink(x)),
         h("td", {}, badge("urgency", x.urgency)),
         h("td", {}, SLA_PART[x.part], x.response_missed && x.part === "resolution"
           && h("span", { class: "muted small" }, " · תגובה ראשונה חרגה")),
         h("td", { class: x.left_min < 0 ? "bad" : "soon" }, fmtLeft(x.left_min)),
         h("td", { dir: "auto" }, x.requester_site || "–"),
-        h("td", {}, reassignSelect(x, refresh))))))));
+        h("td", {}, reassignSelect(x, refresh)))));
+}
+
+// A queue shows its first rows; a button shows the rest (a long list hides the cards under it).
+const TEAM_ROWS = 10;
+function limitedTable(items, heads, row) {
+  const tbody = h("tbody", {}, items.slice(0, TEAM_ROWS).map(row));
+  const more = items.length > TEAM_ROWS && h("button", { class: "btn small team-more", onclick: () => {
+    tbody.replaceChildren(...items.map(row)); more.remove();
+  } }, `להציג את כל ${items.length}`);
+  return h("div", {}, h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
+    h("thead", {}, h("tr", {}, heads.map((c) => h("th", {}, c)))), tbody)), more);
 }
 
 function workloadCard(w) {
@@ -935,7 +944,7 @@ function trendTable(rows, labels = {}) {
       h("td", {}, weekBars(r.weeks, r.rising)),
       h("td", {}, r.last ? h("button", { class: "link-btn", onclick: () => drill(r.drill) }, r.last) : "0"),
       h("td", {}, r.base_avg),
-      h("td", { class: r.rising ? "bad" : "" }, r.change_pct == null ? (r.last ? "חדש" : "–") : `${r.change_pct > 0 ? "+" : ""}${r.change_pct}%`))))));
+      h("td", { class: r.rising ? "bad" : "" }, r.change_pct == null ? (r.last ? "חדש" : "–") : h("span", { dir: "ltr" }, `${r.change_pct > 0 ? "+" : ""}${r.change_pct}%`)))))));
 }
 
 function trendsCard(d) {
@@ -955,15 +964,13 @@ function complaintQueueCard(q, refresh) {
   if (!q.items.length) return teamCard("תלונות שממתינות להחלטה", sub, h("p", { class: "muted small" }, "אין סימוני תלונה שממתינים להחלטה"));
   return teamCard("תלונות שממתינות להחלטה", sub,
     h("p", { class: "muted small" }, "סימונים שעוד אין עליהם החלטה של דרג 2, מהסימון הוותיק ביותר. אי אפשר לסגור פנייה כזו בלי החלטה."),
-    h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
-      h("thead", {}, h("tr", {}, ["פנייה", "סימון", "מטופל", "ממתינה", "בית חולים", "משויכת ל"].map((c) => h("th", {}, c)))),
-      h("tbody", {}, q.items.map((x) => h("tr", { class: x.level === "potentially_reportable" ? "is-over" : "is-soon" },
+    limitedTable(q.items, ["פנייה", "סימון", "מטופל", "ממתינה", "בית חולים", "משויכת ל"], (x) => h("tr", { class: x.level === "potentially_reportable" ? "is-over" : "is-soon" },
         h("td", { class: "wrap" }, ticketLink(x)),
         h("td", { class: x.level === "potentially_reportable" ? "bad" : "" }, COMPLAINT_LEVEL[x.level] || x.level),
         h("td", {}, PATIENT_IMPACT[x.patient_impact] || "–"),
         h("td", { title: fmtTime(x.flagged_at) }, fmtSpan(x.age_min)),
         h("td", { dir: "auto" }, x.requester_site || "–"),
-        h("td", {}, reassignSelect(x, refresh))))))));
+        h("td", {}, reassignSelect(x, refresh)))));
 }
 
 async function viewTeam(root) {
@@ -994,7 +1001,8 @@ function replyCard(r, card) {
   const sub = `${r.judged} פניות שנסגרו עם טיוטה של המודל`;
   const note = h("p", { class: "muted small" }, "נמדד כשהפנייה נסגרת: התשובה שבפנייה מושווית לטיוטה שהמודל כתב. "
     + "\"נערכה\" = נשאר רוב הנוסח, \"נזרקה\" = נמחקה או נכתבה תשובה אחרת. שאלות קליניות לא נספרות, כי התשובה שם קבועה.",
-    r.not_judged ? ` ${r.not_judged} פניות נסגרו לפני שהתחלנו למדוד ולא נספרות.` : "");
+    r.not_judged === 1 ? " פנייה אחת נסגרה לפני שהתחלנו למדוד ולא נספרת."
+      : r.not_judged ? ` ${r.not_judged} פניות נסגרו לפני שהתחלנו למדוד ולא נספרות.` : "");
   if (!r.judged) return card("אמינות הטיוטות של ה-AI", sub, note, h("p", { class: "muted small" }, "אין עדיין פניות שנסגרו עם טיוטה בטווח"));
   const cell = (row, o) => h("td", { class: o === "discarded" && row.discarded_pct >= 30 ? "bad" : "" },
     row[o] ? h("button", { class: "link-btn", onclick: () => drill(row[`drill_${o}`]) }, row[o]) : "0",

@@ -378,7 +378,8 @@ svg.spark.rising rect.now { fill: var(--critical); }
 .reply-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 8px; }
 .ai-tile.reply-as_is strong { color: var(--good); }
 .ai-tile.reply-discarded strong { color: var(--critical); }
-select.reassign { font: inherit; font-size: .85rem; padding: 4px 6px; max-width: 190px; }
+select.reassign { font: inherit; font-size: .85rem; padding: 4px 6px; min-width: 160px; max-width: 220px; }
+.team-more { margin-top: 10px; }
 .sub-title { font-size: .92rem; margin: 14px 0 6px; }
 
 /* mobile */
