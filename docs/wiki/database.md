@@ -103,3 +103,10 @@ made on demo tickets after Dec 17 (tests) were placed in the last 10 minutes bef
 so nothing lies in the future. Real tickets (T) untouched. The backend was restarted after the update so it
 reloaded the new dates. Backup before the change: tables dev._demo_dates_backup_20261223 and
 dev._demo_esc_fb_backup_20261223 (RLS on); drop them once nobody needs to undo it. `public` (main) not changed.
+
+Old open demo tickets closed on 2026-12-23, `dev` only (Idan asked: "לסגור ישנות בדמו"). Eight demo tickets that had
+been open 2 to 6 months (D001, D013, D043, D098, D222, D384, D386, D395) were resolved with a resolution from
+demo.resolution_for, a resolved time after their last status change, a status line, and a reply outcome from
+reply_outcome.demo_outcome_for. Kept open: the 14 demo tickets from the last 9 days, including both complaints that
+wait for a decision. Backup of the 8 rows before the change: dev._demo_closed_backup_20261223 (RLS on). Backend
+restarted after the update.
