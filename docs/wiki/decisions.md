@@ -244,3 +244,14 @@ Confirmed by Idan on 2026-12-16.
      the average of the 4 windows before. Top 10 sites (rising first), all versions newest first. The screen says
      that a rise in a new version may only mean more sites moved to it. Not taken: tickets per site running each
      version (the app knows only the version on each ticket, not the install base).
+   - AI reliability (on the dashboard, card "אמינות הטיוטות של ה-AI", because it counts a date range and uses the
+     dashboard's filters): the app has no "send" button (agents copy the answer out), so what became of the
+     model's draft is judged when the ticket is resolved, comparing the answer on the ticket then with the draft as
+     the model wrote it (new field model_answer, kept when the agent edits). as_is = the same text up to spaces;
+     edited = difflib similarity 0.5 or more; discarded = below 0.5, or the answer deleted. Clinical questions are
+     not judged (their reply is fixed text from code). Stored in reply_outcome {outcome, similarity, at}, recomputed
+     on every close. By category and by version, each count opens the inbox (new filter reply=as_is|edited|discarded,
+     checked by tests/test_drill.py). Honest limit: a proxy that assumes the answer on the ticket is the one that
+     went out. Tickets resolved before Dec 23 are not judged and are shown as a count. Demo tickets get a fixed
+     outcome per id (older versions and installation / performance tickets rewritten more). Not taken: a "sent"
+     button (one more click for the agent, easy to skip, so the numbers would be thin).
