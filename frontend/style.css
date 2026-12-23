@@ -368,6 +368,9 @@ button.ai-tile:hover { border-color: var(--primary); }
 .team-ticket { color: var(--text); text-decoration: none; }
 .team-ticket:hover { text-decoration: underline; }
 .team-ticket .tid { font-weight: 600; color: var(--primary); }
+.load-cell { position: relative; min-width: 90px; }
+.load-bar { position: absolute; inset-block: 8px; inset-inline-start: 0; background: var(--primary-soft); border-radius: 4px; z-index: 0; }
+.load-cell > button, .load-cell > :not(.load-bar) { position: relative; z-index: 1; }
 select.reassign { font: inherit; font-size: .85rem; padding: 4px 6px; max-width: 190px; }
 .sub-title { font-size: .92rem; margin: 14px 0 6px; }
 

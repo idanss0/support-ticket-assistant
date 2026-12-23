@@ -888,6 +888,28 @@ function slaRiskCard(q, refresh) {
         h("td", {}, reassignSelect(x, refresh))))))));
 }
 
+function workloadCard(w) {
+  const rows = [...w.agents, ...(w.unassigned.open ? [{ ...w.unassigned, name: "ללא שיוך" }] : [])];
+  const maxOpen = Math.max(1, ...rows.map((r) => r.open));
+  const age = (m) => (m == null ? "–" : fmtSpan(m));
+  return teamCard("עומס לפי נציג", `${w.open} פניות פתוחות עכשיו, כולל ממתינות ללקוח`,
+    h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
+      h("thead", {}, h("tr", {}, ["נציג/ה", "פתוחות", "ממתינות ללקוח", "גיל ממוצע", "הוותיקה", "חרגו מ-SLA", "בסיכון", "תלונות"]
+        .map((c) => h("th", {}, c)))),
+      h("tbody", {}, rows.map((r) => h("tr", {},
+        h("td", {}, h("span", { class: "agent-name" }, r.name),
+          r.tier && h("span", { class: "muted small" }, ` דרג ${r.tier}${r.active === false ? " · לא פעיל/ה" : ""}`)),
+        h("td", { class: "load-cell" }, h("span", { class: "load-bar", style: `width:${(100 * r.open / maxOpen).toFixed(0)}%` }),
+          r.open ? h("button", { class: "link-btn", onclick: () => drill(r.drill_open) }, r.open) : h("span", {}, "0")),
+        h("td", {}, r.pending),
+        h("td", {}, age(r.avg_age_min)),
+        h("td", {}, age(r.oldest_age_min)),
+        h("td", { class: r.breached ? "bad" : "" }, r.breached ? h("button", { class: "link-btn", onclick: () => drill(r.drill_breached) }, r.breached) : "0"),
+        h("td", { class: r.at_risk ? "soon" : "" }, r.at_risk),
+        h("td", {}, r.complaints)))))),
+    w.unknown_agent ? h("p", { class: "muted small" }, `${w.unknown_agent} פניות משויכות לנציג/ה שכבר לא ברשימה`) : null);
+}
+
 function complaintQueueCard(q, refresh) {
   const sub = `${q.total} ממתינות להחלטה · ${q.reportable} מהן "ייתכן אירוע מדווח"`;
   if (!q.items.length) return teamCard("תלונות שממתינות להחלטה", sub, h("p", { class: "muted small" }, "אין סימוני תלונה שממתינים להחלטה"));
@@ -917,7 +939,7 @@ async function viewTeam(root) {
   async function load() {
     try {
       const d = await api(`/team?demo=${demoParam()}`);
-      mount(body, slaRiskCard(d.sla_risk, load), complaintQueueCard(d.complaints, load));
+      mount(body, slaRiskCard(d.sla_risk, load), workloadCard(d.workload), complaintQueueCard(d.complaints, load));
     } catch (e) {
       body.replaceChildren(errorBox(e, load));
     }
