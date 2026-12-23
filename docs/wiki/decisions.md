@@ -223,3 +223,12 @@ Confirmed by Idan on 2026-12-16.
    is a choice in ArteriQ's fictional procedure, not what 820.35 says. A routine fault that is a complaint can still
    be recorded by Tier 2 from the ticket ("not flagged" is not "not a complaint"). Not taken: a separate model call
    to judge negation (cost, and the code net has to work without the model).
+20. Team manager screen "ניהול צוות" (2026-12-23, Idan asked for the five manager tools on dev). The dashboard
+   answers "how did we do in a date range"; this screen answers "what do I act on now", so it is a screen of its own
+   (route #/team, GET /team, app/team.py) and its queues ignore the date range. Parts:
+   - SLA at risk: open tickets (new, open, escalated) whose SLA is already over, or whose running part (first
+     response, then resolution) has 25% or less of its target left. Pending tickets are left out because their
+     clock is paused. A missed first response keeps the ticket "breached" and the row shows the resolution clock,
+     the part that can still be saved. Sorted by time left, most overdue first. Reassign in the row uses the same
+     PATCH as the ticket page. Not taken: a separate "at risk" status stored on the ticket (it changes every minute,
+     so it is computed on read, like the inbox SLA badge).

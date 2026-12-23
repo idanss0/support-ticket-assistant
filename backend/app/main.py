@@ -31,6 +31,7 @@ from .gaps import GapAdvisor, build as build_gaps
 from .reply_templates import TemplateFiller, TemplateIn, TemplatePatch, templates
 from .similar import TicketVectors, similar_to
 from .sla import ticket_clock
+from .team import build as build_team
 from .tickets import (CATEGORIES, ComplaintAI, ComplaintDecision, ComplaintDecisionIn, MAX_NOTES, RESOLUTION_CODES, Event, EscalateIn, FeedbackIn, NoteIn, RetrievedChunk, Source, Ticket,
                       TicketCreate, TicketStore, TicketUpdate, agent_name, clean_agent, make_subject, now)
 
@@ -421,6 +422,13 @@ def clock_of(t: Ticket, at) -> Optional[dict]:
 def dashboard(p: _FilterParams = Depends()) -> dict:
     """All the numbers of the team manager dashboard (docs/DASHBOARD_SPEC.md). Without from / to: last 30 days."""
     return build_dashboard(store.list(), p.filters, now(), _agents_out())
+
+
+@app.get("/team")
+def team(demo: str = Query(default="1", pattern="^[01]$")) -> dict:
+    """The team manager screen (app/team.py): live queues, not tied to a date range. demo=0 leaves the demo
+    history out."""
+    return build_team(store.list(), now(), _agents_out(), demo == "1")
 
 
 def _gap_pool(f: Filters) -> list:
