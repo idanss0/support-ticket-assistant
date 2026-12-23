@@ -270,6 +270,9 @@ summary { cursor: pointer; color: var(--primary); font-weight: 500; }
 .switch input:checked { background: var(--primary); }
 .switch input:checked::after { inset-inline-start: 18px; }
 .badge.demo { background: var(--surface-2); color: var(--muted); border: 1px dashed var(--muted); font-weight: 500; }
+.badge.eval { background: var(--surface-2); color: var(--primary); border: 1px dashed var(--primary); font-weight: 500; }
+.eval-note { margin: 10px 0 0; }
+.eval-note .badge { margin-inline-end: 4px; }
 .filter-chips { margin: -4px 0 10px; }
 .chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
 .list-count { margin: 0 2px; }

@@ -57,3 +57,20 @@ def test_tab_is_kept_across_a_reload_and_keyboard_follows_rtl():
 
 def test_unknown_saved_tab_falls_back_to_the_first():
     assert 'TEAM_TABS.some((x) => x.id === state.teamTab) ? state.teamTab : TEAM_TABS[0].id' in TEAM_SRC
+
+
+@needs_node
+def test_evaluation_set_is_named_next_to_the_counts():
+    s = run("""
+const lo = { count: 34, breached: 34, drill: { status: "open_now", evaluation: "1" } };
+const note = evalNote(lo);
+process.stdout.write(JSON.stringify({ text: note.textContent, none: evalNote({ count: 0 }), out: evalOut(lo),
+  outNone: evalOut({ count: 0 }), cls: note.children[0].className }));""")
+    assert "34 פניות הערכה פתוחות (34 מהן חרגו מ-SLA) לא נספרות כאן" in s["text"] and "לפתוח אותן" in s["text"]
+    assert s["none"] is None and s["out"] == " · בלי 34 פניות הערכה" and s["outNone"] == ""
+    assert s["cls"] == "badge eval"
+
+
+def test_evaluation_badge_and_chip_are_in_the_inbox_and_ticket_page():
+    assert APP.count("evalBadge(t)") == 3  # inbox table row, inbox list row, ticket page header
+    assert 'if (key === "evaluation") return' in APP and '"reply", "evaluation"]' in APP

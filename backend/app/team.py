@@ -13,6 +13,7 @@ from typing import Optional
 
 from . import complaints
 from .dashboard import OPEN_STATUSES, Filters, il_day, params_of
+from .evaluation import is_evaluation
 from .versions import vkey
 from .sla import TARGETS, ticket_clock
 
@@ -46,23 +47,65 @@ def risk_state(t, now: datetime) -> Optional[dict]:
             "response_missed": c["response"]["state"] == "breached"}
 
 
+# Demo tickets near their target, re-placed on every server start (TicketStore.place_demo_at_risk), so the
+# "at risk" count is never empty only because the demo history has aged. They drift as time passes: the first
+# one crosses its target within hours, so a restart (or a deploy) just before a demo resets them.
+DEMO_AT_RISK_USED = (0.80, 0.87, 0.93)   # share of the running part's target already used
+
+
+def demo_at_risk_shifts(tickets: list, now: datetime) -> list[tuple]:
+    """(ticket, delta): how far to move every time on a few open demo tickets so that each has used the share
+    above of its resolution target. Candidates: open demo tickets whose first response was in time, never
+    paused (no pending step), lowest id first, so the same tickets are chosen on every start. A ticket whose
+    last recorded step would land after now is skipped."""
+    out = []
+    shares = list(DEMO_AT_RISK_USED)
+    for t in sorted((x for x in tickets if x.demo and x.status == "open" and x.urgency in TARGETS
+                     and x.first_response_at and not x.escalation), key=lambda x: x.id):
+        if not shares:
+            break
+        if any(s.status == "pending" for s in t.status_history):
+            continue
+        c = clock(t, now)
+        if not c or c["response"]["state"] != "met":
+            continue
+        target = TARGETS[t.urgency][1]
+        used = shares[0] * target
+        delta = (now - timedelta(minutes=used)) - t.created_at
+        last = max([t.updated_at, t.first_response_at] + [s.at for s in t.status_history] + [e.at for e in t.events])
+        if last + delta > now:
+            continue
+        shares.pop(0)
+        out.append((t, delta))
+    return out
+
+
 def _row(t, r: dict) -> dict:
     return {"id": t.id, "subject": t.subject, "status": t.status, "urgency": t.urgency, "category": t.category,
             "requester_site": t.requester_site, "assigned_to": t.assigned_to, "demo": t.demo,
             "created_at": t.created_at.isoformat(), **r}
 
 
+def left_out(tickets: list, now: datetime) -> dict:
+    """The open evaluation tickets that the SLA queue and the workload leave out (app/evaluation.py), with the
+    inbox query behind the count, so the screen can say what it does not count and open those tickets."""
+    ev = [t for t in tickets if t.status in OPEN_STATUSES and is_evaluation(t)]
+    return {"count": len(ev), "breached": sum(1 for t in ev if (clock(t, now) or {}).get("overall") == "breached"),
+            "drill": params_of(Filters(status="open_now", evaluation=True))}
+
+
 def sla_risk(tickets: list, now: datetime) -> dict:
-    """Open tickets over their SLA or close to it, the least time left first (most overdue at the top)."""
+    """Open tickets over their SLA or close to it, the least time left first (most overdue at the top).
+    The evaluation set is left out and counted on its own (left_out)."""
     rows = []
     for t in tickets:
-        r = risk_state(t, now)
+        r = None if is_evaluation(t) else risk_state(t, now)
         if r:
             rows.append(_row(t, r))
     rows.sort(key=lambda x: (x["left_min"], x["id"]))
     return {"breached": sum(1 for x in rows if x["state"] == "breached"),
             "at_risk": sum(1 for x in rows if x["state"] == "at_risk"),
-            "risk_share": RISK_SHARE, "items": rows}
+            "risk_share": RISK_SHARE, "items": rows, "evaluation_left_out": left_out(tickets, now)}
 
 
 def _age_min(t, now: datetime) -> float:
@@ -73,7 +116,7 @@ def workload(tickets: list, now: datetime, agents: list[dict]) -> dict:
     """One row per agent with open tickets or active, plus a row for open tickets nobody owns. "Open" is every
     status but resolved (pending included: the ticket is still on the agent's desk, though its clock is paused).
     Each count carries the inbox query behind it, like the dashboard's numbers (app/dashboard.py)."""
-    open_ = [t for t in tickets if t.status in OPEN_STATUSES]
+    open_ = [t for t in tickets if t.status in OPEN_STATUSES and not is_evaluation(t)]
 
     def row(aid: str, name: str, tier: Optional[int], active: bool) -> dict:
         mine = [t for t in open_ if t.assigned_to == aid]
@@ -81,14 +124,15 @@ def workload(tickets: list, now: datetime, agents: list[dict]) -> dict:
         ages = [_age_min(t, now) for t in mine]
         key = aid or "none"
         return {"id": aid, "name": name, "tier": tier, "active": active, "open": len(mine),
-                "drill_open": params_of(Filters(status="open_now", assigned_to=key)),
+                "drill_open": params_of(Filters(status="open_now", assigned_to=key, evaluation=False)),
                 "pending": sum(1 for t in mine if t.status == "pending"),
                 "escalated": sum(1 for t in mine if t.status == "escalated"),
                 "avg_age_min": round(sum(ages) / len(ages)) if ages else None,
                 "oldest_age_min": round(max(ages)) if ages else None,
                 # over SLA, pending included, so the number matches its inbox list (sla=breached)
                 "breached": sum(1 for t in mine if (clock(t, now) or {}).get("overall") == "breached"),
-                "drill_breached": params_of(Filters(status="open_now", assigned_to=key, sla="breached")),
+                "drill_breached": params_of(Filters(status="open_now", assigned_to=key, sla="breached",
+                                                   evaluation=False)),
                 "at_risk": sum(1 for r in risk if r and r["state"] == "at_risk"),
                 "complaints": sum(1 for t in mine if complaints.state_of(t) == "awaiting")}
 
@@ -99,7 +143,8 @@ def workload(tickets: list, now: datetime, agents: list[dict]) -> dict:
     unassigned = row("", "", None, True)
     # tickets assigned to an id no longer in the agents list count as unassigned here: nobody can act on them
     stray = [t for t in open_ if t.assigned_to and t.assigned_to not in known]
-    return {"open": len(open_), "agents": rows, "unassigned": unassigned, "unknown_agent": len(stray)}
+    return {"open": len(open_), "agents": rows, "unassigned": unassigned, "unknown_agent": len(stray),
+            "evaluation_left_out": left_out(tickets, now)}
 
 
 WEEKS = 8           # rolling 7-day windows, the newest ends today (Israel day)
