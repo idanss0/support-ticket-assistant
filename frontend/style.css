@@ -360,6 +360,10 @@ button.ai-tile:hover { border-color: var(--primary); }
 .ai-tile span { font-size: .8rem; color: var(--muted); }
 .routing-note { margin: 10px 0 0; }
 .team-body { display: flex; flex-direction: column; gap: 16px; }
+.team-body.tab-panel[hidden] { display: none; }
+.kpis.team-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kpi.warn strong { color: var(--medium); }
+.team-tabs { margin-top: 4px; }
 .team-table td.wrap { white-space: normal; min-width: 220px; }
 .team-table tbody tr { cursor: default; }
 .team-table td.soon { color: var(--medium); font-weight: 600; }

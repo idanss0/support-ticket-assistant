@@ -973,6 +973,65 @@ function complaintQueueCard(q, refresh) {
         h("td", {}, reassignSelect(x, refresh)))));
 }
 
+// The team screen in three tabs by what the manager does: act now (SLA queue and complaints), the team, the trends.
+const TEAM_TABS = [
+  { id: "now", label: "דורש טיפול עכשיו" },
+  { id: "team", label: "צוות" },
+  { id: "trends", label: "מגמות" },
+];
+// The numbers above the tabs and on each tab, from GET /team.
+function teamCounts(d) {
+  const q = d.sla_risk, c = d.complaints;
+  return {
+    breached: q.breached, at_risk: q.at_risk, complaints: c.total,
+    tabs: { now: q.breached + q.at_risk + c.total, team: d.workload.open,
+      trends: [...d.trends.sites, ...d.trends.versions].filter((r) => r.rising).length },
+  };
+}
+const teamTabFor = () => (TEAM_TABS.some((x) => x.id === state.teamTab) ? state.teamTab : TEAM_TABS[0].id);
+
+function teamTabs(panels, counts) {
+  const bar = h("div", { class: "ticket-tabs team-tabs", role: "tablist", "aria-label": "חלקי מסך ניהול הצוות" });
+  const btns = {}, panes = {};
+  let current = null;
+  for (const tab of TEAM_TABS) {
+    btns[tab.id] = h("button", { class: "ticket-tab", type: "button", role: "tab", id: `mt-${tab.id}`, "aria-controls": `mp-${tab.id}`,
+      onclick: () => select(tab.id, true) }, tabLabel(tab.label, counts[tab.id]));
+    panes[tab.id] = h("div", { class: "team-body tab-panel", role: "tabpanel", id: `mp-${tab.id}`, "aria-labelledby": `mt-${tab.id}` },
+      panels[tab.id]);
+    bar.append(btns[tab.id]);
+  }
+  bar.addEventListener("keydown", (e) => {
+    const i = TEAM_TABS.findIndex((x) => x.id === current);
+    const j = nextTabIndex(i, e.key, TEAM_TABS.length, document.documentElement.dir !== "ltr");
+    if (j === i) return;
+    e.preventDefault();
+    select(TEAM_TABS[j].id, true);
+  });
+  function select(tabId, focus) {
+    current = tabId;
+    state.teamTab = tabId;  // kept when the screen reloads after a reassign or the demo switch
+    for (const tab of TEAM_TABS) {
+      const on = tab.id === tabId;
+      btns[tab.id].classList.toggle("on", on);
+      btns[tab.id].setAttribute("aria-selected", on ? "true" : "false");
+      btns[tab.id].tabIndex = on ? 0 : -1;
+      panes[tab.id].hidden = !on;
+    }
+    if (focus) btns[tabId].focus();
+  }
+  select(teamTabFor(), false);
+  return { nodes: [bar, ...TEAM_TABS.map((x) => panes[x.id])], select };
+}
+
+// Three numbers above the tabs; each opens the first tab, where those tickets are listed.
+function teamStrip(c, onOpen) {
+  const tile = (n, label, cls) => h("button", { class: `kpi team-kpi ${n ? cls : "good"}`, type: "button", onclick: onOpen },
+    h("span", { class: "kpi-label" }, label), h("strong", {}, n));
+  return h("div", { class: "kpis team-strip" },
+    tile(c.breached, "חרגו מ-SLA", "bad"), tile(c.at_risk, "בסיכון לחריגה", "warn"), tile(c.complaints, "תלונות שממתינות להחלטה", "warn"));
+}
+
 async function viewTeam(root) {
   await metaReady;
   const body = h("div", { class: "team-body" }, loading());
@@ -986,8 +1045,10 @@ async function viewTeam(root) {
   async function load() {
     try {
       const d = await api(`/team?demo=${demoParam()}`);
-      mount(body, slaRiskCard(d.sla_risk, load), workloadCard(d.workload), complaintQueueCard(d.complaints, load),
-        trendsCard(d.trends));
+      const c = teamCounts(d);
+      const tabs = teamTabs({ now: [slaRiskCard(d.sla_risk, load), complaintQueueCard(d.complaints, load)],
+        team: [workloadCard(d.workload)], trends: [trendsCard(d.trends)] }, c.tabs);
+      mount(body, teamStrip(c, () => tabs.select("now", true)), ...tabs.nodes);
     } catch (e) {
       body.replaceChildren(errorBox(e, load));
     }

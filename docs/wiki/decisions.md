@@ -255,3 +255,8 @@ Confirmed by Idan on 2026-12-16.
      went out. Tickets resolved before Dec 23 are not judged and are shown as a count. Demo tickets get a fixed
      outcome per id (older versions and installation / performance tickets rewritten more). Not taken: a "sent"
      button (one more click for the agent, easy to skip, so the numbers would be thin).
+   - Tabs (2026-12-23, Idan: the screen looked crowded; he approved three tabs by what the manager does, not one
+     per tool): "דורש טיפול עכשיו" (SLA queue and complaints waiting, the default), "צוות" (workload), "מגמות"
+     (trends). Above the tabs three numbers (over SLA, at risk, complaints waiting) that open the first tab; each
+     tab shows a count (act-now items, open tickets, rising rows). The tab is kept when the screen reloads after a
+     reassign. Same tab look and keyboard as the ticket page.
