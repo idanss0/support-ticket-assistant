@@ -371,6 +371,10 @@ button.ai-tile:hover { border-color: var(--primary); }
 .load-cell { position: relative; min-width: 90px; }
 .load-bar { position: absolute; inset-block: 8px; inset-inline-start: 0; background: var(--primary-soft); border-radius: 4px; z-index: 0; }
 .load-cell > button, .load-cell > :not(.load-bar) { position: relative; z-index: 1; }
+svg.spark rect { fill: var(--muted); opacity: .45; }
+svg.spark rect.now { fill: var(--primary); opacity: 1; }
+svg.spark.rising rect.now { fill: var(--critical); }
+.badge.rise { background: var(--warn-soft); color: var(--warn); margin-inline-start: 6px; }
 select.reassign { font: inherit; font-size: .85rem; padding: 4px 6px; max-width: 190px; }
 .sub-title { font-size: .92rem; margin: 14px 0 6px; }
 

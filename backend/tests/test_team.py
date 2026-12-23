@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 
 from app import main
-from app.team import build, complaint_queue, risk_state, sla_risk, workload
+from app.team import build, complaint_queue, risk_state, sla_risk, trends, workload
 from app.tickets import ComplaintAI, ComplaintDecision, Event, StatusChange, Ticket
 
 NOW = datetime(2026, 12, 23, 10, 0, tzinfo=timezone.utc)
@@ -151,3 +151,34 @@ def test_workload_drills_list_the_same_tickets():
         assert len(c.get(f"/tickets?{q}&demo=1").json()) == r["open"]
         q = "&".join(f"{k}={v}" for k, v in r["drill_breached"].items())
         assert len(c.get(f"/tickets?{q}&demo=1").json()) == r["breached"]
+
+
+# ---------- trends by site and version ----------
+
+def opened(tid, days_ago, site="מרכז רפואי הדרים", version="4.2.1"):
+    return tk(tid, age_min=days_ago * 1440 + 30, requester_site=site, product_version=version)
+
+
+def test_trend_windows_count_and_flag_a_rise():
+    items = [opened(f"A{i}", 7 * w + 1) for w in range(1, 5) for i in range(1)]  # one a week for 4 weeks
+    items += [opened(f"B{i}", 1) for i in range(4)]                              # four in the newest week
+    items += [opened(f"C{i}", 3, site="Riverside Heart Institute", version="4.1.2") for i in range(2)]
+    d = trends(items, NOW)
+    assert len(d["weeks"]) == 8 and d["weeks"][-1]["to"] == "2026-12-23"
+    s = {r["key"]: r for r in d["sites"]}
+    h = s["מרכז רפואי הדרים"]
+    assert h["weeks"][-5:] == [1, 1, 1, 1, 4] and h["base_avg"] == 1.0 and h["rising"] and h["change_pct"] == 300
+    assert not s["Riverside Heart Institute"]["rising"]  # 2 is below the minimum of 3
+    assert d["sites"][0]["key"] == "מרכז רפואי הדרים"     # rising first
+    assert [r["key"] for r in d["versions"]] == ["4.2.1", "4.1.2"]
+
+
+def test_trend_ignores_old_tickets_and_puts_unknown_version_last():
+    d = trends([opened("A1", 80), opened("A2", 2, version=""), opened("A3", 2, version="4.2.3")], NOW)
+    assert [r["key"] for r in d["versions"]] == ["4.2.3", "unknown"]
+    assert sum(sum(r["weeks"]) for r in d["sites"]) == 2
+
+
+def test_trend_drill_opens_the_newest_week():
+    d = trends([opened("A1", 1)], NOW)
+    assert d["sites"][0]["drill"] == {"site": "מרכז רפואי הדרים", "from": "2026-12-17", "to": "2026-12-23"}
