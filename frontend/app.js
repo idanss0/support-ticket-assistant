@@ -798,7 +798,7 @@ async function viewDashboard(root) {
     mount(body,
       h("div", { class: "kpis" },
         kpi(k.open_now, "פתוחות עכשיו", "כולל דרג 2, לא תלוי בתאריכים", () => drill(k.drill_open_now)),
-        kpi(pct(k.sla_pct), "עמידה ב-SLA", `${k.sla_breached} חריגות מתוך ${k.sla_met + k.sla_breached}`,
+        kpi(pct(k.sla_pct), "עמידה ב-SLA", `${k.sla_breached} חריגות ${inRange(d.range)}, מתוך ${k.sla_met + k.sla_breached}`,
           () => drill(k.drill_sla_breached), k.sla_pct != null && k.sla_pct < 80 ? "bad" : "good"),
         kpi(fmtMinutes(k.avg_first_response_min), "זמן תגובה ראשונה", "ממוצע, בלי המתנה ללקוח", () => drill(d.drill_total)),
         kpi(pct(k.escalation_pct), "הועברו לדרג 2", `${k.escalated} מתוך ${d.total} שנפתחו בטווח`, () => drill(k.drill_escalated))),
@@ -882,7 +882,7 @@ function teamCard(title, sub, ...content) {
 
 function slaRiskCard(q, refresh) {
   const share = Math.round(q.risk_share * 100);
-  const sub = `${q.breached} כבר חרגו · ${q.at_risk} בסיכון (נותר פחות מ-${share}% מהיעד)${evalOut(q.evaluation_left_out)}`;
+  const sub = `${q.breached} חורגות עכשיו · ${q.at_risk} בסיכון (נותר פחות מ-${share}% מהיעד)${evalOut(q.evaluation_left_out)}`;
   if (!q.items.length) return teamCard("בסיכון SLA", sub, h("p", { class: "muted small" }, "אין פניות פתוחות שחרגו או קרובות לחריגה"));
   return teamCard("בסיכון SLA", sub,
     h("p", { class: "muted small" }, "פניות פתוחות, מהקרובה ביותר לחריגה. פניות שממתינות ללקוח לא כאן, כי השעון שלהן עוצר."),
@@ -913,7 +913,7 @@ function workloadCard(w) {
   const age = (m) => (m == null ? "–" : fmtSpan(m));
   return teamCard("עומס לפי נציג", `${w.open} פניות פתוחות עכשיו, כולל ממתינות ללקוח${evalOut(w.evaluation_left_out)}`,
     h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
-      h("thead", {}, h("tr", {}, ["נציג/ה", "פתוחות", "ממתינות ללקוח", "גיל ממוצע", "הוותיקה", "חרגו מ-SLA", "בסיכון", "תלונות"]
+      h("thead", {}, h("tr", {}, ["נציג/ה", "פתוחות", "ממתינות ללקוח", "גיל ממוצע", "הוותיקה", "חורגות עכשיו", "בסיכון", "תלונות"]
         .map((c) => h("th", {}, c)))),
       h("tbody", {}, rows.map((r) => h("tr", {},
         h("td", {}, h("span", { class: "agent-name" }, r.name),
@@ -1040,8 +1040,15 @@ function evalNote(lo) {
   if (!lo || !lo.count) return null;
   return h("p", { class: "muted small eval-note" },
     h("span", { class: "badge eval" }, "הערכה"),
-    ` ${lo.count} פניות הערכה פתוחות (${lo.breached} מהן חרגו מ-SLA) לא נספרות כאן: הן קיימות כדי לבדוק את תשובות ה-AI, ואף לקוח לא מחכה להן. `,
+    ` ${lo.count} פניות הערכה פתוחות (${lo.breached} מהן חורגות עכשיו מה-SLA) לא נספרות כאן: הן קיימות כדי לבדוק את תשובות ה-AI, ואף לקוח לא מחכה להן. `,
     h("button", { class: "link-btn", type: "button", onclick: () => drill(lo.drill) }, "לפתוח אותן"));
+}
+
+// The team screen counts tickets over SLA now; the dashboard counts every ticket opened in its range. The labels say
+// which, so "6" there and "18" here do not read as a contradiction.
+function inRange(range) {
+  const days = Math.round((Date.parse(range.to) - Date.parse(range.from)) / 864e5) + 1;
+  return days === 1 ? "ביום אחד" : `ב-${days} ימים`;
 }
 
 // The dashboard follows the team screen's rule for the evaluation set, and says which numbers it applies to.
@@ -1057,7 +1064,7 @@ function teamStrip(c, onOpen) {
   const tile = (n, label, cls) => h("button", { class: `kpi team-kpi ${n ? cls : "good"}`, type: "button", onclick: onOpen },
     h("span", { class: "kpi-label" }, label), h("strong", {}, n));
   return h("div", { class: "kpis team-strip" },
-    tile(c.breached, "חרגו מ-SLA", "bad"), tile(c.at_risk, "בסיכון לחריגה", "warn"), tile(c.complaints, "תלונות שממתינות להחלטה", "warn"));
+    tile(c.breached, "חורגות עכשיו", "bad"), tile(c.at_risk, "בסיכון לחריגה", "warn"), tile(c.complaints, "תלונות שממתינות להחלטה", "warn"));
 }
 
 async function viewTeam(root) {

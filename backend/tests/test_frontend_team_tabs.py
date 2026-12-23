@@ -66,7 +66,7 @@ const lo = { count: 34, breached: 34, drill: { status: "open_now", evaluation: "
 const note = evalNote(lo);
 process.stdout.write(JSON.stringify({ text: note.textContent, none: evalNote({ count: 0 }), out: evalOut(lo),
   outNone: evalOut({ count: 0 }), cls: note.children[0].className }));""")
-    assert "34 פניות הערכה פתוחות (34 מהן חרגו מ-SLA) לא נספרות כאן" in s["text"] and "לפתוח אותן" in s["text"]
+    assert "34 פניות הערכה פתוחות (34 מהן חורגות עכשיו מה-SLA) לא נספרות כאן" in s["text"] and "לפתוח אותן" in s["text"]
     assert s["none"] is None and s["out"] == " · בלי 34 פניות הערכה" and s["outNone"] == ""
     assert s["cls"] == "badge eval"
 
@@ -84,3 +84,12 @@ process.stdout.write(JSON.stringify({ text: dashEvalNote(lo).textContent, none: 
     assert "36 פניות הערכה בטווח (34 מהן פתוחות עכשיו) לא נספרות בפתוחות עכשיו, ב-SLA ובזמן התגובה הראשונה" in s["text"]
     assert "שאר המספרים כוללים אותן" in s["text"] and s["none"] is None
     assert "dashEvalNote(d.evaluation_left_out)" in APP
+
+
+@needs_node
+def test_breach_labels_say_now_or_the_range():
+    s = run("""process.stdout.write(JSON.stringify([inRange({ from: "2026-11-24", to: "2026-12-23" }),
+      inRange({ from: "2026-12-23", to: "2026-12-23" }), inRange({ from: "2026-12-17", to: "2026-12-23" })]));""")
+    assert s == ["ב-30 ימים", "ביום אחד", "ב-7 ימים"]
+    assert 'tile(c.breached, "חורגות עכשיו", "bad")' in APP and '"חורגות עכשיו", "בסיכון", "תלונות"]' in APP
+    assert "חריגות ${inRange(d.range)}, מתוך" in APP
