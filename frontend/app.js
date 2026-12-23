@@ -984,7 +984,8 @@ function teamCounts(d) {
   const q = d.sla_risk, c = d.complaints;
   return {
     breached: q.breached, at_risk: q.at_risk, complaints: c.total,
-    tabs: { now: q.breached + q.at_risk + c.total, team: d.workload.open,
+    // "צוות" shows no count: the number of open tickets is not something to act on, unlike the other two.
+    tabs: { now: q.breached + q.at_risk + c.total, team: null,
       trends: [...d.trends.sites, ...d.trends.versions].filter((r) => r.rising).length },
   };
 }

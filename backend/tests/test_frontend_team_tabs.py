@@ -38,8 +38,8 @@ const snap = () => ({{ labels: bar.children.map((b) => b.textContent), hidden: p
 @needs_node
 def test_counts_and_default_tab():
     s = run(BUILD + "process.stdout.write(JSON.stringify({ c, ...snap(), sizes: panes.map((p) => p.children.length) }));")
-    assert s["c"] == {"breached": 4, "at_risk": 2, "complaints": 1, "tabs": {"now": 7, "team": 30, "trends": 2}}
-    assert s["labels"] == ["דורש טיפול עכשיו (7)", "צוות (30)", "מגמות (2)"]
+    assert s["c"] == {"breached": 4, "at_risk": 2, "complaints": 1, "tabs": {"now": 7, "team": None, "trends": 2}}
+    assert s["labels"] == ["דורש טיפול עכשיו (7)", "צוות", "מגמות (2)"]
     assert s["hidden"] == [False, True, True] and s["selected"] == ["true", "false", "false"]
     assert s["sizes"] == [2, 1, 1]  # the act-now tab holds both queues
 
