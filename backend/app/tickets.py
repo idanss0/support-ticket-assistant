@@ -122,6 +122,15 @@ class Note(BaseModel):
     kind: str = "note"
 
 
+class ReplyOutcome(BaseModel):
+    """What became of the model's draft answer, recorded when the ticket is resolved (app/reply_outcome.py).
+    as_is: the draft went out unchanged; edited: the agent changed it but kept most of it; discarded: the agent
+    deleted it or wrote a different answer. similarity: 0..1 between the draft and the final answer."""
+    outcome: Literal["as_is", "edited", "discarded"]
+    similarity: float
+    at: datetime
+
+
 class StatusChange(BaseModel):
     """One step of the status history, used for the SLA clock (app/sla.py)."""
     status: str
@@ -149,6 +158,8 @@ class Ticket(BaseModel):
     urgency: Optional[Urgency] = None
     answer: str = ""
     answer_by: Literal["none", "model", "agent"] = "none"
+    model_answer: str = ""       # the draft exactly as the model wrote it, kept when the agent edits the answer
+    reply_outcome: Optional[ReplyOutcome] = None  # set when the ticket is resolved (app/reply_outcome.py)
     sources: list[Source] = []
     model_connected: bool = False
     # RAG details. answer_status: answered | partial | not_in_docs | needs_more_info | clinical
@@ -380,6 +391,33 @@ class TicketStore:
         if changed:
             self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
         return len(changed)
+
+    def fill_demo_reply_outcomes(self, fill) -> int:
+        """Resolved demo tickets saved before reply outcomes existed get one from fill(t) (app/reply_outcome.py,
+        deterministic per ticket id). Tickets that already have one are left as they are. Returns how many changed."""
+        changed = []
+        for t in self._tickets.values():
+            if t.demo and t.status == "resolved" and t.reply_outcome is None:
+                t.reply_outcome = fill(t)
+                if t.reply_outcome is not None:
+                    changed.append(t)
+        if changed:
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+        return len(changed)
+
+    def place_demo_at_risk(self, shifts) -> "list[str]":
+        """Move every time on a few demo tickets by the same delta (app/team.py demo_at_risk_shifts), so their
+        SLA clock sits near its target now. Gaps between steps stay as they were. Demo tickets only."""
+        changed = []
+        for t, delta in shifts:
+            if not t.demo or not delta:
+                continue
+            moved = Ticket.model_validate(_shift(t.model_dump(), delta))
+            self._tickets[t.id] = moved
+            changed.append(moved)
+        if changed:
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+        return [t.id for t in changed]
 
     def fill_demo_complaints(self, fill) -> int:
         """Demo tickets get their complaint flag and decisions from fill(t) (app/demo.py complaint_for,
@@ -637,3 +675,14 @@ class FeedbackIn(BaseModel):
 class EscalateIn(BaseModel):
     reason: Literal["not_in_docs", "clinical", "needs_remote_access", "bug_suspected", "other"]
     note: str = Field(default="", max_length=1000)
+
+
+def _shift(value, delta):
+    """Every datetime inside a ticket dump, moved by delta (place_demo_at_risk)."""
+    if isinstance(value, datetime):
+        return value + delta
+    if isinstance(value, dict):
+        return {k: _shift(v, delta) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_shift(v, delta) for v in value]
+    return value

@@ -223,3 +223,61 @@ Confirmed by Idan on 2026-12-16.
    is a choice in ArteriQ's fictional procedure, not what 820.35 says. A routine fault that is a complaint can still
    be recorded by Tier 2 from the ticket ("not flagged" is not "not a complaint"). Not taken: a separate model call
    to judge negation (cost, and the code net has to work without the model).
+20. Team manager screen "ניהול צוות" (2026-12-23, Idan asked for the five manager tools on dev). The dashboard
+   answers "how did we do in a date range"; this screen answers "what do I act on now", so it is a screen of its own
+   (route #/team, GET /team, app/team.py) and its queues ignore the date range. Parts:
+   - SLA at risk: open tickets (new, open, escalated) whose SLA is already over, or whose running part (first
+     response, then resolution) has 25% or less of its target left. Pending tickets are left out because their
+     clock is paused. A missed first response keeps the ticket "breached" and the row shows the resolution clock,
+     the part that can still be saved. Sorted by time left, most overdue first. Reassign in the row uses the same
+     PATCH as the ticket page. Not taken: a separate "at risk" status stored on the ticket (it changes every minute,
+     so it is computed on read, like the inbox SLA badge).
+   - Complaints waiting for a decision: flagged tickets with no Tier 2 decision (the inbox filter "awaiting"),
+     the oldest flag first, with level and patient impact. The age counts from the first flag line in the ticket's
+     history, because complaint_ai.at is reset on every analysis. No deadline is shown: reporting clocks are the
+     company's QMS procedure, and a made-up one would look like a rule.
+   - Workload per agent: open tickets now (pending included: still on the agent's desk), average and oldest age,
+     over SLA (pending included, so the number matches its inbox list), at risk, complaints waiting. A row for
+     unassigned open tickets. The dashboard's agent table stays: it counts the date range, this one the desk today.
+   - Trends by site and version: tickets opened per rolling 7-day window, the last 8 windows (rolling, so the
+     newest is always a full week). "Rising" = at least 3 in the newest window, at least 1.5 times and 2 more than
+     the average of the 4 windows before. Top 10 sites (rising first), all versions newest first. The screen says
+     that a rise in a new version may only mean more sites moved to it. Not taken: tickets per site running each
+     version (the app knows only the version on each ticket, not the install base).
+   - AI reliability (on the dashboard, card "אמינות הטיוטות של ה-AI", because it counts a date range and uses the
+     dashboard's filters): the app has no "send" button (agents copy the answer out), so what became of the
+     model's draft is judged when the ticket is resolved, comparing the answer on the ticket then with the draft as
+     the model wrote it (new field model_answer, kept when the agent edits). as_is = the same text up to spaces;
+     edited = difflib similarity 0.5 or more; discarded = below 0.5, or the answer deleted. Clinical questions are
+     not judged (their reply is fixed text from code). Stored in reply_outcome {outcome, similarity, at}, recomputed
+     on every close. By category and by version, each count opens the inbox (new filter reply=as_is|edited|discarded,
+     checked by tests/test_drill.py). Honest limit: a proxy that assumes the answer on the ticket is the one that
+     went out. Tickets resolved before Dec 23 are not judged and are shown as a count. Demo tickets get a fixed
+     outcome per id (older versions and installation / performance tickets rewritten more). Not taken: a "sent"
+     button (one more click for the agent, easy to skip, so the numbers would be thin).
+   - Tabs (2026-12-23, Idan: the screen looked crowded; he approved three tabs by what the manager does, not one
+     per tool): "דורש טיפול עכשיו" (SLA queue and complaints waiting, the default), "צוות" (workload), "מגמות"
+     (trends). Above the tabs three numbers (over SLA, at risk, complaints waiting) that open the first tab; each
+     tab shows a count (act-now items, open tickets, rising rows). The tab is kept when the screen reloads after a
+     reassign. Same tab look and keyboard as the ticket page. Later the same day Idan found "צוות (49)" unclear:
+     a tab count is for what needs action, and the number of open tickets is not, so "צוות" shows no count.
+   - Evaluation set out of SLA and workload (2026-12-23, Idan: "1 ו-2 עם תווית"). 35 of the 40 tickets over SLA on
+     dev were the evaluation tickets (the 20 samples and the held-out T21-T35 in the inbox), which nobody answers as
+     a customer would expect. app/evaluation.py names them (sample, or a held-out id; never a demo ticket; T36,
+     opened by hand, is a real ticket). The team screen leaves them out of the SLA queue, its numbers and the
+     workload, and says so in the open: a line under the three numbers with their count, how many are over SLA and
+     a link that opens them, "בלי N פניות הערכה" on the two cards, and a "הערכה" badge in the inbox and on the
+     ticket page. The inbox has a matching filter (evaluation=0/1) so every drill still opens exactly its count.
+     The dashboard still counts them. Not taken: changing the T tickets' data (they are the record of the
+     model's answers), or leaving them out silently (looks like hiding a number).
+   - Demo tickets near their target (same day, same answer). With aged demo history "בסיכון" read 0. On every
+     server start TicketStore.place_demo_at_risk moves all times of 3 open demo tickets (lowest ids whose first
+     response was in time, never paused) by one delta, so they have used 80%, 87% and 93% of their resolution
+     target; gaps between steps stay. The same tickets are chosen on every start. They drift: the first crosses its
+     target within hours, so a deploy or restart just before a demo resets them. Demo tickets only.
+   - Dashboard on the same rule (same day, Idan: "ליישר את הדשבורד"). Open now, SLA %, breaches, first response
+     and the agents' SLA columns leave the evaluation set out, so the two screens agree, and a line under the KPIs
+     says so with the count and a link. Volume (opened, resolved, by urgency, category, site, version,
+     resolution, escalations), complaints and the AI section still count them: they came in, and they carry the
+     model's real answers, while demo answers are written ahead. Setting the evaluation filter on purpose
+     (evaluation=0/1) turns the rule off.

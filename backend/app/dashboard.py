@@ -9,6 +9,7 @@ from typing import Iterable, Optional
 from zoneinfo import ZoneInfo
 
 from . import complaints
+from .evaluation import is_evaluation
 from .sla import ticket_sla
 from .versions import vkey
 
@@ -41,6 +42,8 @@ class Filters:
     q: str = ""
     resolution: Optional[str] = None   # a resolution code, or "none" (resolved without a documented resolution)
     complaint: Optional[str] = None    # flagged | awaiting | reportable | decided (app/complaints.py)
+    reply: Optional[str] = None        # what became of the model's draft: as_is | edited | discarded (app/reply_outcome.py)
+    evaluation: Optional[bool] = None  # True: only the evaluation set, False: without it (app/evaluation.py)
 
 
 def il_day(dt: datetime) -> date:
@@ -92,6 +95,10 @@ def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
         return False
     if f.complaint and not complaints.matches(t, f.complaint):
         return False
+    if f.reply and (t.reply_outcome.outcome if t.reply_outcome else None) != f.reply:
+        return False
+    if f.evaluation is not None and is_evaluation(t) != f.evaluation:
+        return False
     if dates:
         d = il_day(t.created_at)
         if (f.date_from and d < f.date_from) or (f.date_to and d > f.date_to):
@@ -108,6 +115,37 @@ def matches(t, f: Filters, now: datetime, dates: bool = True) -> bool:
                                             t.requester_site)).lower():
         return False
     return True
+
+
+REPLY_OUTCOMES = ("as_is", "edited", "discarded")
+
+
+def _reply_summary(in_range: list, f: "Filters", drill) -> dict:
+    """AI reliability: of the resolved tickets in range whose draft was judged (app/reply_outcome.py), how many
+    went out as the model wrote them, were edited or were discarded, overall and by category and by version."""
+    judged = [t for t in in_range if t.reply_outcome is not None]
+
+    def counts(items: list) -> dict:
+        c = _count(t.reply_outcome.outcome for t in items)
+        n = len(items)
+        return {"judged": n, **{k: c.get(k, 0) for k in REPLY_OUTCOMES},
+                **{f"{k}_pct": _pct(c.get(k, 0), n) for k in REPLY_OUTCOMES}}
+
+    def grouped(key, field: str, order) -> list[dict]:
+        groups: dict[str, list] = {}
+        for t in judged:
+            groups.setdefault(key(t), []).append(t)
+        rows = [{"key": k, **counts(v), **{f"drill_{o}": drill(**{field: k, "reply": o}) for o in REPLY_OUTCOMES}}
+                for k, v in groups.items()]
+        return sorted(rows, key=order)
+
+    # resolved tickets with a model draft that closed before outcomes were recorded: not judged, shown as a count
+    resolved = [t for t in in_range if t.status == "resolved" and t.answer_status and t.answer_status != "clinical"]
+    return {**counts(judged), "not_judged": sum(1 for t in resolved if t.reply_outcome is None),
+            **{f"drill_{o}": drill(reply=o) for o in REPLY_OUTCOMES},
+            "by_category": grouped(lambda t: t.category or "unclassified", "category", lambda r: (-r["judged"], r["key"])),
+            "by_version": grouped(lambda t: t.product_version or "unknown", "version",
+                                  lambda r: (r["key"] == "unknown", vkey(r["key"]) if r["key"] != "unknown" else ()))}
 
 
 def _complaint_summary(in_range: list, drill) -> dict:
@@ -131,7 +169,7 @@ def _complaint_summary(in_range: list, drill) -> dict:
 
 DRILL_FIELDS = ("status", "urgency", "category", "assigned_to", "opened_by", "site", "version", "channel", "language",
                 "answer_status", "escalated", "sla", "date_from", "date_to", "resolved_from", "resolved_to", "resolution",
-                "complaint")
+                "complaint", "reply", "evaluation")
 QUERY_NAMES = {"date_from": "from", "date_to": "to"}
 
 
@@ -180,6 +218,14 @@ def _sla_summary(tickets, now) -> dict:
         if s["response_min"] is not None:
             resp.append(s["response_min"])
     return {"met": met, "breached": breached, "pct": _pct(met, met + breached), "avg_first_response_min": _avg(resp)}
+
+
+def _left_out(in_range: list, all_tickets: list, f: Filters, now: datetime) -> dict:
+    """The evaluation tickets that SLA, first response and open-now leave out, with the inbox query behind each."""
+    in_range_ev = [t for t in in_range if is_evaluation(t)]
+    f_open = with_(f, date_from=None, date_to=None, status="open_now", evaluation=True)
+    return {"in_range": len(in_range_ev), "drill_in_range": params_of(with_(f, evaluation=True)),
+            "open_now": sum(1 for t in all_tickets if matches(t, f_open, now)), "drill_open_now": params_of(f_open)}
 
 
 def series(all_tickets, f: Filters, start: date, end: date, now: datetime) -> dict:
@@ -231,8 +277,15 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
     in_range = [t for t in all_tickets if matches(t, f, now)]
     # "Open now" ignores the date range and the status filter: it is a status of its own.
     f_open = with_(f, date_from=None, date_to=None, status="open_now")
+    # SLA, first response and open-now leave the evaluation set out, as the team screen does (app/evaluation.py),
+    # unless the evaluation filter is set on purpose. The other numbers still count those tickets: they did come
+    # in, and they hold the model's real answers (demo answers are written ahead, without the model).
+    ops = f.evaluation is None
+    f_open = with_(f_open, evaluation=False) if ops else f_open
+    f_ops = with_(f, evaluation=False) if ops else f
     open_now = [t for t in all_tickets if matches(t, f_open, now)]
-    sla = _sla_summary(in_range, now)
+    in_ops = [t for t in in_range if matches(t, f_ops, now)]
+    sla = _sla_summary(in_ops, now)
     escalated = sum(1 for t in in_range if t.escalation is not None)
 
     def drill(**over) -> Optional[dict]:
@@ -259,7 +312,7 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
     agent_rows = []
     for a in agents:
         mine = [t for t in in_range if t.assigned_to == a["id"]]
-        s = _sla_summary(mine, now)
+        s = _sla_summary([t for t in in_ops if t.assigned_to == a["id"]], now)
         # Under a status filter other than "resolved" there is nothing resolved to show, and no link.
         can_resolve = f.status in (None, "resolved")
         agent_rows.append({"id": a["id"], "name": a["name"], "tier": a["tier"],
@@ -300,7 +353,7 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
         "kpis": {
             "open_now": len(open_now), "drill_open_now": params_of(f_open),
             "sla_pct": sla["pct"], "sla_met": sla["met"], "sla_breached": sla["breached"],
-            "drill_sla_breached": drill(sla="breached"),
+            "drill_sla_breached": drill(sla="breached", **({"evaluation": False} if ops else {})),
             "avg_first_response_min": sla["avg_first_response_min"],
             "escalation_pct": _pct(escalated, len(in_range)), "escalated": escalated,
             "drill_escalated": drill(escalated=True),
@@ -313,6 +366,7 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
         "by_version": [{"key": k, "count": n, "drill": drill(version=k)} for k, n in by_version],
         "by_resolution": [{"key": k, "count": n, "drill": drill(status="resolved", resolution=k)} for k, n in by_resolution],
         "agents": agent_rows,
+        "evaluation_left_out": _left_out(in_range, all_tickets, f, now) if ops else None,
         "complaints": _complaint_summary(in_range, drill),
         "ai": {
             "analyzed": len(analyzed),
@@ -324,6 +378,7 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
             "rated": len(rated),
             "helpful_pct": _pct(sum(1 for t in rated if t.feedback.helpful), len(rated)),
             "routing": {**routed, "closed": len(closed), "agreement_pct": _pct(agree, len(closed))},
+            "replies": _reply_summary(in_range, f, drill),
             "not_in_docs_by_category": [{"key": k, "count": n, "drill": drill(answer_status="not_in_docs", category=k)}
                                         for k, n in nid[:5]],
         },

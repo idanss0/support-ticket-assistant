@@ -270,6 +270,9 @@ summary { cursor: pointer; color: var(--primary); font-weight: 500; }
 .switch input:checked { background: var(--primary); }
 .switch input:checked::after { inset-inline-start: 18px; }
 .badge.demo { background: var(--surface-2); color: var(--muted); border: 1px dashed var(--muted); font-weight: 500; }
+.badge.eval { background: var(--surface-2); color: var(--primary); border: 1px dashed var(--primary); font-weight: 500; }
+.eval-note { margin: 10px 0 0; }
+.eval-note .badge { margin-inline-end: 4px; }
 .filter-chips { margin: -4px 0 10px; }
 .chip.on { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); }
 .list-count { margin: 0 2px; }
@@ -359,6 +362,41 @@ button.ai-tile:hover { border-color: var(--primary); }
 .ai-tile strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .ai-tile span { font-size: .8rem; color: var(--muted); }
 .routing-note { margin: 10px 0 0; }
+.team-body { display: flex; flex-direction: column; gap: 16px; }
+.team-body.tab-panel[hidden] { display: none; }
+.kpis.team-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.kpi.warn strong { color: var(--medium); }
+.team-tabs { margin-top: 4px; }
+.team-table td.wrap { white-space: normal; min-width: 220px; }
+.team-table tbody tr { cursor: default; }
+.team-table td.soon { color: var(--medium); font-weight: 600; }
+.team-table .time-sub { display: block; font-weight: 400; }
+.team-table tr.is-over td:first-child { box-shadow: inset -3px 0 0 var(--critical); }
+.team-table tr.is-soon td:first-child { box-shadow: inset -3px 0 0 var(--medium); }
+.team-ticket { color: var(--text); text-decoration: none; }
+.team-ticket:hover { text-decoration: underline; }
+.team-ticket .tid { font-weight: 600; color: var(--primary); }
+.load-cell { position: relative; min-width: 90px; }
+.load-bar { position: absolute; inset-block: 8px; inset-inline-start: 0; background: var(--primary-soft); border-radius: 4px; z-index: 0; }
+.load-cell > button, .load-cell > :not(.load-bar) { position: relative; z-index: 1; }
+svg.spark rect { fill: var(--muted); opacity: .45; }
+svg.spark rect.now { fill: var(--primary); opacity: 1; }
+svg.spark.rising rect.now { fill: var(--critical); }
+.badge.rise { background: var(--warn-soft); color: var(--warn); margin-inline-start: 6px; }
+.reply-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 8px; }
+.ai-tile.reply-as_is strong { color: var(--good); }
+.ai-tile.reply-discarded strong { color: var(--critical); }
+select.reassign { font: inherit; font-size: .85rem; padding: 4px 6px; min-width: 160px; max-width: 220px; }
+.team-more { margin-top: 10px; }
+/* phone: the queues drop the clock-part and hospital columns (both are on the ticket) so time left and the handler fit */
+@media (max-width: 720px) {
+  .team-table.queue th:nth-child(3), .team-table.queue td:nth-child(3),
+  .team-table.queue th:nth-child(5), .team-table.queue td:nth-child(5) { display: none; }
+  .team-table.queue td { white-space: normal; }
+  .team-table td.wrap { min-width: 130px; }
+  .team-table td, .team-table th { padding-inline: 5px; }
+  select.reassign { min-width: 120px; }
+}
 .sub-title { font-size: .92rem; margin: 14px 0 6px; }
 
 /* mobile */

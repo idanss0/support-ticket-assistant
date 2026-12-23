@@ -293,9 +293,14 @@ function kbResultsList(data, onInsert) {
 
 const INBOX_DEFAULTS = { q: "", status: "", urgency: "", category: "", assigned_to: "", opened_by: "", site: "", version: "", channel: "",
   language: "", from: "", to: "", resolved_from: "", resolved_to: "", sla: "", escalated: "", answer_status: "", resolution: "",
-  complaint: "", sort: "newest" };
+  complaint: "", reply: "", evaluation: "", sort: "newest" };
 // Filters that only the dashboard sets; the inbox shows them as chips that can be removed.
-const CHIP_KEYS = ["from", "to", "resolved_from", "resolved_to", "sla", "escalated", "answer_status", "resolution"];
+const CHIP_KEYS = ["from", "to", "resolved_from", "resolved_to", "sla", "escalated", "answer_status", "resolution", "reply", "evaluation"];
+const REPLY_OUTCOME = { as_is: "נשלחה כמו שהיא", edited: "נערכה", discarded: "נזרקה" };
+
+// The evaluation set (app/evaluation.py): kept out of SLA and workload on the team screen, and marked wherever it shows.
+const EVAL_TITLE = "פנייה מסט ההערכה, שקיים כדי לבדוק את תשובות ה-AI. במסך ניהול הצוות היא לא נספרת ב-SLA ובעומס.";
+const evalBadge = (t) => t.evaluation && h("span", { class: "badge eval", title: EVAL_TITLE }, "הערכה");
 
 function demoParam() { return state.showDemo ? "1" : "0"; }
 
@@ -315,6 +320,8 @@ function chipLabel(key, f) {
   if (key === "escalated") return f.escalated === "1" ? "הועברו לדרג 2 (בשלב כלשהו)" : "לא הועברו לדרג 2";
   if (key === "answer_status") return `מצב תשובה: ${state.answerStatuses[f.answer_status] || f.answer_status}`;
   if (key === "resolution") return `סוג פתרון: ${resolutionLabel(f.resolution)}`;
+  if (key === "reply") return `טיוטת ה-AI: ${REPLY_OUTCOME[f.reply] || f.reply}`;
+  if (key === "evaluation") return f.evaluation === "1" ? "רק פניות הערכה" : "בלי פניות הערכה";
   return null;
 }
 
@@ -381,6 +388,8 @@ async function viewInbox(root) {
   const wide = window.matchMedia("(min-width: 721px)").matches;
   const hiddenKeys = ["assigned_to", "opened_by", "site", "version", "channel", "language", "complaint", ...(wide ? [] : ["urgency", "category"])];
   const hiddenOn = hiddenKeys.filter((k) => f[k]).length;
+  // The count on "עוד מסננים" follows every filter change (drawn again in renderChips), not only a full redraw.
+  const moreLabel = () => { const n = hiddenKeys.filter((k) => f[k]).length; return n ? `עוד מסננים (${n})` : "עוד מסננים"; };
   const filtersEl = h("div", { class: `filters${hiddenOn ? "" : " closed"}` },
     h("input", { type: "search", dir: "auto", placeholder: "חיפוש בפניות (טקסט, מספר פנייה, פונה, טלפון או מייל)", value: f.q,
       oninput: debounce((e) => { f.q = e.target.value.trim(); load(); }) }),
@@ -392,7 +401,7 @@ async function viewInbox(root) {
       onclick: (e) => {
         const closed = filtersEl.classList.toggle("closed");
         e.currentTarget.setAttribute("aria-expanded", closed ? "false" : "true");
-      } }, hiddenOn ? `עוד מסננים (${hiddenOn})` : "עוד מסננים"),
+      } }, moreLabel()),
     select("assigned_to", { none: "לא משויכות", ...allAgentOptions() }, "כל המטפלים", "sec"),
     select("opened_by", allAgentOptions(), "נפתחה על ידי: כולם", "sec"),
     select("site", Object.fromEntries(state.sites.map((s) => [s, s])), "כל בתי החולים", "sec"),
@@ -435,6 +444,8 @@ async function viewInbox(root) {
     }
     chipsEl.hidden = !chips.length;
     mount(chipsEl, chips);
+    const more = filtersEl.querySelector(".more-filters");
+    if (more) more.textContent = moreLabel();
   }
   renderChips();
 
@@ -460,6 +471,9 @@ async function viewInbox(root) {
   }).catch(() => statsEl.replaceChildren());
 
   async function load() {
+    // Every filter change comes through here, so the chips and "ניקוי כל הסינונים" follow it. Before, only
+    // a full redraw drew them, and a filter picked in the bar left the button hidden.
+    renderChips();
     const { sort, ...params } = f;
     try {
       let items = await api(`/tickets?${qs(params)}`);
@@ -558,7 +572,7 @@ function ticketTable(items, sort, onSort) {
         h("span", { class: "tsubject", role: "cell" },
           h("span", { class: "subject" }, h("span", { dir: "auto" }, t.subject),
             t.files > 0 && h("span", { class: "muted small", title: `${t.files} קבצים מצורפים` }, ` 📎${t.files > 1 ? t.files : ""}`),
-            t.demo && h("span", { class: "badge demo" }, "דמו"), complaintRowBadge(t)),
+            t.demo && h("span", { class: "badge demo" }, "דמו"), evalBadge(t), complaintRowBadge(t)),
           who && h("span", { class: "muted small who", dir: "auto" }, who)),
         h("span", { role: "cell" }, t.urgency ? badge("urgency", t.urgency) : h("span", { class: "muted small" }, "טרם סווג")),
         h("span", { role: "cell" }, badge("status", t.status)),
@@ -579,6 +593,7 @@ function ticketRow(t) {
       h("span", { class: "subject", dir: "auto" }, t.subject),
       t.files > 0 && h("span", { class: "muted small", title: `${t.files} קבצים מצורפים` }, `📎${t.files > 1 ? t.files : ""}`),
       t.demo && h("span", { class: "badge demo" }, "דמו"),
+      evalBadge(t),
       complaintRowBadge(t),
       h("span", { class: "row-time muted small" }, timeAgo(t.created_at))),
     h("div", { class: "row-meta" },
@@ -790,10 +805,11 @@ async function viewDashboard(root) {
     mount(body,
       h("div", { class: "kpis" },
         kpi(k.open_now, "פתוחות עכשיו", "כולל דרג 2, לא תלוי בתאריכים", () => drill(k.drill_open_now)),
-        kpi(pct(k.sla_pct), "עמידה ב-SLA", `${k.sla_breached} חריגות מתוך ${k.sla_met + k.sla_breached}`,
+        kpi(pct(k.sla_pct), "עמידה ב-SLA", `${k.sla_breached} חריגות ${inRange(d.range)}, מתוך ${k.sla_met + k.sla_breached}`,
           () => drill(k.drill_sla_breached), k.sla_pct != null && k.sla_pct < 80 ? "bad" : "good"),
         kpi(fmtMinutes(k.avg_first_response_min), "זמן תגובה ראשונה", "ממוצע, בלי המתנה ללקוח", () => drill(d.drill_total)),
         kpi(pct(k.escalation_pct), "הועברו לדרג 2", `${k.escalated} מתוך ${d.total} שנפתחו בטווח`, () => drill(k.drill_escalated))),
+      dashEvalNote(d.evaluation_left_out),
       card("נפתחו מול נפתרו", `${d.total} פניות נפתחו בטווח`, lineChart(d.series)),
       h("div", { class: "dash-cols" },
         card("לפי דחיפות", null, barList(d.by_urgency, { labels: { ...L.urgency, unclassified: "טרם סווג" },
@@ -829,11 +845,293 @@ async function viewDashboard(root) {
         h("h3", { class: "sub-title" }, "קטגוריות עם הכי הרבה \"אין תשובה במסמכים\""),
         barList(ai.not_in_docs_by_category, { labels: { ...L.category, unclassified: "טרם סווג" }, cls: () => "warn",
           empty: "אין פניות כאלה בטווח" })),
+      replyCard(ai.replies, card),
       complaintCard(d.complaints, card),
       gapsCard(params, f));
   }
 
   load();
+}
+
+// ---------- Team manager screen (app/team.py): what needs the manager's action now ----------
+
+function fmtLeft(m) {
+  if (m == null) return "–";
+  return m < 0 ? `חריגה של ${fmtSpan(-m)}` : `נותרו ${fmtSpan(m)}`;
+}
+
+// A missed first response stays a breach even while the resolution clock still has time, so it reads first.
+function timeCell(x) {
+  if (x.response_missed && x.part === "resolution" && x.left_min >= 0) {
+    return h("td", { class: "bad" }, `תגובה ראשונה חרגה ב-${fmtSpan(x.response_over_min || 0)}`,
+      h("span", { class: "muted small time-sub" }, `לפתרון ${fmtLeft(x.left_min)}`));
+  }
+  return h("td", { class: x.left_min < 0 ? "bad" : "soon" }, fmtLeft(x.left_min));
+}
+
+function ticketLink(x) {
+  return h("a", { class: "team-ticket", href: `#/ticket/${x.id}` }, h("span", { class: "tid" }, x.id), " ",
+    h("span", { dir: "auto" }, x.subject), x.demo && h("span", { class: "badge demo" }, "דמו"));
+}
+
+// Reassign in place: the same PATCH as the ticket page. Demo tickets can be reassigned too (no model call).
+function reassignSelect(x, done) {
+  const sel = h("select", { class: "reassign", "aria-label": `שיוך מחדש של ${x.id}`,
+    onchange: async (e) => {
+      const to = e.target.value;
+      sel.disabled = true;
+      try {
+        await api(`/tickets/${encodeURIComponent(x.id)}`, { method: "PATCH", body: { assigned_to: to } });
+        toast(to ? `${x.id} שויכה ל${agentName(to)}` : `השיוך של ${x.id} הוסר`);
+        done();
+      } catch (err) { toast(err.message, "err"); sel.disabled = false; sel.value = x.assigned_to || ""; }
+    } },
+    h("option", { value: "" }, "ללא שיוך"),
+    Object.entries(agentOptions(x.assigned_to)).map(([v, t]) => h("option", { value: v, selected: x.assigned_to === v }, t)));
+  return sel;
+}
+
+function teamCard(title, sub, ...content) {
+  return h("section", { class: "card dash-card team-card" },
+    h("div", { class: "dash-card-head" }, h("h2", {}, title), sub && h("span", { class: "muted small" }, sub)), ...content);
+}
+
+function slaRiskCard(q, refresh) {
+  const share = Math.round(q.risk_share * 100);
+  const sub = `${q.breached} חורגות עכשיו · ${q.at_risk} בסיכון (נותר פחות מ-${share}% מהיעד)${evalOut(q.evaluation_left_out)}`;
+  if (!q.items.length) return teamCard("בסיכון SLA", sub, h("p", { class: "muted small" }, "אין פניות פתוחות שחרגו או קרובות לחריגה"));
+  return teamCard("בסיכון SLA", sub,
+    h("p", { class: "muted small" }, "פניות פתוחות, מהקרובה ביותר לחריגה. פניות שממתינות ללקוח לא כאן, כי השעון שלהן עוצר."),
+    limitedTable(q.items, ["פנייה", "דחיפות", "שעון", "זמן", "בית חולים", "משויכת ל"], (x) => h("tr", { class: x.state === "breached" ? "is-over" : "is-soon" },
+        h("td", { class: "wrap" }, ticketLink(x)),
+        h("td", {}, badge("urgency", x.urgency)),
+        h("td", {}, SLA_PART[x.part]),
+        timeCell(x),
+        h("td", { dir: "auto" }, x.requester_site || "–"),
+        h("td", {}, reassignSelect(x, refresh)))));
+}
+
+// A queue shows its first rows; a button shows the rest (a long list hides the cards under it).
+const TEAM_ROWS = 10;
+function limitedTable(items, heads, row) {
+  const tbody = h("tbody", {}, items.slice(0, TEAM_ROWS).map(row));
+  const more = items.length > TEAM_ROWS && h("button", { class: "btn small team-more", onclick: () => {
+    tbody.replaceChildren(...items.map(row)); more.remove();
+  } }, `להציג את כל ${items.length}`);
+  return h("div", {}, h("div", { class: "table-wrap" }, h("table", { class: "agents team-table queue" },
+    h("thead", {}, h("tr", {}, heads.map((c) => h("th", {}, c)))), tbody)), more);
+}
+
+function workloadCard(w) {
+  const rows = [...w.agents, ...(w.unassigned.open ? [{ ...w.unassigned, name: "ללא שיוך" }] : [])];
+  const maxOpen = Math.max(1, ...rows.map((r) => r.open));
+  const age = (m) => (m == null ? "–" : fmtSpan(m));
+  return teamCard("עומס לפי נציג", `${w.open} פניות פתוחות עכשיו, כולל ממתינות ללקוח${evalOut(w.evaluation_left_out)}`,
+    h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
+      h("thead", {}, h("tr", {}, ["נציג/ה", "פתוחות", "ממתינות ללקוח", "גיל ממוצע", "הוותיקה", "חורגות עכשיו", "בסיכון", "תלונות"]
+        .map((c) => h("th", {}, c)))),
+      h("tbody", {}, rows.map((r) => h("tr", {},
+        h("td", {}, h("span", { class: "agent-name" }, r.name),
+          r.tier && h("span", { class: "muted small" }, ` דרג ${r.tier}${r.active === false ? " · לא פעיל/ה" : ""}`)),
+        h("td", { class: "load-cell" }, h("span", { class: "load-bar", style: `width:${(100 * r.open / maxOpen).toFixed(0)}%` }),
+          r.open ? h("button", { class: "link-btn", onclick: () => drill(r.drill_open) }, r.open) : h("span", {}, "0")),
+        h("td", {}, r.pending),
+        h("td", {}, age(r.avg_age_min)),
+        h("td", {}, age(r.oldest_age_min)),
+        h("td", { class: r.breached ? "bad" : "" }, r.breached ? h("button", { class: "link-btn", onclick: () => drill(r.drill_breached) }, r.breached) : "0"),
+        h("td", { class: r.at_risk ? "soon" : "" }, r.at_risk),
+        h("td", {}, r.complaints)))))),
+    w.unknown_agent ? h("p", { class: "muted small" }, `${w.unknown_agent} פניות משויכות לנציג/ה שכבר לא ברשימה`) : null);
+}
+
+// Eight small bars, one per rolling week. Time runs left to right, as in the dashboard's chart; the newest is colored.
+function weekBars(weeks, rising) {
+  const max = Math.max(1, ...weeks);
+  const w = 8, gap = 3, H = 26;
+  return s("svg", { class: `spark${rising ? " rising" : ""}`, viewBox: `0 0 ${weeks.length * (w + gap)} ${H}`, width: weeks.length * (w + gap), height: H,
+    role: "img", "aria-label": `לפי שבוע, מהישן לחדש: ${weeks.join(", ")}` },
+    weeks.map((n, i) => {
+      const bh = n ? Math.max(2, (H - 2) * n / max) : 1;
+      return s("rect", { x: i * (w + gap), y: H - bh, width: w, height: bh, rx: 1.5,
+        class: i === weeks.length - 1 ? "now" : "" });
+    }));
+}
+
+function trendTable(rows, labels = {}) {
+  if (!rows.length) return h("p", { class: "muted small" }, "אין פניות ב-8 השבועות האחרונים");
+  return h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
+    h("thead", {}, h("tr", {}, ["", "8 שבועות", "בשבוע האחרון", "ממוצע 4 קודמים", "שינוי"].map((c) => h("th", {}, c)))),
+    h("tbody", {}, rows.map((r) => h("tr", {},
+      h("td", { dir: "auto" }, labels[r.key] || r.key, r.rising && h("span", { class: "badge rise" }, "עלייה")),
+      h("td", {}, weekBars(r.weeks, r.rising)),
+      h("td", {}, r.last ? h("button", { class: "link-btn", onclick: () => drill(r.drill) }, r.last) : "0"),
+      h("td", {}, r.base_avg),
+      h("td", { class: r.rising ? "bad" : "" }, r.change_pct == null ? (r.last ? "חדש" : "–") : h("span", { dir: "ltr" }, `${r.change_pct > 0 ? "+" : ""}${r.change_pct}%`)))))));
+}
+
+function trendsCard(d) {
+  const w = d.weeks;
+  const ru = d.rule;
+  return teamCard("מגמות לפי בית חולים וגרסה", `${fmtDay(w[0].from)} עד ${fmtDay(w[w.length - 1].to)} · שבועות של 7 ימים`,
+    h("p", { class: "muted small" }, `"עלייה" = לפחות ${ru.min} פניות בשבוע האחרון, ופי ${ru.ratio} או יותר מהממוצע של ${ru.base_weeks} השבועות שלפניו.`),
+    h("h3", { class: "sub-title" }, d.sites_total > d.sites.length ? `בתי חולים (${d.sites.length} מתוך ${d.sites_total})` : "בתי חולים"),
+    trendTable(d.sites),
+    h("h3", { class: "sub-title" }, "גרסאות, מהחדשה לישנה"),
+    trendTable(d.versions, { unknown: "לא ידועה" }),
+    h("p", { class: "muted small" }, "עלייה בגרסה חדשה יכולה לנבוע גם מעוד אתרים שעברו אליה, לא רק מבאג. כדאי לפתוח את הפניות ולבדוק אם הן על אותה בעיה."));
+}
+
+function complaintQueueCard(q, refresh) {
+  const sub = `${q.total} ממתינות להחלטה · ${q.reportable} מהן "ייתכן אירוע מדווח"`;
+  if (!q.items.length) return teamCard("תלונות שממתינות להחלטה", sub, h("p", { class: "muted small" }, "אין סימוני תלונה שממתינים להחלטה"));
+  return teamCard("תלונות שממתינות להחלטה", sub,
+    h("p", { class: "muted small" }, "סימונים שעוד אין עליהם החלטה של דרג 2, מהסימון הוותיק ביותר. אי אפשר לסגור פנייה כזו בלי החלטה."),
+    limitedTable(q.items, ["פנייה", "סימון", "מטופל", "ממתינה", "בית חולים", "משויכת ל"], (x) => h("tr", { class: x.level === "potentially_reportable" ? "is-over" : "is-soon" },
+        h("td", { class: "wrap" }, ticketLink(x)),
+        h("td", { class: x.level === "potentially_reportable" ? "bad" : "" }, COMPLAINT_LEVEL[x.level] || x.level),
+        h("td", {}, PATIENT_IMPACT[x.patient_impact] || "–"),
+        h("td", { title: fmtTime(x.flagged_at) }, fmtSpan(x.age_min)),
+        h("td", { dir: "auto" }, x.requester_site || "–"),
+        h("td", {}, reassignSelect(x, refresh)))));
+}
+
+// The team screen in three tabs by what the manager does: act now (SLA queue and complaints), the team, the trends.
+const TEAM_TABS = [
+  { id: "now", label: "דורש טיפול עכשיו" },
+  { id: "team", label: "צוות" },
+  { id: "trends", label: "מגמות" },
+];
+// The numbers above the tabs and on each tab, from GET /team.
+function teamCounts(d) {
+  const q = d.sla_risk, c = d.complaints;
+  return {
+    breached: q.breached, at_risk: q.at_risk, complaints: c.total,
+    // "צוות" shows no count: the number of open tickets is not something to act on, unlike the other two.
+    tabs: { now: q.breached + q.at_risk + c.total, team: null,
+      trends: [...d.trends.sites, ...d.trends.versions].filter((r) => r.rising).length },
+  };
+}
+const teamTabFor = () => (TEAM_TABS.some((x) => x.id === state.teamTab) ? state.teamTab : TEAM_TABS[0].id);
+
+function teamTabs(panels, counts) {
+  const bar = h("div", { class: "ticket-tabs team-tabs", role: "tablist", "aria-label": "חלקי מסך ניהול הצוות" });
+  const btns = {}, panes = {};
+  let current = null;
+  for (const tab of TEAM_TABS) {
+    btns[tab.id] = h("button", { class: "ticket-tab", type: "button", role: "tab", id: `mt-${tab.id}`, "aria-controls": `mp-${tab.id}`,
+      onclick: () => select(tab.id, true) }, tabLabel(tab.label, counts[tab.id]));
+    panes[tab.id] = h("div", { class: "team-body tab-panel", role: "tabpanel", id: `mp-${tab.id}`, "aria-labelledby": `mt-${tab.id}` },
+      panels[tab.id]);
+    bar.append(btns[tab.id]);
+  }
+  bar.addEventListener("keydown", (e) => {
+    const i = TEAM_TABS.findIndex((x) => x.id === current);
+    const j = nextTabIndex(i, e.key, TEAM_TABS.length, document.documentElement.dir !== "ltr");
+    if (j === i) return;
+    e.preventDefault();
+    select(TEAM_TABS[j].id, true);
+  });
+  function select(tabId, focus) {
+    current = tabId;
+    state.teamTab = tabId;  // kept when the screen reloads after a reassign or the demo switch
+    for (const tab of TEAM_TABS) {
+      const on = tab.id === tabId;
+      btns[tab.id].classList.toggle("on", on);
+      btns[tab.id].setAttribute("aria-selected", on ? "true" : "false");
+      btns[tab.id].tabIndex = on ? 0 : -1;
+      panes[tab.id].hidden = !on;
+    }
+    if (focus) btns[tabId].focus();
+  }
+  select(teamTabFor(), false);
+  return { nodes: [bar, ...TEAM_TABS.map((x) => panes[x.id])], select };
+}
+
+// Three numbers above the tabs; each opens the first tab, where those tickets are listed.
+const evalOut = (lo) => (lo && lo.count ? ` · בלי ${lo.count} פניות הערכה` : "");
+
+// Said on screen, next to the counts, so leaving the evaluation set out never looks like hiding it.
+function evalNote(lo) {
+  if (!lo || !lo.count) return null;
+  return h("p", { class: "muted small eval-note" },
+    h("span", { class: "badge eval" }, "הערכה"),
+    ` ${lo.count} פניות הערכה פתוחות (${lo.breached} מהן חורגות עכשיו מה-SLA) לא נספרות כאן: הן קיימות כדי לבדוק את תשובות ה-AI, ואף לקוח לא מחכה להן. `,
+    h("button", { class: "link-btn", type: "button", onclick: () => drill(lo.drill) }, "לפתוח אותן"));
+}
+
+// The team screen counts tickets over SLA now; the dashboard counts every ticket opened in its range. The labels say
+// which, so "6" there and "18" here do not read as a contradiction.
+function inRange(range) {
+  const days = Math.round((Date.parse(range.to) - Date.parse(range.from)) / 864e5) + 1;
+  return days === 1 ? "ביום אחד" : `ב-${days} ימים`;
+}
+
+// The dashboard follows the team screen's rule for the evaluation set, and says which numbers it applies to.
+function dashEvalNote(lo) {
+  if (!lo || !lo.in_range) return null;
+  return h("p", { class: "muted small eval-note" },
+    h("span", { class: "badge eval" }, "הערכה"),
+    ` ${lo.in_range} פניות הערכה בטווח (${lo.open_now} מהן פתוחות עכשיו) לא נספרות בפתוחות עכשיו, ב-SLA ובזמן התגובה הראשונה, כמו במסך ניהול הצוות. שאר המספרים כוללים אותן, כי הן פניות שנכנסו ובהן התשובות האמיתיות של ה-AI. `,
+    h("button", { class: "link-btn", type: "button", onclick: () => drill(lo.drill_in_range) }, "לפתוח אותן"));
+}
+
+function teamStrip(c, onOpen) {
+  const tile = (n, label, cls) => h("button", { class: `kpi team-kpi ${n ? cls : "good"}`, type: "button", onclick: onOpen },
+    h("span", { class: "kpi-label" }, label), h("strong", {}, n));
+  return h("div", { class: "kpis team-strip" },
+    tile(c.breached, "חורגות עכשיו", "bad"), tile(c.at_risk, "בסיכון לחריגה", "warn"), tile(c.complaints, "תלונות שממתינות להחלטה", "warn"));
+}
+
+async function viewTeam(root) {
+  await metaReady;
+  const body = h("div", { class: "team-body" }, loading());
+  mount(root,
+    h("header", { class: "page-head" },
+      h("div", {}, h("h1", {}, "ניהול צוות"),
+        h("p", { class: "muted" }, "מה דורש פעולה עכשיו. התורים כאן לא תלויים בטווח תאריכים.")),
+      h("div", { class: "head-actions" }, demoSwitch(load))),
+    body);
+
+  async function load() {
+    try {
+      const d = await api(`/team?demo=${demoParam()}`);
+      const c = teamCounts(d);
+      const tabs = teamTabs({ now: [slaRiskCard(d.sla_risk, load), complaintQueueCard(d.complaints, load)],
+        team: [workloadCard(d.workload)], trends: [trendsCard(d.trends)] }, c.tabs);
+      mount(body, teamStrip(c, () => tabs.select("now", true)), evalNote(d.sla_risk.evaluation_left_out), ...tabs.nodes);
+    } catch (e) {
+      body.replaceChildren(errorBox(e, load));
+    }
+  }
+
+  load();
+}
+
+// AI reliability (app/reply_outcome.py): what became of the model's draft, judged when the ticket was resolved.
+function replyCard(r, card) {
+  const sub = `${r.judged} פניות שנסגרו עם טיוטה של המודל`;
+  const note = h("p", { class: "muted small" }, "נמדד כשהפנייה נסגרת: התשובה שבפנייה מושווית לטיוטה שהמודל כתב. "
+    + "\"נערכה\" = נשאר רוב הנוסח, \"נזרקה\" = נמחקה או נכתבה תשובה אחרת. שאלות קליניות לא נספרות, כי התשובה שם קבועה.",
+    r.not_judged === 1 ? " פנייה אחת נסגרה לפני שהתחלנו למדוד ולא נספרת."
+      : r.not_judged ? ` ${r.not_judged} פניות נסגרו לפני שהתחלנו למדוד ולא נספרות.` : "");
+  if (!r.judged) return card("אמינות הטיוטות של ה-AI", sub, note, h("p", { class: "muted small" }, "אין עדיין פניות שנסגרו עם טיוטה בטווח"));
+  const cell = (row, o) => h("td", { class: o === "discarded" && row.discarded_pct >= 30 ? "bad" : "" },
+    row[o] ? h("button", { class: "link-btn", onclick: () => drill(row[`drill_${o}`]) }, row[o]) : "0",
+    h("span", { class: "muted small" }, ` (${pct(row[`${o}_pct`])})`));
+  const table = (rows, labels) => h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
+    h("thead", {}, h("tr", {}, ["", "נמדדו", ...Object.values(REPLY_OUTCOME)].map((c) => h("th", {}, c)))),
+    h("tbody", {}, rows.map((row) => h("tr", {},
+      h("td", { dir: "auto" }, labels[row.key] || row.key), h("td", {}, row.judged),
+      ...Object.keys(REPLY_OUTCOME).map((o) => cell(row, o)))))));
+  return card("אמינות הטיוטות של ה-AI", sub,
+    h("div", { class: "ai-tiles reply-tiles" }, Object.entries(REPLY_OUTCOME).map(([o, label]) =>
+      h("button", { class: `ai-tile reply-${o}`, onclick: () => drill(r[`drill_${o}`]) },
+        h("strong", {}, pct(r[`${o}_pct`])), h("span", {}, `${label} · ${r[o]}`)))),
+    note,
+    h("h3", { class: "sub-title" }, "לפי קטגוריה"),
+    table(r.by_category, { ...L.category, unclassified: "טרם סווג" }),
+    h("h3", { class: "sub-title" }, "לפי גרסה, מהישנה לחדשה"),
+    table(r.by_version, { unknown: "לא ידועה" }));
 }
 
 // ---------- Knowledge gaps (app/gaps.py): what the manuals don't answer, grouped by topic ----------
@@ -1199,7 +1497,8 @@ async function viewTicket(root, id, keepScroll = false) {
     h("header", { class: "page-head ticket-head" },
       h("div", { class: "head-main" },
         h("div", { class: "row-top" }, h("span", { class: "tid" }, t.id), badge("status", t.status), t.urgency && badge("urgency", t.urgency),
-          t.demo && h("span", { class: "badge demo", title: "פנייה מהיסטוריית הדמו של הדשבורד. התשובה נכתבה מראש, בלי מודל." }, "דמו")),
+          t.demo && h("span", { class: "badge demo", title: "פנייה מהיסטוריית הדמו של הדשבורד. התשובה נכתבה מראש, בלי מודל." }, "דמו"),
+          evalBadge(t)),
         title,
         h("p", { class: "muted small" }, [t.requester, t.requester_site].filter(Boolean).join(", ") || "פונה לא ידוע",
           ` · ${timeAgo(t.created_at)}`)),
@@ -2519,6 +2818,7 @@ function route() {
   if (name === "ticket" && parts[1]) viewTicket(root, decodeURIComponent(parts[1]));
   else if (name === "new") viewNew(root);
   else if (name === "dashboard") viewDashboard(root);
+  else if (name === "team") viewTeam(root);
   else if (name === "admin") viewAdmin(root, ["settings", "templates"].includes(parts[1]) ? parts[1] : "agents");
   else if (name === "kb") viewKb(root, new URLSearchParams(query || "").get("q") || "");
   else viewInbox(root);

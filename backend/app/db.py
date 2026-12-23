@@ -18,9 +18,9 @@ TICKET_COLUMNS = ["id", "subject", "text", "language", "requester", "requester_p
                   "escalation_suggested", "model", "model_connected", "analysis_error", "analyzed_at",
                   "sources", "retrieved", "events", "demo", "status_history", "first_response_at",
                   "resolved_at", "notes", "resolution", "resolution_code", "resolved_by", "attachments", "complaint_ai", "complaint_decisions",
-                  "created_at", "updated_at"]
+                  "model_answer", "reply_outcome", "created_at", "updated_at"]
 JSON_COLUMNS = {"sources", "retrieved", "events", "status_history", "notes", "attachments", "complaint_ai",
-                "complaint_decisions"}
+                "complaint_decisions", "reply_outcome"}
 
 _UPSERT = (
     f"insert into tickets ({', '.join(TICKET_COLUMNS)}) values ({', '.join(['%s'] * len(TICKET_COLUMNS))}) "

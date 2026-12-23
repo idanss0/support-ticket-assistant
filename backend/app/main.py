@@ -24,13 +24,16 @@ from . import complaints, phi
 from .admin import AgentIn, AgentPatch, SettingsIn, gate, registry
 from .dashboard import Filters, build as build_dashboard, il_day, matches, with_ as with_filters
 from .db import open_database
+from .evaluation import is_evaluation
 from .kb import HEB, get_kb, tokenize
 from .llm import ModelError, get_provider
 from .rag import Analysis, Pipeline
 from .gaps import GapAdvisor, build as build_gaps
+from .reply_outcome import demo_outcome_for, outcome_of
 from .reply_templates import TemplateFiller, TemplateIn, TemplatePatch, templates
 from .similar import TicketVectors, similar_to
 from .sla import ticket_clock
+from .team import build as build_team, demo_at_risk_shifts
 from .tickets import (CATEGORIES, ComplaintAI, ComplaintDecision, ComplaintDecisionIn, MAX_NOTES, RESOLUTION_CODES, Event, EscalateIn, FeedbackIn, NoteIn, RetrievedChunk, Source, Ticket,
                       TicketCreate, TicketStore, TicketUpdate, agent_name, clean_agent, make_subject, now)
 
@@ -62,9 +65,13 @@ if any(t.demo for t in store.list()):  # demo history saved before resolutions e
     from .demo import resolution_for as _demo_resolution
     if _n := store.fill_demo_resolutions(_demo_resolution):
         log.info("documented a resolution on %d resolved demo tickets", _n)
+    if _n := store.fill_demo_reply_outcomes(demo_outcome_for):
+        log.info("set the reply outcome on %d resolved demo tickets", _n)
     from .demo import complaint_for as _demo_complaint
     if _n := store.fill_demo_complaints(lambda t: _demo_complaint(t, now())):
         log.info("set the complaint flag on %d demo tickets", _n)
+    if _ids := store.place_demo_at_risk(demo_at_risk_shifts(store.list(), now())):
+        log.info("placed demo tickets near their SLA target: %s", ", ".join(_ids))
 
 STATUS_HE = {"new": "חדשה", "open": "בטיפול", "pending": "ממתינה ללקוח", "escalated": "הועברה לדרג 2", "resolved": "נפתרה"}
 REASON_HE = {"not_in_docs": "אין תשובה במסמכים", "clinical": "שאלה קלינית", "needs_remote_access": "דרושה גישה מרחוק",
@@ -217,6 +224,7 @@ def _apply(t: Ticket, a: Analysis) -> None:
     c = (a.triage or {}).get("complaint")
     if c:
         _set_complaint(t, c, t.analyzed_at)
+    t.model_answer = a.answer  # kept as the model wrote it, for the AI reliability numbers (app/reply_outcome.py)
     if t.answer_by != "agent":  # never overwrite what the agent wrote
         t.answer, t.answer_by = a.answer, "model"
 
@@ -361,14 +369,15 @@ def meta() -> dict:
 
 def _filters(status, urgency, category, q, assigned_to, opened_by, site, version, channel, language, answer_status,
              escalated, sla, date_from, date_to, resolved_from, resolved_to, demo, resolution=None,
-             complaint=None) -> Filters:
+             complaint=None, reply=None, evaluation=None) -> Filters:
     return Filters(status=status or None, urgency=urgency or None, category=category or None, q=q,
                    assigned_to=assigned_to or None, opened_by=opened_by or None, site=site or None,
                    version=version or None,
                    channel=channel or None, language=language or None, answer_status=answer_status or None,
                    escalated={"1": True, "0": False}.get(escalated or ""), sla=sla or None,
                    date_from=date_from, date_to=date_to, resolved_from=resolved_from, resolved_to=resolved_to,
-                   demo=demo != "0", resolution=resolution or None, complaint=complaint or None)
+                   demo=demo != "0", resolution=resolution or None, complaint=complaint or None,
+                   reply=reply or None, evaluation={"1": True, "0": False}.get(evaluation or ""))
 
 
 class _FilterParams:
@@ -392,10 +401,12 @@ class _FilterParams:
                  resolved_from: Optional[date] = None, resolved_to: Optional[date] = None,
                  resolution: Optional[str] = Query(default=None, max_length=30),
                  complaint: Optional[str] = Query(default=None, pattern="^(flagged|awaiting|reportable|decided)?$"),
+                 reply: Optional[str] = Query(default=None, pattern="^(as_is|edited|discarded)?$"),
+                 evaluation: Optional[str] = Query(default=None, pattern="^[01]?$"),
                  demo: Optional[str] = Query(default="1", pattern="^[01]?$")) -> None:
         self.filters = _filters(status, urgency, category, q, assigned_to, opened_by, site, version, channel, language,
                                 answer_status, escalated, sla, date_from, date_to, resolved_from, resolved_to, demo,
-                                resolution, complaint)
+                                resolution, complaint, reply, evaluation)
 
 
 LIST_FIELDS = {"resolution_code", "id", "subject", "language", "requester", "requester_site", "product_version", "channel", "opened_by", "assigned_to",
@@ -409,7 +420,7 @@ def list_tickets(p: _FilterParams = Depends()) -> list[dict]:
     from / to: created between these days (Israel time). demo=0 leaves the demo history out."""
     t_now = now()
     return [{**t.model_dump(include=LIST_FIELDS), "sla": clock_of(t, t_now), "files": len(t.attachments),
-             "complaint": complaints.state_of(t)}
+             "complaint": complaints.state_of(t), "evaluation": is_evaluation(t)}
             for t in store.list() if matches(t, p.filters, t_now)]
 
 
@@ -421,6 +432,13 @@ def clock_of(t: Ticket, at) -> Optional[dict]:
 def dashboard(p: _FilterParams = Depends()) -> dict:
     """All the numbers of the team manager dashboard (docs/DASHBOARD_SPEC.md). Without from / to: last 30 days."""
     return build_dashboard(store.list(), p.filters, now(), _agents_out())
+
+
+@app.get("/team")
+def team(demo: str = Query(default="1", pattern="^[01]$")) -> dict:
+    """The team manager screen (app/team.py): live queues, not tied to a date range. demo=0 leaves the demo
+    history out."""
+    return build_team(store.list(), now(), _agents_out(), demo == "1")
 
 
 def _gap_pool(f: Filters) -> list:
@@ -467,7 +485,7 @@ def get_ticket(tid: str) -> dict:
     if pipeline is not None and not t.analyzed_at and not t.analysis_error:
         analyze_ticket(t)  # sample tickets are analyzed the first time they are opened
     related = _related_from(t) if t.retrieved else get_kb().search(t.text, limit=5)
-    return {**t.model_dump(mode="json"), "related": related, "customer_docs": customer_docs(t.sources),
+    return {**t.model_dump(mode="json"), "evaluation": is_evaluation(t), "related": related, "customer_docs": customer_docs(t.sources),
             "sla": clock_of(t, now()), "privacy": phi.view(model_text_raw(t), t.language)}
 
 
@@ -563,6 +581,7 @@ def _change_status(t: Ticket, body: TicketUpdate) -> None:
         text, code, by = _resolution_from(body, t)
         t.resolution, t.resolution_code, t.resolved_by = text, code, by
         store.set_status(t, new)
+        t.reply_outcome = outcome_of(t, t.resolved_at or now())  # what became of the model's draft
         if note:
             store.add_note(t, by or who, note, "note", save=False)
         store.touch(t, "status", f"סטטוס: {STATUS_HE[new]} · {RESOLUTION_HE[code]}")
