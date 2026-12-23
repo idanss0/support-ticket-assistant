@@ -220,6 +220,14 @@ def _sla_summary(tickets, now) -> dict:
     return {"met": met, "breached": breached, "pct": _pct(met, met + breached), "avg_first_response_min": _avg(resp)}
 
 
+def _left_out(in_range: list, all_tickets: list, f: Filters, now: datetime) -> dict:
+    """The evaluation tickets that SLA, first response and open-now leave out, with the inbox query behind each."""
+    in_range_ev = [t for t in in_range if is_evaluation(t)]
+    f_open = with_(f, date_from=None, date_to=None, status="open_now", evaluation=True)
+    return {"in_range": len(in_range_ev), "drill_in_range": params_of(with_(f, evaluation=True)),
+            "open_now": sum(1 for t in all_tickets if matches(t, f_open, now)), "drill_open_now": params_of(f_open)}
+
+
 def series(all_tickets, f: Filters, start: date, end: date, now: datetime) -> dict:
     """Opened (by created day) and resolved (by resolution day) per day, or per week past 31 days.
     Weeks start on Sunday (Israel)."""
@@ -269,8 +277,15 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
     in_range = [t for t in all_tickets if matches(t, f, now)]
     # "Open now" ignores the date range and the status filter: it is a status of its own.
     f_open = with_(f, date_from=None, date_to=None, status="open_now")
+    # SLA, first response and open-now leave the evaluation set out, as the team screen does (app/evaluation.py),
+    # unless the evaluation filter is set on purpose. The other numbers still count those tickets: they did come
+    # in, and they hold the model's real answers (demo answers are written ahead, without the model).
+    ops = f.evaluation is None
+    f_open = with_(f_open, evaluation=False) if ops else f_open
+    f_ops = with_(f, evaluation=False) if ops else f
     open_now = [t for t in all_tickets if matches(t, f_open, now)]
-    sla = _sla_summary(in_range, now)
+    in_ops = [t for t in in_range if matches(t, f_ops, now)]
+    sla = _sla_summary(in_ops, now)
     escalated = sum(1 for t in in_range if t.escalation is not None)
 
     def drill(**over) -> Optional[dict]:
@@ -297,7 +312,7 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
     agent_rows = []
     for a in agents:
         mine = [t for t in in_range if t.assigned_to == a["id"]]
-        s = _sla_summary(mine, now)
+        s = _sla_summary([t for t in in_ops if t.assigned_to == a["id"]], now)
         # Under a status filter other than "resolved" there is nothing resolved to show, and no link.
         can_resolve = f.status in (None, "resolved")
         agent_rows.append({"id": a["id"], "name": a["name"], "tier": a["tier"],
@@ -338,7 +353,7 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
         "kpis": {
             "open_now": len(open_now), "drill_open_now": params_of(f_open),
             "sla_pct": sla["pct"], "sla_met": sla["met"], "sla_breached": sla["breached"],
-            "drill_sla_breached": drill(sla="breached"),
+            "drill_sla_breached": drill(sla="breached", **({"evaluation": False} if ops else {})),
             "avg_first_response_min": sla["avg_first_response_min"],
             "escalation_pct": _pct(escalated, len(in_range)), "escalated": escalated,
             "drill_escalated": drill(escalated=True),
@@ -351,6 +366,7 @@ def build(all_tickets: list, f: Filters, now: datetime, agents: list[dict]) -> d
         "by_version": [{"key": k, "count": n, "drill": drill(version=k)} for k, n in by_version],
         "by_resolution": [{"key": k, "count": n, "drill": drill(status="resolved", resolution=k)} for k, n in by_resolution],
         "agents": agent_rows,
+        "evaluation_left_out": _left_out(in_range, all_tickets, f, now) if ops else None,
         "complaints": _complaint_summary(in_range, drill),
         "ai": {
             "analyzed": len(analyzed),

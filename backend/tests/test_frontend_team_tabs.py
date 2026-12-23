@@ -74,3 +74,13 @@ process.stdout.write(JSON.stringify({ text: note.textContent, none: evalNote({ c
 def test_evaluation_badge_and_chip_are_in_the_inbox_and_ticket_page():
     assert APP.count("evalBadge(t)") == 3  # inbox table row, inbox list row, ticket page header
     assert 'if (key === "evaluation") return' in APP and '"reply", "evaluation"]' in APP
+
+
+@needs_node
+def test_dashboard_says_which_numbers_leave_the_evaluation_set_out():
+    s = run("""
+const lo = { in_range: 36, open_now: 34, drill_in_range: { evaluation: "1" } };
+process.stdout.write(JSON.stringify({ text: dashEvalNote(lo).textContent, none: dashEvalNote({ in_range: 0 }) }));""")
+    assert "36 פניות הערכה בטווח (34 מהן פתוחות עכשיו) לא נספרות בפתוחות עכשיו, ב-SLA ובזמן התגובה הראשונה" in s["text"]
+    assert "שאר המספרים כוללים אותן" in s["text"] and s["none"] is None
+    assert "dashEvalNote(d.evaluation_left_out)" in APP
