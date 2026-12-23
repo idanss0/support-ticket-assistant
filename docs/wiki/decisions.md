@@ -232,3 +232,7 @@ Confirmed by Idan on 2026-12-16.
      the part that can still be saved. Sorted by time left, most overdue first. Reassign in the row uses the same
      PATCH as the ticket page. Not taken: a separate "at risk" status stored on the ticket (it changes every minute,
      so it is computed on read, like the inbox SLA badge).
+   - Complaints waiting for a decision: flagged tickets with no Tier 2 decision (the inbox filter "awaiting"),
+     the oldest flag first, with level and patient impact. The age counts from the first flag line in the ticket's
+     history, because complaint_ai.at is reset on every analysis. No deadline is shown: reporting clocks are the
+     company's QMS procedure, and a made-up one would look like a rule.

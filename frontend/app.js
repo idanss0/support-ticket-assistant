@@ -888,6 +888,22 @@ function slaRiskCard(q, refresh) {
         h("td", {}, reassignSelect(x, refresh))))))));
 }
 
+function complaintQueueCard(q, refresh) {
+  const sub = `${q.total} ממתינות להחלטה · ${q.reportable} מהן "ייתכן אירוע מדווח"`;
+  if (!q.items.length) return teamCard("תלונות שממתינות להחלטה", sub, h("p", { class: "muted small" }, "אין סימוני תלונה שממתינים להחלטה"));
+  return teamCard("תלונות שממתינות להחלטה", sub,
+    h("p", { class: "muted small" }, "סימונים שעוד אין עליהם החלטה של דרג 2, מהסימון הוותיק ביותר. אי אפשר לסגור פנייה כזו בלי החלטה."),
+    h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
+      h("thead", {}, h("tr", {}, ["פנייה", "סימון", "מטופל", "ממתינה", "בית חולים", "משויכת ל"].map((c) => h("th", {}, c)))),
+      h("tbody", {}, q.items.map((x) => h("tr", { class: x.level === "potentially_reportable" ? "is-over" : "is-soon" },
+        h("td", { class: "wrap" }, ticketLink(x)),
+        h("td", { class: x.level === "potentially_reportable" ? "bad" : "" }, COMPLAINT_LEVEL[x.level] || x.level),
+        h("td", {}, PATIENT_IMPACT[x.patient_impact] || "–"),
+        h("td", { title: fmtTime(x.flagged_at) }, fmtSpan(x.age_min)),
+        h("td", { dir: "auto" }, x.requester_site || "–"),
+        h("td", {}, reassignSelect(x, refresh))))))));
+}
+
 async function viewTeam(root) {
   await metaReady;
   const body = h("div", { class: "team-body" }, loading());
@@ -901,7 +917,7 @@ async function viewTeam(root) {
   async function load() {
     try {
       const d = await api(`/team?demo=${demoParam()}`);
-      mount(body, slaRiskCard(d.sla_risk, load));
+      mount(body, slaRiskCard(d.sla_risk, load), complaintQueueCard(d.complaints, load));
     } catch (e) {
       body.replaceChildren(errorBox(e, load));
     }

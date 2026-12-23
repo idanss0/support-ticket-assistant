@@ -4,8 +4,8 @@ from datetime import datetime, timedelta, timezone
 from fastapi.testclient import TestClient
 
 from app import main
-from app.team import build, risk_state, sla_risk
-from app.tickets import StatusChange, Ticket
+from app.team import build, complaint_queue, risk_state, sla_risk
+from app.tickets import ComplaintAI, ComplaintDecision, Event, StatusChange, Ticket
 
 NOW = datetime(2026, 12, 23, 10, 0, tzinfo=timezone.utc)
 
@@ -79,3 +79,37 @@ def test_screen_is_routed_and_in_the_nav():
     app, html = (fe / "app.js").read_text(encoding="utf-8"), (fe / "index.html").read_text(encoding="utf-8")
     assert 'else if (name === "team") viewTeam(root);' in app
     assert 'href="#/team" data-nav="team"' in html
+
+
+# ---------- complaint decision queue ----------
+
+def flagged(tid, level="possible_complaint", flag_age_min=120, analyzed_age_min=5, decided=False, **kw):
+    t = tk(tid, status="open", age_min=flag_age_min + 10, first_response_min=5, **kw)
+    t.complaint_ai = ComplaintAI(level=level, at=NOW - timedelta(minutes=analyzed_age_min))
+    t.events = [Event(at=NOW - timedelta(minutes=flag_age_min), type="complaint_flag", text="x")]
+    if decided:
+        t.complaint_decisions = [ComplaintDecision(decision="not_complaint", rationale="r" * 20, by="noa", at=NOW)]
+    return t
+
+
+def test_complaint_queue_lists_undecided_flags_oldest_first():
+    items = [flagged("T1", flag_age_min=60), flagged("T2", level="potentially_reportable", flag_age_min=3000),
+             flagged("T3", decided=True), tk("T4")]
+    q = complaint_queue(items, NOW)
+    assert [x["id"] for x in q["items"]] == ["T2", "T1"]
+    assert (q["total"], q["reportable"]) == (2, 1)
+    assert q["items"][0]["age_min"] == 3000
+
+
+def test_flag_age_comes_from_the_first_flag_not_the_last_analysis():
+    t = flagged("T1", flag_age_min=2000, analyzed_age_min=5)
+    t.events.append(Event(at=NOW - timedelta(minutes=30), type="complaint_flag", text="raised"))
+    assert complaint_queue([t], NOW)["items"][0]["age_min"] == 2000
+    t.events = []  # flagged before the history line existed: falls back to the analysis time
+    assert complaint_queue([t], NOW)["items"][0]["age_min"] == 5
+
+
+def test_complaint_queue_matches_the_inbox_awaiting_filter():
+    c = TestClient(main.app)
+    team, inbox = c.get("/team?demo=1").json(), c.get("/tickets?complaint=awaiting&demo=1").json()
+    assert {x["id"] for x in team["complaints"]["items"]} == {x["id"] for x in inbox}

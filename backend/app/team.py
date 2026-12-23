@@ -4,10 +4,12 @@ The dashboard (app/dashboard.py) answers "how did we do in a date range". This s
 this morning": queues of live tickets, each row linking to its ticket. See docs/wiki/decisions.md 20.
 
 - sla_risk: open tickets whose SLA clock is already over or close to it, the closest first.
+- complaint_queue: tickets flagged as a possible complaint that no Tier 2 agent has decided yet, oldest flag first.
 """
 from datetime import datetime
 from typing import Optional
 
+from . import complaints
 from .sla import TARGETS, ticket_clock
 
 # Tickets that wait on the customer ("pending") are left out: their clock is paused (app/sla.py).
@@ -59,6 +61,31 @@ def sla_risk(tickets: list, now: datetime) -> dict:
             "risk_share": RISK_SHARE, "items": rows}
 
 
+def flagged_at(t) -> datetime:
+    """When the ticket was first flagged: the first flag line in its history. complaint_ai.at is reset on every
+    analysis, so it is only the fallback (tickets flagged before the history line existed)."""
+    times = [e.at for e in t.events if e.type == "complaint_flag"]
+    return min(times) if times else t.complaint_ai.at
+
+
+def complaint_queue(tickets: list, now: datetime) -> dict:
+    """Possible complaints waiting for a Tier 2 decision (app/complaints.py), the oldest flag first. A flagged
+    ticket can't be resolved without a decision, so every row here is still open."""
+    rows = []
+    for t in tickets:
+        if complaints.state_of(t) != "awaiting":
+            continue
+        at = flagged_at(t)
+        c = t.complaint_ai
+        rows.append({"id": t.id, "subject": t.subject, "status": t.status, "urgency": t.urgency, "demo": t.demo,
+                     "requester_site": t.requester_site, "assigned_to": t.assigned_to, "level": c.level,
+                     "patient_impact": c.patient_impact, "flagged_at": at.isoformat(),
+                     "age_min": max(0, round((now - at).total_seconds() / 60))})
+    rows.sort(key=lambda x: (-x["age_min"], x["id"]))
+    return {"total": len(rows), "reportable": sum(1 for x in rows if x["level"] == "potentially_reportable"),
+            "items": rows}
+
+
 def build(tickets: list, now: datetime, agents: list[dict], demo: bool = True) -> dict:
     pool = [t for t in tickets if demo or not t.demo]
-    return {"at": now.isoformat(), "sla_risk": sla_risk(pool, now)}
+    return {"at": now.isoformat(), "sla_risk": sla_risk(pool, now), "complaints": complaint_queue(pool, now)}
