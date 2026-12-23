@@ -259,4 +259,5 @@ Confirmed by Idan on 2026-12-16.
      per tool): "דורש טיפול עכשיו" (SLA queue and complaints waiting, the default), "צוות" (workload), "מגמות"
      (trends). Above the tabs three numbers (over SLA, at risk, complaints waiting) that open the first tab; each
      tab shows a count (act-now items, open tickets, rising rows). The tab is kept when the screen reloads after a
-     reassign. Same tab look and keyboard as the ticket page.
+     reassign. Same tab look and keyboard as the ticket page. Later the same day Idan found "צוות (49)" unclear:
+     a tab count is for what needs action, and the number of open tickets is not, so "צוות" shows no count.
