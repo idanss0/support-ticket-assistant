@@ -802,6 +802,7 @@ async function viewDashboard(root) {
           () => drill(k.drill_sla_breached), k.sla_pct != null && k.sla_pct < 80 ? "bad" : "good"),
         kpi(fmtMinutes(k.avg_first_response_min), "זמן תגובה ראשונה", "ממוצע, בלי המתנה ללקוח", () => drill(d.drill_total)),
         kpi(pct(k.escalation_pct), "הועברו לדרג 2", `${k.escalated} מתוך ${d.total} שנפתחו בטווח`, () => drill(k.drill_escalated))),
+      dashEvalNote(d.evaluation_left_out),
       card("נפתחו מול נפתרו", `${d.total} פניות נפתחו בטווח`, lineChart(d.series)),
       h("div", { class: "dash-cols" },
         card("לפי דחיפות", null, barList(d.by_urgency, { labels: { ...L.urgency, unclassified: "טרם סווג" },
@@ -1041,6 +1042,15 @@ function evalNote(lo) {
     h("span", { class: "badge eval" }, "הערכה"),
     ` ${lo.count} פניות הערכה פתוחות (${lo.breached} מהן חרגו מ-SLA) לא נספרות כאן: הן קיימות כדי לבדוק את תשובות ה-AI, ואף לקוח לא מחכה להן. `,
     h("button", { class: "link-btn", type: "button", onclick: () => drill(lo.drill) }, "לפתוח אותן"));
+}
+
+// The dashboard follows the team screen's rule for the evaluation set, and says which numbers it applies to.
+function dashEvalNote(lo) {
+  if (!lo || !lo.in_range) return null;
+  return h("p", { class: "muted small eval-note" },
+    h("span", { class: "badge eval" }, "הערכה"),
+    ` ${lo.in_range} פניות הערכה בטווח (${lo.open_now} מהן פתוחות עכשיו) לא נספרות בפתוחות עכשיו, ב-SLA ובזמן התגובה הראשונה, כמו במסך ניהול הצוות. שאר המספרים כוללים אותן, כי הן פניות שנכנסו ובהן התשובות האמיתיות של ה-AI. `,
+    h("button", { class: "link-btn", type: "button", onclick: () => drill(lo.drill_in_range) }, "לפתוח אותן"));
 }
 
 function teamStrip(c, onOpen) {

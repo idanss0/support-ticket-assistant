@@ -275,3 +275,9 @@ Confirmed by Idan on 2026-12-16.
      response was in time, never paused) by one delta, so they have used 80%, 87% and 93% of their resolution
      target; gaps between steps stay. The same tickets are chosen on every start. They drift: the first crosses its
      target within hours, so a deploy or restart just before a demo resets them. Demo tickets only.
+   - Dashboard on the same rule (same day, Idan: "ליישר את הדשבורד"). Open now, SLA %, breaches, first response
+     and the agents' SLA columns leave the evaluation set out, so the two screens agree, and a line under the KPIs
+     says so with the count and a link. Volume (opened, resolved, by urgency, category, site, version,
+     resolution, escalations), complaints and the AI section still count them: they came in, and they carry the
+     model's real answers, while demo answers are written ahead. Setting the evaluation filter on purpose
+     (evaluation=0/1) turns the rule off.

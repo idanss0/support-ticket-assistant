@@ -96,8 +96,9 @@ def test_drill_keeps_the_dashboard_filters(api):
     d = api.get("/dashboard", params={"from": "2026-09-01", "to": "2026-12-17", "site": "Harbor Point Medical"}).json()
     assert d["kpis"]["drill_escalated"] == {"site": "Harbor Point Medical", "escalated": "1",
                                             "from": "2026-09-01", "to": "2026-12-17"}
-    # "open now" leaves out the dates and the status filter, and keeps the rest.
-    assert d["kpis"]["drill_open_now"] == {"status": "open_now", "site": "Harbor Point Medical"}
+    # "open now" leaves out the dates and the status filter, and keeps the rest; it also leaves out the
+    # evaluation set, like the team screen (app/evaluation.py).
+    assert d["kpis"]["drill_open_now"] == {"status": "open_now", "site": "Harbor Point Medical", "evaluation": "0"}
 
 
 INBOX_FILTERS = [

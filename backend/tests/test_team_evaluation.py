@@ -122,3 +122,28 @@ def test_build_counts_the_placed_demo_tickets():
     s = store_of(*[demo_open(f"D00{i}") for i in range(1, 5)])
     place(s, NOW)
     assert build(s.list(), NOW, AGENTS)["sla_risk"]["at_risk"] == 3
+
+
+# ---------- the dashboard follows the same rule ----------
+
+def test_dashboard_sla_and_open_now_match_the_team_screen():
+    c = TestClient(main.app)
+    d = c.get("/dashboard?demo=1").json()
+    team = c.get("/team?demo=1").json()
+    assert d["kpis"]["open_now"] == team["workload"]["open"]
+    lo = d["evaluation_left_out"]
+    assert lo["open_now"] == team["workload"]["evaluation_left_out"]["count"]
+    for n, drill in ((lo["in_range"], lo["drill_in_range"]), (lo["open_now"], lo["drill_open_now"])):
+        rows = c.get("/tickets", params={**drill, "demo": "1"}).json()
+        assert len(rows) == n and all(r["evaluation"] for r in rows)
+    q = c.get("/tickets", params={**d["kpis"]["drill_sla_breached"], "demo": "1"}).json()
+    assert len(q) == d["kpis"]["sla_breached"] and not any(r["evaluation"] for r in q)
+
+
+def test_dashboard_volume_and_ai_numbers_still_count_the_evaluation_set():
+    c = TestClient(main.app)
+    d = c.get("/dashboard?demo=0").json()
+    assert d["evaluation_left_out"]["in_range"] > 0
+    assert d["total"] >= d["evaluation_left_out"]["in_range"]   # the tickets that came in, all of them
+    only = c.get("/dashboard?demo=0&evaluation=1").json()        # set on purpose: shown, not left out
+    assert only["evaluation_left_out"] is None and only["total"] == d["evaluation_left_out"]["in_range"]
