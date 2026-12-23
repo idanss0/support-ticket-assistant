@@ -110,3 +110,13 @@ demo.resolution_for, a resolved time after their last status change, a status li
 reply_outcome.demo_outcome_for. Kept open: the 14 demo tickets from the last 9 days, including both complaints that
 wait for a decision. Backup of the 8 rows before the change: dev._demo_closed_backup_20261223 (RLS on). Backend
 restarted after the update.
+
+Same two changes on `public` (main), 2026-12-23 (Idan asked: "להחיל ב-main"). Main's demo data is its own copy, so
+the method was applied there, not dev's rows copied. First D013, D015 and D041 got back the times they had before the
+main merge's first start (from public._demo_before_team_merge_20261223), then every demo timestamp and the demo
+escalations and feedback moved 6 days the same way as on dev. Then 9 demo tickets open 2 to 6 months were resolved
+the same way (D001, D013, D043, D098, D172, D222, D384, D386, D395; D172 had been with Tier 2 since September and was
+already closed on dev). 16 demo tickets from the last 9 days stay open. Reply outcomes were filled by the start-up
+step, as for any resolved demo ticket. Real tickets (T) untouched. Backups before the change:
+public._demo_dates_backup_20261223 (all 400 demo rows) and public._demo_esc_fb_backup_20261223 (RLS on). Main
+backend restarted after the update.
