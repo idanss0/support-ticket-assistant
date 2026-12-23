@@ -388,6 +388,8 @@ async function viewInbox(root) {
   const wide = window.matchMedia("(min-width: 721px)").matches;
   const hiddenKeys = ["assigned_to", "opened_by", "site", "version", "channel", "language", "complaint", ...(wide ? [] : ["urgency", "category"])];
   const hiddenOn = hiddenKeys.filter((k) => f[k]).length;
+  // The count on "עוד מסננים" follows every filter change (drawn again in renderChips), not only a full redraw.
+  const moreLabel = () => { const n = hiddenKeys.filter((k) => f[k]).length; return n ? `עוד מסננים (${n})` : "עוד מסננים"; };
   const filtersEl = h("div", { class: `filters${hiddenOn ? "" : " closed"}` },
     h("input", { type: "search", dir: "auto", placeholder: "חיפוש בפניות (טקסט, מספר פנייה, פונה, טלפון או מייל)", value: f.q,
       oninput: debounce((e) => { f.q = e.target.value.trim(); load(); }) }),
@@ -399,7 +401,7 @@ async function viewInbox(root) {
       onclick: (e) => {
         const closed = filtersEl.classList.toggle("closed");
         e.currentTarget.setAttribute("aria-expanded", closed ? "false" : "true");
-      } }, hiddenOn ? `עוד מסננים (${hiddenOn})` : "עוד מסננים"),
+      } }, moreLabel()),
     select("assigned_to", { none: "לא משויכות", ...allAgentOptions() }, "כל המטפלים", "sec"),
     select("opened_by", allAgentOptions(), "נפתחה על ידי: כולם", "sec"),
     select("site", Object.fromEntries(state.sites.map((s) => [s, s])), "כל בתי החולים", "sec"),
@@ -442,6 +444,8 @@ async function viewInbox(root) {
     }
     chipsEl.hidden = !chips.length;
     mount(chipsEl, chips);
+    const more = filtersEl.querySelector(".more-filters");
+    if (more) more.textContent = moreLabel();
   }
   renderChips();
 
