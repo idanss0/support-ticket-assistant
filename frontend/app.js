@@ -836,6 +836,80 @@ async function viewDashboard(root) {
   load();
 }
 
+// ---------- Team manager screen (app/team.py): what needs the manager's action now ----------
+
+function fmtLeft(m) {
+  if (m == null) return "–";
+  return m < 0 ? `חריגה של ${fmtSpan(-m)}` : `נותרו ${fmtSpan(m)}`;
+}
+
+function ticketLink(x) {
+  return h("a", { class: "team-ticket", href: `#/ticket/${x.id}` }, h("span", { class: "tid" }, x.id), " ",
+    h("span", { dir: "auto" }, x.subject), x.demo && h("span", { class: "badge demo" }, "דמו"));
+}
+
+// Reassign in place: the same PATCH as the ticket page. Demo tickets can be reassigned too (no model call).
+function reassignSelect(x, done) {
+  const sel = h("select", { class: "reassign", "aria-label": `שיוך מחדש של ${x.id}`,
+    onchange: async (e) => {
+      const to = e.target.value;
+      sel.disabled = true;
+      try {
+        await api(`/tickets/${encodeURIComponent(x.id)}`, { method: "PATCH", body: { assigned_to: to } });
+        toast(to ? `${x.id} שויכה ל${agentName(to)}` : `השיוך של ${x.id} הוסר`);
+        done();
+      } catch (err) { toast(err.message, "err"); sel.disabled = false; sel.value = x.assigned_to || ""; }
+    } },
+    h("option", { value: "" }, "ללא שיוך"),
+    Object.entries(agentOptions(x.assigned_to)).map(([v, t]) => h("option", { value: v, selected: x.assigned_to === v }, t)));
+  return sel;
+}
+
+function teamCard(title, sub, ...content) {
+  return h("section", { class: "card dash-card team-card" },
+    h("div", { class: "dash-card-head" }, h("h2", {}, title), sub && h("span", { class: "muted small" }, sub)), ...content);
+}
+
+function slaRiskCard(q, refresh) {
+  const share = Math.round(q.risk_share * 100);
+  const sub = `${q.breached} כבר חרגו · ${q.at_risk} בסיכון (נותר פחות מ-${share}% מהיעד)`;
+  if (!q.items.length) return teamCard("בסיכון SLA", sub, h("p", { class: "muted small" }, "אין פניות פתוחות שחרגו או קרובות לחריגה"));
+  return teamCard("בסיכון SLA", sub,
+    h("p", { class: "muted small" }, "פניות פתוחות, מהקרובה ביותר לחריגה. פניות שממתינות ללקוח לא כאן, כי השעון שלהן עוצר."),
+    h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
+      h("thead", {}, h("tr", {}, ["פנייה", "דחיפות", "שעון", "זמן", "בית חולים", "משויכת ל"].map((c) => h("th", {}, c)))),
+      h("tbody", {}, q.items.map((x) => h("tr", { class: x.state === "breached" ? "is-over" : "is-soon" },
+        h("td", { class: "wrap" }, ticketLink(x)),
+        h("td", {}, badge("urgency", x.urgency)),
+        h("td", {}, SLA_PART[x.part], x.response_missed && x.part === "resolution"
+          && h("span", { class: "muted small" }, " · תגובה ראשונה חרגה")),
+        h("td", { class: x.left_min < 0 ? "bad" : "soon" }, fmtLeft(x.left_min)),
+        h("td", { dir: "auto" }, x.requester_site || "–"),
+        h("td", {}, reassignSelect(x, refresh))))))));
+}
+
+async function viewTeam(root) {
+  await metaReady;
+  const body = h("div", { class: "team-body" }, loading());
+  mount(root,
+    h("header", { class: "page-head" },
+      h("div", {}, h("h1", {}, "ניהול צוות"),
+        h("p", { class: "muted" }, "מה דורש פעולה עכשיו. התורים כאן לא תלויים בטווח תאריכים.")),
+      h("div", { class: "head-actions" }, demoSwitch(load))),
+    body);
+
+  async function load() {
+    try {
+      const d = await api(`/team?demo=${demoParam()}`);
+      mount(body, slaRiskCard(d.sla_risk, load));
+    } catch (e) {
+      body.replaceChildren(errorBox(e, load));
+    }
+  }
+
+  load();
+}
+
 // ---------- Knowledge gaps (app/gaps.py): what the manuals don't answer, grouped by topic ----------
 
 const GAPS_NAMES = {
@@ -2519,6 +2593,7 @@ function route() {
   if (name === "ticket" && parts[1]) viewTicket(root, decodeURIComponent(parts[1]));
   else if (name === "new") viewNew(root);
   else if (name === "dashboard") viewDashboard(root);
+  else if (name === "team") viewTeam(root);
   else if (name === "admin") viewAdmin(root, ["settings", "templates"].includes(parts[1]) ? parts[1] : "agents");
   else if (name === "kb") viewKb(root, new URLSearchParams(query || "").get("q") || "");
   else viewInbox(root);

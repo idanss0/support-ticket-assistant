@@ -359,6 +359,16 @@ button.ai-tile:hover { border-color: var(--primary); }
 .ai-tile strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .ai-tile span { font-size: .8rem; color: var(--muted); }
 .routing-note { margin: 10px 0 0; }
+.team-body { display: flex; flex-direction: column; gap: 16px; }
+.team-table td.wrap { white-space: normal; min-width: 220px; }
+.team-table tbody tr { cursor: default; }
+.team-table td.soon { color: var(--medium); font-weight: 600; }
+.team-table tr.is-over td:first-child { box-shadow: inset -3px 0 0 var(--critical); }
+.team-table tr.is-soon td:first-child { box-shadow: inset -3px 0 0 var(--medium); }
+.team-ticket { color: var(--text); text-decoration: none; }
+.team-ticket:hover { text-decoration: underline; }
+.team-ticket .tid { font-weight: 600; color: var(--primary); }
+select.reassign { font: inherit; font-size: .85rem; padding: 4px 6px; max-width: 190px; }
 .sub-title { font-size: .92rem; margin: 14px 0 6px; }
 
 /* mobile */

@@ -1,0 +1,81 @@
+"""Team manager screen (app/team.py): live queues for the manager."""
+from datetime import datetime, timedelta, timezone
+
+from fastapi.testclient import TestClient
+
+from app import main
+from app.team import build, risk_state, sla_risk
+from app.tickets import StatusChange, Ticket
+
+NOW = datetime(2026, 12, 23, 10, 0, tzinfo=timezone.utc)
+
+
+def tk(tid, urgency="high", status="new", age_min=60, demo=False, first_response_min=None, history=None, **kw):
+    created = NOW - timedelta(minutes=age_min)
+    fr = created + timedelta(minutes=first_response_min) if first_response_min is not None else None
+    hist = history or ([StatusChange(status="new", at=created)] +
+                       ([StatusChange(status=status, at=fr)] if fr and status != "new" else []))
+    return Ticket(id=tid, text="x", subject=f"s {tid}", language="he", status=status, urgency=urgency, demo=demo,
+                  created_at=created, updated_at=created, first_response_at=fr, status_history=hist, **kw)
+
+
+# ---------- SLA at risk ----------
+
+def test_fresh_ticket_is_not_at_risk():
+    # high: response target 4h; 60 min used
+    assert risk_state(tk("T1", age_min=60), NOW) is None
+
+
+def test_close_to_the_target_is_at_risk():
+    r = risk_state(tk("T1", age_min=4 * 60 - 30), NOW)  # 30 min left of 240 (<= 25%)
+    assert r["state"] == "at_risk" and r["part"] == "response" and r["left_min"] == 30
+
+
+def test_over_the_target_is_breached_with_negative_time_left():
+    r = risk_state(tk("T1", age_min=5 * 60), NOW)
+    assert r["state"] == "breached" and r["left_min"] == -60
+
+
+def test_missed_response_stays_breached_and_shows_the_resolution_clock():
+    # responded after 5h (missed the 4h target); resolution target 24h, 6h used: far from the target
+    t = tk("T1", status="open", age_min=6 * 60, first_response_min=5 * 60)
+    r = risk_state(t, NOW)
+    assert r["state"] == "breached" and r["part"] == "resolution" and r["response_missed"]
+    assert r["left_min"] == 24 * 60 - 6 * 60
+
+
+def test_pending_resolved_and_unclassified_are_left_out():
+    assert risk_state(tk("T1", status="pending", age_min=600, first_response_min=10), NOW) is None
+    assert risk_state(tk("T2", status="resolved", age_min=600, first_response_min=10,
+                         resolved_at=NOW - timedelta(minutes=1)), NOW) is None
+    assert risk_state(tk("T3", urgency=None, age_min=6000), NOW) is None
+
+
+def test_queue_is_sorted_by_time_left_and_counted():
+    items = [tk("T1", age_min=4 * 60 - 20), tk("T2", age_min=9 * 60), tk("T3", age_min=30), tk("T4", age_min=5 * 60)]
+    q = sla_risk(items, NOW)
+    assert [x["id"] for x in q["items"]] == ["T2", "T4", "T1"]
+    assert (q["breached"], q["at_risk"]) == (2, 1)
+
+
+def test_demo_switch():
+    items = [tk("T1", age_min=9 * 60), tk("D001", age_min=9 * 60, demo=True)]
+    assert [x["id"] for x in build(items, NOW, [], demo=False)["sla_risk"]["items"]] == ["T1"]
+    assert len(build(items, NOW, [], demo=True)["sla_risk"]["items"]) == 2
+
+
+def test_team_endpoint_shape():
+    c = TestClient(main.app)
+    r = c.get("/team?demo=0")
+    assert r.status_code == 200
+    d = r.json()
+    assert {"breached", "at_risk", "items"} <= set(d["sla_risk"])
+    assert c.get("/team?demo=x").status_code == 422
+
+
+def test_screen_is_routed_and_in_the_nav():
+    from pathlib import Path
+    fe = Path(__file__).resolve().parents[2] / "frontend"
+    app, html = (fe / "app.js").read_text(encoding="utf-8"), (fe / "index.html").read_text(encoding="utf-8")
+    assert 'else if (name === "team") viewTeam(root);' in app
+    assert 'href="#/team" data-nav="team"' in html
