@@ -896,7 +896,7 @@ function limitedTable(items, heads, row) {
   const more = items.length > TEAM_ROWS && h("button", { class: "btn small team-more", onclick: () => {
     tbody.replaceChildren(...items.map(row)); more.remove();
   } }, `להציג את כל ${items.length}`);
-  return h("div", {}, h("div", { class: "table-wrap" }, h("table", { class: "agents team-table" },
+  return h("div", {}, h("div", { class: "table-wrap" }, h("table", { class: "agents team-table queue" },
     h("thead", {}, h("tr", {}, heads.map((c) => h("th", {}, c)))), tbody)), more);
 }
 

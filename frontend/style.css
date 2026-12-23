@@ -380,6 +380,13 @@ svg.spark.rising rect.now { fill: var(--critical); }
 .ai-tile.reply-discarded strong { color: var(--critical); }
 select.reassign { font: inherit; font-size: .85rem; padding: 4px 6px; min-width: 160px; max-width: 220px; }
 .team-more { margin-top: 10px; }
+/* phone: the queues drop the hospital column (it is on the ticket) so time left and the handler fit */
+@media (max-width: 720px) {
+  .team-table.queue th:nth-child(5), .team-table.queue td:nth-child(5) { display: none; }
+  .team-table td.wrap { min-width: 150px; }
+  .team-table td, .team-table th { padding-inline: 5px; }
+  select.reassign { min-width: 120px; }
+}
 .sub-title { font-size: .92rem; margin: 14px 0 6px; }
 
 /* mobile */
