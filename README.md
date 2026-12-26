@@ -143,7 +143,7 @@ flowchart LR
 | Frontend | HTML, CSS וקובץ JS אחד, בלי framework ובלי שלב build |
 | מסד נתונים | Supabase Postgres, psycopg 3 (SQL רגיל, בלי Supabase SDK) |
 | אחסון בענן | Railway (Docker), סביבות `dev` ו-`main` |
-| בדיקות | pytest: 481 בדיקות, בלי רשת, עם מודל מדומה |
+| בדיקות | pytest: 482 בדיקות, בלי רשת, עם מודל מדומה |
 
 המאגר הווקטורי הוא מערך numpy ולא ChromaDB כמו בתרגולים. עם 156 קטעים חיפוש מדויק לוקח מיקרו-שניות, ומסד וקטורי היה מוסיף תלות בלי להוסיף שום דבר אחר. להחליף ל-ChromaDB זה שינוי קטן ב-`VectorIndex` שב-`rag.py`. ראו [decisions.md](docs/wiki/decisions.md), סעיף 6.
 
@@ -179,7 +179,7 @@ python -m http.server 5500                              # open http://localhost:
 
 מתוך `backend/`:
 ```bash
-GEMINI_API_KEY= DATABASE_URL= python -m pytest -q        # 481 passed, 7 skipped
+GEMINI_API_KEY= DATABASE_URL= python -m pytest -q        # 482 passed, 7 skipped
 ```
 - הבדיקות מניחות שאין מודל ואין מסד נתונים. `app/main.py` טוען את `backend/.env`, אז עם מפתח אמיתי שם הבדיקות היו פונות ל-Gemini. הקידומת הריקה מונעת את זה, כי dotenv לא דורס משתנה שכבר מוגדר. ב-PowerShell: `$env:GEMINI_API_KEY=""; $env:DATABASE_URL=""; python -m pytest -q`.
 - `backend/pytest.ini` מוסיף את `backend/` לנתיב החיפוש, אז גם `pytest` לבד עובד, כל עוד מריצים מתוך `backend/`.
