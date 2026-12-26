@@ -1500,8 +1500,8 @@ async function viewTicket(root, id, keepScroll = false) {
           t.demo && h("span", { class: "badge demo", title: "פנייה מהיסטוריית הדמו של הדשבורד. התשובה נכתבה מראש, בלי מודל." }, "דמו"),
           evalBadge(t)),
         title,
-        h("p", { class: "muted small" }, [t.requester, t.requester_site].filter(Boolean).join(", ") || "פונה לא ידוע",
-          ` · ${timeAgo(t.created_at)}`)),
+        // who opened it is in the requester card below; this line keeps only when it came in
+        h("p", { class: "muted small", title: fmtTime(t.created_at) }, `התקבלה ${timeAgo(t.created_at)}`)),
       h("div", { class: "head-buttons" },
         t.status !== "resolved" && h("button", { class: "btn good", onclick: () => resolveDialog(t, refresh) }, "סימון כנפתרה"),
         t.status !== "escalated" && h("button", { class: "btn warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2"))),

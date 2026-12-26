@@ -215,3 +215,14 @@ def test_css_hides_inactive_panels_and_keeps_the_phone_order():
     assert ".ticket-layout .requester-card { order: 0; }" in phone
     assert ".ticket-layout .area-details { order: 1; }" in phone
     assert ".ticket-layout .area-main > :not(.requester-card) { order: 2; }" in phone
+
+
+def test_header_shows_the_requester_only_in_the_requester_card():
+    # Dec 26: the line under the subject repeated the name and site from the requester card. It keeps only when
+    # the ticket came in; the exact time is on its title and in the details panel ("התקבלה").
+    head = re.search(r'h\("header", \{ class: "page-head ticket-head" \}[\s\S]*?h\("div", \{ class: "head-buttons" \}',
+                     VIEW_SRC).group(0)
+    assert "t.requester" not in head and "requester_site" not in head and "פונה לא ידוע" not in head
+    assert 'title: fmtTime(t.created_at) }, `התקבלה ${timeAgo(t.created_at)}`' in head
+    card = re.search(r"function requesterCard\(t, patch\) \{[\s\S]*?\n}\n", APP).group(0)
+    assert 'row("שם", t.requester)' in card and 'row("בית חולים / אתר", t.requester_site)' in card
