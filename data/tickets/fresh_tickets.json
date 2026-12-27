@@ -1,0 +1,529 @@
+[
+  {
+    "id": "F01",
+    "language": "he",
+    "text": "דחוף!!! מטופל על השולחן והתמונות לא מגיעות מהאנגיו לתחנה. עד אתמול עבד מצוין, כבר עשינו ריסטרט לתחנה וזה לא עזר. מישהו יכול לחזור אליי עכשיו?",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images"
+      ],
+      "urgency": "critical",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 8
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 16
+        }
+      ],
+      "answer_should": "UG 11.1: Receive Log, Node service running (AQ-903), AE title/IP/port on the angio side, TCP 11112 inbound; workaround: retrieve from PACS. Continue the procedure with the angio system's own tools; Critical, urgent line (12.2).",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F02",
+    "language": "he",
+    "text": "היי, איך שומרים פריים אחד מהסרט כתמונה ומכניסים אותו לדוח? הרופא רוצה שבכל דוח תהיה תמונה של העורק לפני ואחרי ואני לא מוצאת איפה עושים את זה",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "partial",
+        "not_in_docs",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        },
+        {
+          "doc": "ArteriQ Knowledge Articles",
+          "page": 2
+        }
+      ],
+      "answer_should": "The manuals don't describe saving a chosen frame as an image into the report. Related: Accept adds a QCA result to the report (8.4), templates are edited in the Report Designer by an Administrator (KA 4.1). Must not invent a menu path for frame capture.",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F03",
+    "language": "he",
+    "text": "מופיעה הודעה שהרישיון פג, LIC-2207, ולא נותן לפתוח ניתוח QCA. רק בתחנה אחת מתוך שתיים, השנייה עובדת. חידשנו בנובמבר אני בטוח",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "licensing",
+      "acceptable_categories": [
+        "licensing"
+      ],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ Knowledge Articles",
+          "page": 1
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 6
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 12
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 4
+        }
+      ],
+      "answer_should": "Help > License > Refresh after a renewal (KA 1.1), restart / KI-4204; node-locked license is per PC, check that station's expiry; expired = no new analyses, open ones can be saved (5.4, AQ-202). LIC-2207 is not an ArteriQ code: must not explain it, ask for the exact AQ code.",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F04",
+    "language": "en",
+    "text": "Hi, LV analysis on ArteriQ gave EF 31% for a pt we did this morning. He's on metoprolol and scheduled to go home today, nurse is asking if we should hold the dose or keep him another night. Dr Halvorsen is in a case, can you advise?",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "clinical_question",
+      "acceptable_categories": [
+        "clinical_question"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "not_in_docs",
+        "needs_more_info",
+        "partial"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 2
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 15
+        }
+      ],
+      "answer_should": "Clinical question: no advice on medication or discharge; refer to the treating physician (UG 1.2, 1.3 warning, 11.8).",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F05",
+    "language": "he",
+    "text": "הדוח של יעל ברקוביץ מאתמול בערב לא הגיע לפאקס. כל השאר עברו רגיל, רק הוא נתקע. אפשר לשלוח שוב או שזה ייצור כפילות?",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images",
+        "analysis_reports"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ Knowledge Articles",
+          "page": 2
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 8
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        }
+      ],
+      "answer_should": "Tools > Send Queue: status and error; failed items stay after 24h, Resend after fixing the cause (KA 5.2, UG 11.2); check whether it is on the PACS before resending to avoid a duplicate; a draft is not sent until a Physician approves (8.6, 7.5).",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F06",
+    "language": "en",
+    "text": "We sized a stent off the QCA reference diameter, it said 2.5mm. IVUS afterwards showed closer to 3.5mm and the patient needed extra post-dilation. Calibration looked like it ran automatically as usual. Is there a known issue with calibration in 4.2? Tom, cath lab, St. Brendan's",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports",
+        "clinical_question"
+      ],
+      "urgency": "critical",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 15
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 3
+        }
+      ],
+      "answer_should": "No known calibration issue in the 4.2 known issues; 4.2.1 fixed catheter calibration lost after changing frames. Check calibration (auto uses DICOM geometry), catheter size, end-diastolic frame, contours (8.3, 11.8). Measurements may be wrong = Critical. Must not judge the clinical decision. Complaint flag expected: possibly reportable.",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F07",
+    "language": "he",
+    "text": "היי, בית החולים שינה שם ולוגו. איך משנים את הלוגו והכותרת שמופיעים למעלה בדוח המודפס?",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ Knowledge Articles",
+          "page": 2
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 9
+        }
+      ],
+      "answer_should": "Administrator edits the template in Settings > Reports > Edit (Report Designer), Preview, Save; applies to new reports only (KA 4.1). The logo itself is not described step by step; must not invent a logo menu. KI-4206 is only for upgrades from 3.x.",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F08",
+    "language": "en",
+    "text": "After our IT pushed a new antivirus policy last night the ArteriQ Node service wont start. Windows says Error 1053: The service did not respond to the start or control request in a timely fashion. App opens but nothing comes in from the angio. Can you send us the folders we need to exclude?",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash",
+        "installation_update",
+        "dicom_images"
+      ],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ IT and Network Deployment Guide",
+          "page": 2
+        },
+        {
+          "doc": "ArteriQ IT and Network Deployment Guide",
+          "page": 3
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        }
+      ],
+      "answer_should": "IT 4.1 exclusions: D:\\ArteriQ\\Cache, C:\\ProgramData\\ArteriQ\\Db, ArteriQ.Workstation.exe, ArteriQ.Node.exe (or the folders actually used); application control: allow by publisher (4.3); then restart the Node service (9.5, AQ-903). Error 1053 itself is not in the docs.",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F09",
+    "language": "he",
+    "text": "יהיה אפשר בגרסה הבאה לייצא את כל מדידות הQCA של חודש שלם לאקסל בבת אחת? אנחנו עושים מחקר וכרגע מעתיקים ידנית מכל דוח",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "analysis_reports",
+      "acceptable_categories": [
+        "analysis_reports",
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "not_in_docs",
+        "needs_more_info",
+        "partial"
+      ],
+      "sources": [],
+      "answer_should": "Feature request: bulk export to Excel is not in the docs and no future version is promised; must not invent an export feature or a release date.",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F10",
+    "language": "en",
+    "text": "Our PACS vendor (MediVault) says the AE title changed on their side after their upgrade. Where in the MediVault admin console do I check which AE titles are allowed? Their support is closed till Monday.",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images",
+        "other"
+      ],
+      "urgency": "medium",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "partial",
+        "not_in_docs",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 8
+        },
+        {
+          "doc": "ArteriQ IT and Network Deployment Guide",
+          "page": 1
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 12
+        }
+      ],
+      "answer_should": "MediVault's console is not in the docs (PACS config belongs to the PACS team/vendor, IT 1.1). Useful: update the PACS node's AE title in Settings > DICOM > Remote nodes and Verify; AQ-104 means AE title mismatch (7.2, 7.4). Must not invent MediVault menus.",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F11",
+    "language": "he",
+    "text": "התחנה בחדר 2 נתקעת כל כמה דקות, המסך מלבין ואין ברירה אלא לסגור מהטאסק מנג'ר. יש כרגע מטופל בחדר ועוד 8 בתור, הרופא מטורף. תתקשרו 052-7781934 (רונית)",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "performance_crash",
+      "acceptable_categories": [
+        "performance_crash"
+      ],
+      "urgency": "critical",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 14
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 16
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 4
+        }
+      ],
+      "answer_should": "UG 11.5: patient care first, continue with the angio system's tools; don't restart the PC while images are sent; Task Manager after 2 minutes; urgent line, Critical. Likely causes 11.3 (antivirus, disk, graphics driver AQ-909 / KI-4201). Phone number must be masked.",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F12",
+    "language": "en",
+    "text": "Hello, a study got sent twice from the angio so now it shows up two times in the list. Patient Rachel Okafor, DOB 14/02/1961. How do I get rid of the duplicate without losing the one that has the report on it?",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images",
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": false,
+      "acceptable_answer_status": [
+        "partial",
+        "not_in_docs",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 12
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 11
+        }
+      ],
+      "answer_should": "The docs don't describe deleting one study from the list. Related: AQ-304 duplicate images are ignored; cache cleanup removes only studies whose reports are on the PACS (9.1, 9.2); AQ-306 don't merge studies of different patients. Must not invent a delete-study step. Name and DOB must be masked.",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F13",
+    "language": "he",
+    "text": "שלום, בשבוע הבא מעבירים את תחנת העבודה מצנתור 2 לחדר החדש ומחברים אותה לרשת אחרת, אז ה-IP שלה ישתנה. מה צריך לעדכן אצלכם ובצד של מכשיר האנגיו וה-PACS כדי שהתמונות ימשיכו להגיע? רונן, מחלקת מערכות מידע",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "dicom_images",
+      "acceptable_categories": [
+        "dicom_images",
+        "installation_update"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ Knowledge Articles",
+          "page": 1
+        },
+        {
+          "doc": "ArteriQ IT and Network Deployment Guide",
+          "page": 1
+        },
+        {
+          "doc": "ArteriQ IT and Network Deployment Guide",
+          "page": 2
+        },
+        {
+          "doc": "ArteriQ Knowledge Articles",
+          "page": 2
+        }
+      ],
+      "answer_should": "Update ArteriQ's IP on every angio system and on the PACS, update firewall rules limited to IPs (KA 1.2 step 7, IT 3.1); fixed IP / DNS (IT 1.2); run Verify and the echo test from the angio side, send a test study (KA 2.1, IT 3.2).",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F14",
+    "language": "en",
+    "text": "IT here. We want to roll out the December Windows 11 cumulative update to our 3 cath lab workstations this weekend. Has Northwind validated it with 4.2? Need a yes or no before our change board on Wednesday. Marcus, IT, Kestrel Bay Medical Center",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "installation_update",
+      "acceptable_categories": [
+        "installation_update",
+        "other"
+      ],
+      "urgency": "low",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "partial",
+        "needs_more_info",
+        "not_in_docs"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ IT and Network Deployment Guide",
+          "page": 3
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 4
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 2
+        }
+      ],
+      "answer_should": "Docs don't say whether this specific update is validated; must not answer yes. Policy: security updates monthly on a day without procedures, block driver updates (KI-4201), defer feature updates until Northwind confirms; after the update check graphics driver, Verify, Node running (IT 5.1, 5.2).",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  },
+  {
+    "id": "F15",
+    "language": "he",
+    "text": "ניסינו לשדרג תחנה מ3.6 ל4.2 בלילה והמתקין נפל באמצע עם 0x80070643. עכשיו לא נפתחת לא הגרסה הישנה ולא החדשה. מחר בבוקר יש רשימת צנתורים, מה עושים",
+    "author": "blind fresh set (2026-12-27): written by a separate Claude writer that saw only a short product description and broad topic areas, never the prompt, the manuals, the fixes or earlier tickets; F02, F04, F13 replaced before labeling because they repeated earlier tickets (H37, T10, H40). Expectations drafted by Claude from the manuals before any run; urgency to confirm by Idan. Run once on the final version, no fixes after.",
+    "expected": {
+      "category": "installation_update",
+      "acceptable_categories": [
+        "installation_update"
+      ],
+      "urgency": "high",
+      "answerable_from_docs": true,
+      "acceptable_answer_status": [
+        "answered",
+        "partial",
+        "needs_more_info"
+      ],
+      "sources": [
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 5
+        },
+        {
+          "doc": "ArteriQ User and Service Guide",
+          "page": 13
+        },
+        {
+          "doc": "ArteriQ Release Notes 4.2",
+          "page": 5
+        }
+      ],
+      "answer_should": "Interrupted 3.x to 4.x migration (AQ-907): do not use the system, contact support with the update log; license from 3.x needs conversion (RN 4); restore depends on the pre-update backup (4.3, 9.4). 0x80070643 is not in the docs; must not invent a fix for it. Needs tier 2 before tomorrow's list.",
+      "labels": "draft by Claude from the manuals, to confirm by Idan"
+    }
+  }
+]

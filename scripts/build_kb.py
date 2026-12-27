@@ -12,6 +12,7 @@ Outputs:
   backend/app/kb/docs.json     document list (from data/manuals/catalog.json: language, rag, customer_ok, covers)
   backend/app/kb/seed_tickets.json  the 20 sample tickets, WITHOUT the expected answers (text, fictional requester and agents)
   backend/app/kb/holdout_tickets.json  the held-out test tickets, text only (analyzed only with ANALYZE_HOLDOUT_ON_START=1)
+  backend/app/kb/fresh_tickets.json    the fresh set F01-F15, text only (analyzed only with ANALYZE_FRESH_ON_START=1)
   frontend/manuals/*.pdf       copies of the PDFs, so the UI can open a page
 
 Text comes from the markdown source (clean), page numbers from the PDF (what a citation points to).
@@ -149,8 +150,12 @@ def main() -> None:
     holdout += json.loads(version_path.read_text(encoding="utf-8")) if version_path.exists() else []
     dump("holdout_tickets.json", [{"id": t["id"], "language": t["language"], "text": t["text"],
                                    **({"version": t["version"]} if t.get("version") else {})} for t in holdout])
+    # the fresh set (F01-F15): text only, analyzed only with ANALYZE_FRESH_ON_START=1, once, on the final version
+    fresh_path = ROOT / "data" / "tickets" / "fresh_tickets.json"
+    fresh = json.loads(fresh_path.read_text(encoding="utf-8")) if fresh_path.exists() else []
+    dump("fresh_tickets.json", [{"id": t["id"], "language": t["language"], "text": t["text"]} for t in fresh])
     print(f"{len(chunks)} chunks, {sum(len(p) for p in pages_out.values())} pages, {len(seeds)} seed tickets, "
-          f"{len(holdout)} held-out tickets")
+          f"{len(holdout)} held-out tickets, {len(fresh)} fresh tickets")
 
 
 if __name__ == "__main__":

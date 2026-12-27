@@ -10,6 +10,9 @@ Modes:
                                                    (ANALYZE_SEEDS_ON_START=force analyzes all 20 samples again)
   --set holdout                                    use the held-out set (data/tickets/holdout_tickets.json),
                                                    analyzed on start with ANALYZE_HOLDOUT_ON_START=1
+  --set fresh                                      the fresh set F01-F15 (data/tickets/fresh_tickets.json), written after
+                                                   the last fix, run once on the final version (ANALYZE_FRESH_ON_START=1);
+                                                   its log lines also carry the seconds each analysis took
   --set versions                                   the version-aware set V01-V06 (data/tickets/version_tickets.json):
                                                    pairs of one symptom before and after its fix, each with its
                                                    installed version; runs on start together with the held-out set
@@ -48,7 +51,8 @@ URG = ["low", "medium", "high", "critical"]
 ANSWERED = {"answered", "partial"}
 
 
-SETS = {"samples": "sample_tickets.json", "holdout": "holdout_tickets.json", "versions": "version_tickets.json"}
+SETS = {"samples": "sample_tickets.json", "holdout": "holdout_tickets.json", "versions": "version_tickets.json",
+        "fresh": "fresh_tickets.json"}
 
 
 def load_tickets(which: str = "samples") -> list[dict]:
@@ -121,6 +125,8 @@ def score(t: dict, got: dict) -> dict:
         r["answer_should"] = e["answer_should"]
     if "judge" in got:
         r["judge"] = got["judge"]
+    if got.get("seconds") is not None:
+        r["seconds"] = got["seconds"]
     return r
 
 
@@ -137,6 +143,11 @@ def summary(rows: list[dict]) -> dict:
     js = [r["judge"]["score"] for r in rows if isinstance(r.get("judge"), dict) and "score" in r["judge"]]
     if js:
         out["judge_mean_1to5"] = (round(sum(js) / len(js), 2), len(js))
+    secs = sorted(float(r["seconds"]) for r in rows if r.get("seconds") is not None)
+    if secs:  # time of one analysis (classify, search, answer), model pacing included
+        out["seconds_median"] = (secs[len(secs) // 2] if len(secs) % 2 else
+                                 round((secs[len(secs) // 2 - 1] + secs[len(secs) // 2]) / 2, 1), len(secs))
+        out["seconds_max"] = (secs[-1], len(secs))
     return out
 
 
@@ -203,7 +214,7 @@ def run_api(tickets, base: str, gap: float):
 
 def run_from_log(tickets, path: Path, which: str = "samples"):
     """Last ANALYSIS_JSON line per ticket id wins (samples: "sample": true; holdout: "holdout": true)."""
-    flag = "holdout" if which in ("holdout", "versions") else "sample"
+    flag = {"holdout": "holdout", "versions": "holdout", "fresh": "fresh"}.get(which, "sample")
     ids = {t["id"] for t in tickets}
     found = {}
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -235,6 +246,9 @@ def markdown(rows, summ, title) -> str:
             lines.append(f"| {n} | {pct(summ[k])} |")
     if "judge_mean_1to5" in summ:
         lines.append(f"| Answer grade by model judge (1-5) | {summ['judge_mean_1to5'][0]} (n={summ['judge_mean_1to5'][1]}) |")
+    for k, n in (("seconds_median", "Seconds per analysis, median"), ("seconds_max", "Seconds per analysis, max")):
+        if k in summ:
+            lines.append(f"| {n} | {summ[k][0]} (n={summ[k][1]}) |")
     lines.append(f"| Model errors | {summ['errors']} |")
     lines += ["", "| Ticket | Category (exp) | Urgency (exp) | Status | Expected pages | Retrieved pages | Cited |",
               "|---|---|---|---|---|---|---|"]

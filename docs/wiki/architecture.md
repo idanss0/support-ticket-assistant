@@ -65,7 +65,8 @@ the document list from `data/manuals/catalog.json`.
 | FAKE_MODEL | - | 1 = a fake model that always returns the same answers (English), for local tries without a key |
 | SEED_DEMO_TICKETS | - | 1 = add 400 demo tickets with no model calls (dashboard history). Dev and local only |
 | ANALYZE_HOLDOUT_ON_START | 0 | 1 = run the held-out tickets through the flow after start and log ANALYSIS_JSON lines (not saved) |
-| HOLDOUT_VERSION | - | product version for held-out tickets that have none |
+| ANALYZE_FRESH_ON_START | 0 | 1 = run the fresh set F01-F15 through the flow after start and log ANALYSIS_JSON lines with the seconds per analysis (not saved). Meant for one run on the final version |
+| HOLDOUT_VERSION | - | product version for held-out and fresh tickets that have none |
 | CLASSIFY_COMPLAINTS_ON_START | 0 | 1 = run the labeled complaint set after start and log COMPLAINT_JSON lines (not saved) |
 
 ## Evaluation

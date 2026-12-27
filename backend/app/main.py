@@ -122,29 +122,41 @@ def _analyze_holdout() -> None:
     """Optional (ANALYZE_HOLDOUT_ON_START=1): run the held-out test tickets through the flow and log one
     ANALYSIS_JSON line each, for scripts/eval.py --set holdout --from-log. They are not saved and never
     appear in the inbox."""
+    _analyze_set("holdout_tickets.json", "holdout")
+
+
+def _analyze_fresh() -> None:
+    """Optional (ANALYZE_FRESH_ON_START=1): the fresh set F01-F15 (app/kb/fresh_tickets.json), written after the last
+    fix and meant to run once on the final version, for scripts/eval.py --set fresh --from-log. Same flow as the
+    held-out run; each line also carries the seconds the analysis took. Not saved, never in the inbox."""
+    _analyze_set("fresh_tickets.json", "fresh")
+
+
+def _analyze_set(filename: str, flag: str) -> None:
     import json
-    import time
-    path = Path(__file__).parent / "kb" / "holdout_tickets.json"
+    path = Path(__file__).parent / "kb" / filename
     items = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
-    # HOLDOUT_VERSION: the version to use for held-out tickets that have none (empty = unknown)
+    # HOLDOUT_VERSION: the version to use for test tickets that have none (empty = unknown)
     default_version = os.getenv("HOLDOUT_VERSION", "")
     for h in items:
         try:
             version = h.get("version") or default_version
+            t0 = time.perf_counter()
             a = pipeline.analyze(phi.masked(h["text"], h["language"]), h["language"], version)
-            rec = {"id": h["id"], "holdout": True, "language": h["language"], "version": version,
+            seconds = round(time.perf_counter() - t0, 1)
+            rec = {"id": h["id"], flag: True, "language": h["language"], "version": version,
                    "category": a.category,
                    "urgency": a.urgency, "answer_status": a.answer_status, "search_query": a.search_query,
                    "sources": a.sources, "retrieved": [{"doc": r["doc"], "page": r["page"], "title": r["title"][:60]}
                                                        for r in a.retrieved],
                    "semantic": any(r.get("cosine") for r in a.retrieved), "answer": a.answer, "model": a.model,
-                   "triage": a.triage, "reason": a.reason}
+                   "triage": a.triage, "reason": a.reason, "seconds": seconds}
             log.info("ANALYSIS_JSON %s", json.dumps(rec, ensure_ascii=False))
         except ModelError as e:
-            log.warning("holdout %s failed: %s", h["id"], e)
+            log.warning("%s %s failed: %s", flag, h["id"], e)
         time.sleep(gap)
-    log.info("held-out tickets analyzed: %d", len(items))
+    log.info("%s tickets analyzed: %d", flag, len(items))
 
 
 def _classify_complaint_set() -> None:
@@ -176,6 +188,8 @@ def _startup_runs() -> None:
         _analyze_seeds(force=seeds == "force")
     if os.getenv("ANALYZE_HOLDOUT_ON_START") == "1":
         _analyze_holdout()
+    if os.getenv("ANALYZE_FRESH_ON_START") == "1":
+        _analyze_fresh()
     if os.getenv("CLASSIFY_COMPLAINTS_ON_START") == "1":
         _classify_complaint_set()
 
@@ -186,7 +200,7 @@ async def lifespan(_app: FastAPI):
         log.info("model connected: %s", pipeline.provider.name)
         threading.Thread(target=_warm_index, daemon=True).start()
         if (os.getenv("ANALYZE_SEEDS_ON_START") in ("1", "force") or os.getenv("ANALYZE_HOLDOUT_ON_START") == "1"
-                or os.getenv("CLASSIFY_COMPLAINTS_ON_START") == "1"):
+                or os.getenv("ANALYZE_FRESH_ON_START") == "1" or os.getenv("CLASSIFY_COMPLAINTS_ON_START") == "1"):
             threading.Thread(target=_startup_runs, daemon=True).start()
     else:
         log.info("no GEMINI_API_KEY: running without a model (keyword search only)")

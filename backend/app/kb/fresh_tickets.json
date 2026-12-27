@@ -1,0 +1,77 @@
+[
+ {
+  "id": "F01",
+  "language": "he",
+  "text": "דחוף!!! מטופל על השולחן והתמונות לא מגיעות מהאנגיו לתחנה. עד אתמול עבד מצוין, כבר עשינו ריסטרט לתחנה וזה לא עזר. מישהו יכול לחזור אליי עכשיו?"
+ },
+ {
+  "id": "F02",
+  "language": "he",
+  "text": "היי, איך שומרים פריים אחד מהסרט כתמונה ומכניסים אותו לדוח? הרופא רוצה שבכל דוח תהיה תמונה של העורק לפני ואחרי ואני לא מוצאת איפה עושים את זה"
+ },
+ {
+  "id": "F03",
+  "language": "he",
+  "text": "מופיעה הודעה שהרישיון פג, LIC-2207, ולא נותן לפתוח ניתוח QCA. רק בתחנה אחת מתוך שתיים, השנייה עובדת. חידשנו בנובמבר אני בטוח"
+ },
+ {
+  "id": "F04",
+  "language": "en",
+  "text": "Hi, LV analysis on ArteriQ gave EF 31% for a pt we did this morning. He's on metoprolol and scheduled to go home today, nurse is asking if we should hold the dose or keep him another night. Dr Halvorsen is in a case, can you advise?"
+ },
+ {
+  "id": "F05",
+  "language": "he",
+  "text": "הדוח של יעל ברקוביץ מאתמול בערב לא הגיע לפאקס. כל השאר עברו רגיל, רק הוא נתקע. אפשר לשלוח שוב או שזה ייצור כפילות?"
+ },
+ {
+  "id": "F06",
+  "language": "en",
+  "text": "We sized a stent off the QCA reference diameter, it said 2.5mm. IVUS afterwards showed closer to 3.5mm and the patient needed extra post-dilation. Calibration looked like it ran automatically as usual. Is there a known issue with calibration in 4.2? Tom, cath lab, St. Brendan's"
+ },
+ {
+  "id": "F07",
+  "language": "he",
+  "text": "היי, בית החולים שינה שם ולוגו. איך משנים את הלוגו והכותרת שמופיעים למעלה בדוח המודפס?"
+ },
+ {
+  "id": "F08",
+  "language": "en",
+  "text": "After our IT pushed a new antivirus policy last night the ArteriQ Node service wont start. Windows says Error 1053: The service did not respond to the start or control request in a timely fashion. App opens but nothing comes in from the angio. Can you send us the folders we need to exclude?"
+ },
+ {
+  "id": "F09",
+  "language": "he",
+  "text": "יהיה אפשר בגרסה הבאה לייצא את כל מדידות הQCA של חודש שלם לאקסל בבת אחת? אנחנו עושים מחקר וכרגע מעתיקים ידנית מכל דוח"
+ },
+ {
+  "id": "F10",
+  "language": "en",
+  "text": "Our PACS vendor (MediVault) says the AE title changed on their side after their upgrade. Where in the MediVault admin console do I check which AE titles are allowed? Their support is closed till Monday."
+ },
+ {
+  "id": "F11",
+  "language": "he",
+  "text": "התחנה בחדר 2 נתקעת כל כמה דקות, המסך מלבין ואין ברירה אלא לסגור מהטאסק מנג'ר. יש כרגע מטופל בחדר ועוד 8 בתור, הרופא מטורף. תתקשרו 052-7781934 (רונית)"
+ },
+ {
+  "id": "F12",
+  "language": "en",
+  "text": "Hello, a study got sent twice from the angio so now it shows up two times in the list. Patient Rachel Okafor, DOB 14/02/1961. How do I get rid of the duplicate without losing the one that has the report on it?"
+ },
+ {
+  "id": "F13",
+  "language": "he",
+  "text": "שלום, בשבוע הבא מעבירים את תחנת העבודה מצנתור 2 לחדר החדש ומחברים אותה לרשת אחרת, אז ה-IP שלה ישתנה. מה צריך לעדכן אצלכם ובצד של מכשיר האנגיו וה-PACS כדי שהתמונות ימשיכו להגיע? רונן, מחלקת מערכות מידע"
+ },
+ {
+  "id": "F14",
+  "language": "en",
+  "text": "IT here. We want to roll out the December Windows 11 cumulative update to our 3 cath lab workstations this weekend. Has Northwind validated it with 4.2? Need a yes or no before our change board on Wednesday. Marcus, IT, Kestrel Bay Medical Center"
+ },
+ {
+  "id": "F15",
+  "language": "he",
+  "text": "ניסינו לשדרג תחנה מ3.6 ל4.2 בלילה והמתקין נפל באמצע עם 0x80070643. עכשיו לא נפתחת לא הגרסה הישנה ולא החדשה. מחר בבוקר יש רשימת צנתורים, מה עושים"
+ }
+]
