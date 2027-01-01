@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from .admin import registry
 from .attachments import Attachment
 from .db import Database
+from .evaluation import HOLDOUT_IDS
 from .validate import clean_email, clean_phone
 from .versions import guess_version  # noqa: F401 - used by the models below
 
@@ -34,6 +35,8 @@ MAX_NOTES = 200  # per ticket: the app has no sign-in, so a script must not be a
 CATEGORIES = ["dicom_images", "licensing", "installation_update", "performance_crash",
               "access", "analysis_reports", "clinical_question", "other"]
 MAX_TICKETS = 300
+# the highest number among the held-out evaluation ids of the form T<n> (T35): new tickets start above it
+_HOLDOUT_MAX = max((int(m.group(1)) for i in HOLDOUT_IDS if (m := re.fullmatch(r"T(\d+)", i))), default=0)
 HEB = re.compile(r"[֐-׿]")
 
 # The support agents live in app/admin.py (edited in the agents screen, kept in the database).
@@ -190,7 +193,10 @@ class Ticket(BaseModel):
 
 
 def make_subject(text: str, n: int = 70) -> str:
-    first = text.strip().splitlines()[0]
+    lines = text.strip().splitlines()
+    if not lines:
+        return ""
+    first = lines[0]
     return first if len(first) <= n else first[: n - 1].rsplit(" ", 1)[0] + "…"
 
 
@@ -202,6 +208,11 @@ class TicketStore:
         self.db = db
         self.storage = "database" if db else "memory"
         self.db_error = ""  # last write error, shown on /health
+        # tickets whose last write failed: written again (their current row) before the next write, and
+        # writes of other tables (feedback, escalation, demo history) kept whole, until the database takes them
+        self._unsaved: set[str] = set()
+        self._redo: list = []
+        self._write_lock = threading.RLock()
 
     # ---------- start ----------
 
@@ -214,7 +225,7 @@ class TicketStore:
                     for r in rows:
                         t = Ticket(**r)
                         self._tickets[t.id] = t
-                    self._next = self._max_number() + 1
+                    self._next = self._first_free()
                     log.info("loaded %d tickets from the database", len(rows))
                     if migrated := self.backfill_status_history():
                         log.info("built a status history for %d older tickets", migrated)
@@ -241,7 +252,7 @@ class TicketStore:
             t = self._new(s["text"], channel=channels[i % 3], created=created, tid=s["id"])
             t.sample = True
             _apply_seed_people(t, s)
-        self._next = max(len(seeds), self._max_number()) + 1
+        self._next = max(len(seeds) + 1, self._first_free())
 
     def backfill_samples(self, path: Path) -> int:
         """Sample tickets saved before the requester and agent fields existed get the fictional values
@@ -254,7 +265,7 @@ class TicketStore:
                 _apply_seed_people(t, s)
                 changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
     def backfill_status_history(self) -> int:
@@ -273,7 +284,7 @@ class TicketStore:
                     t.resolved_at = t.updated_at
             changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
     def backfill_versions(self) -> int:
@@ -288,7 +299,7 @@ class TicketStore:
                 t.product_version = v
                 changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
     def site_versions(self) -> dict[str, str]:
@@ -312,12 +323,19 @@ class TicketStore:
                                                 [(t.id, t.feedback.helpful, t.resolved_at) for t in tickets
                                                  if t.feedback.helpful is not None],
                                                 [(t.id, t.escalation.tier, t.escalation.reason, t.escalation.note,
-                                                  t.escalation.at) for t in tickets if t.escalation]))
+                                                  t.escalation.at) for t in tickets if t.escalation]),
+                    [t.id for t in tickets], keep=True)
         return len(tickets)
 
     def _max_number(self) -> int:
         nums = [int(m.group(1)) for tid in self._tickets if (m := re.fullmatch(r"T(\d+)", tid))]
         return max(nums, default=0)
+
+    def _first_free(self) -> int:
+        """The next ticket number: above every ticket in the store and above the held-out evaluation ids
+        (T21-T35, app/evaluation.py), so a real ticket opened on a database without them never takes one
+        of those ids and is not treated as an evaluation ticket."""
+        return max(self._max_number(), _HOLDOUT_MAX) + 1
 
     def _new(self, text: str, channel: str, created: datetime, tid: Optional[str] = None, subject: str = "",
              **people: str) -> Ticket:
@@ -389,7 +407,7 @@ class TicketStore:
                 t.resolved_by = t.assigned_to
                 changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
     def fill_demo_reply_outcomes(self, fill) -> int:
@@ -402,8 +420,28 @@ class TicketStore:
                 if t.reply_outcome is not None:
                     changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
+
+    def shift_demo_to(self, at: datetime) -> timedelta:
+        """Move every time on every demo ticket by the same delta, so the newest demo activity is at `at` (run on
+        each start). The history is generated once, when it is seeded; without this it ages, and the default
+        30-day dashboard empties and its SLA share falls day by day. Gaps between steps stay as they were, so
+        every count and SLA result is the same as on the day it was seeded. Saved like place_demo_at_risk.
+        Returns the delta (zero when the history is already current, within a minute, or there is none)."""
+        with self._lock:
+            demo = [t for t in self._tickets.values() if t.demo]
+            if not demo:
+                return timedelta(0)
+            dumps = [t.model_dump() for t in demo]
+            delta = at - max(_latest(d) for d in dumps)
+            if delta < timedelta(minutes=1):
+                return timedelta(0)
+            moved = [Ticket.model_validate(_shift(d, delta)) for d in dumps]
+            for t in moved:
+                self._tickets[t.id] = t
+        self._write(lambda: self.db.upsert_tickets([self._row(t) for t in moved]), [t.id for t in moved])
+        return delta
 
     def place_demo_at_risk(self, shifts) -> "list[str]":
         """Move every time on a few demo tickets by the same delta (app/team.py demo_at_risk_shifts), so their
@@ -416,7 +454,7 @@ class TicketStore:
             self._tickets[t.id] = moved
             changed.append(moved)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return [t.id for t in changed]
 
     def fill_demo_complaints(self, fill) -> int:
@@ -443,7 +481,7 @@ class TicketStore:
             else:
                 changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
     def attachment_bytes(self) -> int:
@@ -477,13 +515,13 @@ class TicketStore:
             raise
 
     def save(self, t: Ticket) -> None:
-        self._write(lambda: self.db.upsert_tickets([self._row(t)]))
+        self._write(lambda: self.db.upsert_tickets([self._row(t)]), [t.id])
 
     def add_feedback(self, t: Ticket, helpful: bool, comment: str, event_text: str) -> Ticket:
         t.feedback = Feedback(helpful=helpful, comment=comment)
         t.updated_at = now()
         t.events.append(Event(at=t.updated_at, type="feedback", text=event_text))
-        self._write(lambda: self.db.add_feedback(self._row(t), helpful, comment))
+        self._write(lambda: self.db.add_feedback(self._row(t), helpful, comment), [t.id], keep=True)
         return t
 
     def add_escalation(self, t: Ticket, reason: str, note: str, event_text: str) -> Ticket:
@@ -491,18 +529,56 @@ class TicketStore:
         self.set_status(t, "escalated", t.escalation.at)
         t.updated_at = t.escalation.at
         t.events.append(Event(at=t.updated_at, type="escalated", text=event_text))
-        self._write(lambda: self.db.add_escalation(self._row(t), t.escalation.tier, reason, note, t.escalation.at))
+        esc = t.escalation
+        self._write(lambda: self.db.add_escalation(self._row(t), esc.tier, reason, note, esc.at), [t.id], keep=True)
         return t
 
-    def _write(self, fn) -> None:
+    def _write(self, fn, ids=(), keep: bool = False) -> None:
+        """Run one database write. ids: the tickets it writes. If it fails, the app keeps serving from memory,
+        the ids are remembered and their current rows written again before the next write (keep=True keeps fn
+        itself too, for a write that also adds a row to another table). db_error stays set until every failed
+        write has gone through."""
         if self.db is None:
             return
-        try:
-            fn()
-            self.db_error = ""
-        except Exception as e:  # noqa: BLE001 - keep serving from memory, report on /health
-            self.db_error = f"last write failed: {_short(e)}"
-            log.error("database write failed: %s", _short(e))
+        with self._write_lock:
+            self._retry_failed()
+            try:
+                fn()
+            except Exception as e:  # noqa: BLE001 - keep serving from memory, report on /health
+                self._unsaved.update(ids)
+                if keep:
+                    self._redo.append(fn)
+                self._failed(e)
+                return
+            self._unsaved.difference_update(ids)  # just written with the current row
+            if not self._unsaved and not self._redo:
+                self.db_error = ""
+
+    def _retry_failed(self) -> None:
+        if self._redo:
+            pending, self._redo = self._redo, []
+            for i, fn in enumerate(pending):
+                try:
+                    fn()
+                except Exception as e:  # noqa: BLE001
+                    self._redo = pending[i:]
+                    self._failed(e)
+                    return
+        if self._unsaved:
+            rows = [self._row(self._tickets[i]) for i in sorted(self._unsaved) if i in self._tickets]
+            try:
+                if rows:
+                    self.db.upsert_tickets(rows)
+            except Exception as e:  # noqa: BLE001
+                self._failed(e)
+                return
+            log.info("wrote %d tickets whose earlier write had failed", len(rows))
+            self._unsaved.clear()
+
+    def _failed(self, e: Exception) -> None:
+        self.db_error = f"last write failed: {_short(e)}"
+        log.error("database write failed (%d tickets and %d other writes wait for a retry): %s",
+                  len(self._unsaved), len(self._redo), _short(e))
 
     @staticmethod
     def _row(t: Ticket) -> dict:
@@ -589,6 +665,14 @@ class TicketCreate(_PeopleChecks):
     opened_by: str = Field(max_length=40)
     assigned_to: str = Field(default="", max_length=40)
 
+    @field_validator("text")
+    @classmethod
+    def _text(cls, v):
+        # spaces and line breaks alone pass min_length but leave no text (and no subject) to work with
+        if not v.strip():
+            raise ValueError("text: empty")
+        return v
+
     @model_validator(mode="after")
     def _opener_and_handler(self):
         if not self.opened_by:
@@ -619,6 +703,14 @@ class TicketUpdate(_PeopleChecks):
     # an optional note that goes with a status change: what the customer was asked for (pending), why the
     # ticket was opened again (from resolved). Saved as a work note.
     status_note: Optional[str] = Field(default=None, max_length=2000)
+
+    @field_validator("status")
+    @classmethod
+    def _not_escalated(cls, v):
+        # an escalation needs its reason and Tier 2 record, which only the escalate endpoint writes
+        if v == "escalated":
+            raise ValueError('status "escalated" is not set here: use POST /tickets/{id}/escalate with a reason')
+        return v
 
     @field_validator("resolved_by")
     @classmethod
@@ -677,8 +769,17 @@ class EscalateIn(BaseModel):
     note: str = Field(default="", max_length=1000)
 
 
+def _latest(value):
+    """The latest datetime inside a ticket dump (shift_demo_to)."""
+    if isinstance(value, datetime):
+        return value
+    items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    found = [x for x in (_latest(v) for v in items) if x is not None]
+    return max(found, default=None)
+
+
 def _shift(value, delta):
-    """Every datetime inside a ticket dump, moved by delta (place_demo_at_risk)."""
+    """Every datetime inside a ticket dump, moved by delta (shift_demo_to, place_demo_at_risk)."""
     if isinstance(value, datetime):
         return value + delta
     if isinstance(value, dict):

@@ -2,6 +2,8 @@
 
 Counted 24/7 in calendar time and paused while the ticket waits on the customer (status "pending").
 First response = the first time the ticket leaves "new". Resolution = the move to "resolved".
+A ticket that is opened again after it was resolved: the time it sat resolved is not counted either, so the
+resolution clock goes on from where it stopped (reopening cancels the resolution time, docs/DASHBOARD_SPEC.md).
 """
 from datetime import datetime
 from typing import Optional
@@ -22,7 +24,8 @@ def set_targets(targets: dict) -> None:
     by the current targets too: the dashboard recalculates its history."""
     TARGETS.clear()
     TARGETS.update({u: (int(r), int(s)) for u, (r, s) in targets.items()})
-PAUSED = {"pending"}
+PAUSED = {"pending"}  # the clock is shown as paused (waiting on the customer)
+NOT_COUNTED = PAUSED | {"resolved"}  # time in these statuses is left out of the minutes used
 
 
 def _get(step, key):
@@ -30,14 +33,15 @@ def _get(step, key):
 
 
 def active_minutes(history, start: datetime, end: datetime) -> float:
-    """Minutes between start and end, minus the time the ticket spent in a paused status.
+    """Minutes between start and end, minus the time the ticket spent in a paused status or resolved (a ticket
+    opened again after it was resolved).
     history: status changes in time order, each with status and at (dicts or objects)."""
     if end <= start:
         return 0.0
     steps = sorted(history, key=lambda s: _get(s, "at"))
     paused = 0.0
     for i, s in enumerate(steps):
-        if _get(s, "status") not in PAUSED:
+        if _get(s, "status") not in NOT_COUNTED:
             continue
         a = max(_get(s, "at"), start)
         b = min(_get(steps[i + 1], "at") if i + 1 < len(steps) else end, end)

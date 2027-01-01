@@ -38,6 +38,10 @@ class ModelError(RuntimeError):
     """The model could not answer (network, quota, bad output). The ticket stays unanalyzed."""
 
 
+class ModelCapReached(ModelError):
+    """This server's daily call cap (MAX_MODEL_CALLS_PER_DAY) is used up; calls work again the next UTC day."""
+
+
 class Provider(Protocol):
     name: str
     real: bool
@@ -77,7 +81,7 @@ class GeminiProvider:
         if day != self._day:
             self._day, self._calls = day, 0
         if self._calls >= self.max_per_day:
-            raise ModelError("daily model call cap reached (MAX_MODEL_CALLS_PER_DAY)")
+            raise ModelCapReached("daily model call cap reached (MAX_MODEL_CALLS_PER_DAY)")
         self._calls += 1
 
     def _post(self, path: str, body: dict, delays: tuple[int, ...] = (2, 5, 12, 25)) -> dict:

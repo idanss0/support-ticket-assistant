@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 import os
 import threading
 import time
+from collections import deque
 from pathlib import Path
 from datetime import date, datetime, timedelta
 from typing import Optional
@@ -26,7 +27,7 @@ from .dashboard import Filters, build as build_dashboard, il_day, matches, with_
 from .db import open_database
 from .evaluation import is_evaluation
 from .kb import HEB, get_kb, tokenize
-from .llm import ModelError, get_provider
+from .llm import ModelCapReached, ModelError, get_provider
 from .rag import Analysis, Pipeline
 from .gaps import GapAdvisor, build as build_gaps
 from .reply_outcome import demo_outcome_for, outcome_of
@@ -62,6 +63,10 @@ if os.getenv("SEED_DEMO_TICKETS") == "1":  # dev only: the dashboard's demo hist
     if _n := store.add_demo(_demo_tickets(now())):
         log.info("added %d demo tickets", _n)
 if any(t.demo for t in store.list()):  # demo history saved before resolutions existed
+    # the history was generated on the day it was seeded: move it so its newest activity is now, or the default
+    # 30-day dashboard slowly empties (app/tickets.py shift_demo_to)
+    if _d := store.shift_demo_to(now()):
+        log.info("moved the demo history forward by %s", _d)
     from .demo import resolution_for as _demo_resolution
     if _n := store.fill_demo_resolutions(_demo_resolution):
         log.info("documented a resolution on %d resolved demo tickets", _n)
@@ -87,6 +92,35 @@ MIN_RESOLUTION = 10  # characters: "בוצע" is not a resolution another agent 
 
 ANSWER_STATUS_HE = {"answered": "נענתה מהמסמכים", "partial": "תשובה חלקית", "not_in_docs": "אין תשובה במסמכים",
                     "needs_more_info": "חסר מידע מהלקוח", "clinical": "שאלה קלינית"}
+
+
+class _PerMinute:
+    """At most `limit` calls in any 60 seconds (the same pattern as the template fill, app/reply_templates.py).
+    The demo has no sign-in, so this keeps anonymous requests from using up the daily model cap."""
+
+    def __init__(self, limit: int) -> None:
+        self.limit = limit
+        self._calls: deque = deque()
+        self._lock = threading.Lock()
+
+    def allow(self) -> bool:
+        t = time.monotonic()
+        with self._lock:
+            while self._calls and t - self._calls[0] > 60:
+                self._calls.popleft()
+            if len(self._calls) >= self.limit:
+                return False
+            self._calls.append(t)
+            return True
+
+
+SEARCHES_PER_MINUTE = 20  # knowledge base searches in auto mode (one embedding call each); over it: keywords only
+REANALYZE_PER_MINUTE = 5  # "analyze again" on a ticket (several model calls each); over it: 429
+_search_limit = _PerMinute(SEARCHES_PER_MINUTE)
+_reanalyze_limit = _PerMinute(REANALYZE_PER_MINUTE)
+MODEL_BUSY_HE = "המודל לא זמין כרגע. אפשר לנסות שוב בעוד דקה."
+MODEL_CAP_HE = "הגענו למכסת הקריאות היומית למודל, ולכן הפנייה לא נותחה. אפשר לנתח אותה שוב מחר."
+REANALYZE_LIMIT_HE = "נשלחו יותר מדי בקשות ניתוח בדקה האחרונה. אפשר לנסות שוב בעוד דקה."
 
 
 def _model_connected() -> bool:
@@ -308,7 +342,7 @@ def analyze_ticket(t: Ticket, force: bool = False) -> Ticket:
             store.touch(t, "analyzed", note)
         except ModelError as e:
             log.warning("analysis failed for %s: %s", t.id, e)
-            t.analysis_error = "המודל לא זמין כרגע. אפשר לנסות שוב בעוד דקה."
+            t.analysis_error = MODEL_CAP_HE if isinstance(e, ModelCapReached) else MODEL_BUSY_HE
             t.updated_at = now()
             store.save(t)
     return t
@@ -359,7 +393,9 @@ def health() -> dict:
     return {"status": "ok", "version": app.version, "model_connected": _model_connected(),
             "model": pipeline.provider.name if pipeline else None,
             "index_ready": bool(pipeline and pipeline.index.matrix is not None),
-            "storage": store.storage, "storage_error": store.db_error or registry.db_error or templates.db_error or None,
+            # only whether a database write or load failed: the error text (host, port) stays in the server log,
+            # because this endpoint is public
+            "storage": store.storage, "storage_error": bool(store.db_error or registry.db_error or templates.db_error),
             "admin_key_set": bool(gate.key())}
 
 
@@ -511,6 +547,7 @@ def create_ticket(body: TicketCreate) -> Ticket:
     # The code's warning-word net runs first, so a ticket that says a patient was hurt is flagged even when the
     # model is off or its call fails. A successful analysis replaces this with the model's facts plus the same net.
     _set_complaint(t, complaints.assess({}, t.text), now())
+    store.save(t)  # analyze_ticket saves only when it runs; with the model off the flag must still reach the database
     return analyze_ticket(t)
 
 
@@ -539,6 +576,8 @@ def reanalyze(tid: str) -> Ticket:
     t = _get(tid)
     if t.demo:
         raise HTTPException(400, "demo ticket: not sent to the model")
+    if not _reanalyze_limit.allow():
+        raise HTTPException(429, REANALYZE_LIMIT_HE)
     return analyze_ticket(t, force=True)
 
 
@@ -928,7 +967,8 @@ def kb_search(q: str = Query(min_length=2, max_length=300), limit: int = Query(d
     Hybrid search covers the English documents the AI answers from; for a Hebrew query the Hebrew customer
     guides that match its words (up to 3) come first."""
     kb = get_kb()
-    if pipeline is not None and mode == "auto" and lang != "he":
+    # over the per-minute limit, auto falls back to keywords without an error (the results stay useful)
+    if pipeline is not None and mode == "auto" and lang != "he" and _search_limit.allow():
         try:
             mq = phi.masked(q)  # the query is embedded by the model; an agent may paste ticket text into it
             hits = pipeline.retrieve(mq, extra_keyword_query=mq, k=limit if not customer else 20)
