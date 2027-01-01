@@ -161,3 +161,57 @@ def test_health_hides_the_database_error_text(monkeypatch):
     assert "db.example" in s.db_error  # the detail is kept for the log
     h = client.get("/health").json()
     assert h["storage_error"] is True and "db.example" not in str(h) and "5432" not in str(h)
+
+
+# ---------- 19: per-minute limits on model-backed endpoints, and a clear daily-cap message ----------
+
+class _FakePipeline:
+    def __init__(self, error=None):
+        self.error, self.retrieves, self.analyses = error, 0, 0
+
+    def retrieve(self, q, extra_keyword_query="", k=6):
+        self.retrieves += 1
+        return []
+
+    def analyze(self, text, language, version):
+        self.analyses += 1
+        raise self.error
+
+
+def test_auto_search_falls_back_to_keywords_over_the_per_minute_limit(monkeypatch):
+    p = _FakePipeline()
+    monkeypatch.setattr(main, "pipeline", p)
+    monkeypatch.setattr(main, "_search_limit", main._PerMinute(2))
+    modes = [client.get("/kb/search", params={"q": "AQ-104 association rejected"}).json()["mode"] for _ in range(4)]
+    assert modes == ["hybrid", "hybrid", "keyword", "keyword"] and p.retrieves == 2
+    r = client.get("/kb/search", params={"q": "AQ-104 association rejected"})
+    assert r.status_code == 200 and r.json()["results"]  # keyword results, no error
+
+
+def test_reanalyze_is_limited_per_minute_with_a_hebrew_429(monkeypatch):
+    from app.llm import ModelError
+    tid = _new_ticket()["id"]
+    p = _FakePipeline(ModelError("HTTP 503: overloaded"))
+    monkeypatch.setattr(main, "pipeline", p)
+    monkeypatch.setattr(main, "_reanalyze_limit", main._PerMinute(2))
+    assert [client.post(f"/tickets/{tid}/analyze").status_code for _ in range(2)] == [200, 200]
+    r = client.post(f"/tickets/{tid}/analyze")
+    assert r.status_code == 429 and r.json()["detail"] == main.REANALYZE_LIMIT_HE and p.analyses == 2
+
+
+def test_daily_cap_gives_its_own_message(monkeypatch):
+    from app.llm import GeminiProvider, ModelCapReached, ModelError
+    g = GeminiProvider("not-a-real-key")
+    g.max_per_day = 0
+    try:
+        g._count_call()
+        raise AssertionError("no cap error")
+    except ModelCapReached as e:
+        assert isinstance(e, ModelError)  # every existing `except ModelError` still catches it
+    tid = _new_ticket()["id"]
+    monkeypatch.setattr(main, "pipeline", _FakePipeline(ModelCapReached("daily model call cap reached")))
+    monkeypatch.setattr(main, "_reanalyze_limit", main._PerMinute(5))
+    t = client.post(f"/tickets/{tid}/analyze").json()
+    assert t["analysis_error"] == main.MODEL_CAP_HE and "מחר" in t["analysis_error"]
+    monkeypatch.setattr(main, "pipeline", _FakePipeline(ModelError("HTTP 503: overloaded")))
+    assert client.post(f"/tickets/{tid}/analyze").json()["analysis_error"] == main.MODEL_BUSY_HE
