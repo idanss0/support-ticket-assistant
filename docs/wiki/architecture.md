@@ -13,11 +13,12 @@ frontend (static SPA)  --HTTP-->  backend (FastAPI)
 
 ## Flow for one ticket
 1. **Classify** (`rag.Pipeline.classify`): Gemini returns JSON with a fixed schema: category (8 values),
-   urgency (severity table, guide section 12.2), an English search query, and a one-line reason.
+   the facts behind urgency, an English search query, the manual sections it picks, and a one-line reason.
+   Urgency itself is computed in code from those facts by the guide's severity table (`urgency_from_facts`).
 2. **Retrieve** (`rag.Pipeline.retrieve`): the English query is embedded and compared with the 156 chunk
    vectors (cosine). BM25 runs on the English query and on the original ticket text. The three rankings are
-   merged with reciprocal rank fusion; the top 6 chunks go on.
-3. **Answer** (`rag.Pipeline.draft_answer`): Gemini gets only those 6 chunks, numbered [c1]..[c6], and must
+   merged with reciprocal rank fusion; the top 6 chunks go on, plus the first chunk of each section classify picked.
+3. **Answer** (`rag.Pipeline.draft_answer`): Gemini gets only those chunks, numbered [c1]..[c6], and must
    answer in the ticket's language, mark each statement with its chunk id, and return a status.
    The server replaces the markers with document + page from the chunk metadata.
 4. **Route**: clinical_question gets a fixed reply (to the physician) and no answer call; not_in_docs suggests
@@ -131,7 +132,7 @@ Screens (ideas taken from Zendesk and Jira, not a copy):
   fields (on a phone it comes first, in two columns); the subject edits in place; files under the ticket text;
   one "פעילות" stream with the work notes and the history, filtered הכל / הערות / היסטוריה.
 - New ticket: subject, description and a file picker; the files go up one by one after the ticket is saved.
-- Inbox: a table from 1000px wide (number, subject with requester, urgency, status, SLA, handler, updated), cards
+- Inbox: a table from 1280px wide (8 columns, with the opened date since Dec 19), cards
   below; an SLA badge on open tickets; sort by last update and by closest to an SLA breach.
 
 ## Patient details hidden before the model (2026-12-18)

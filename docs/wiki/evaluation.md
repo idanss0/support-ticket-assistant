@@ -786,3 +786,23 @@ Held-out set (8, not seen while tuning):
 - Flag rate: 16 of 26 (expected 16) and 5 of 8 (expected 5). Possibly reportable 10 of 26 (expected 7).
 - Limits: one run of a non-deterministic model; 8 held-out tickets is a small sample, so 8 of 8 means "no
   problems seen", not a measured accuracy.
+
+## Fresh set F01-F15: one run on the final version (pending)
+
+Written 2026-12-27 by a separate blind Claude writer after the last fix; labels confirmed by Idan before any run.
+Run once on dev with ANALYZE_FRESH_ON_START=1 and HOLDOUT_VERSION=4.2.3, scored with
+`python scripts/eval.py --set fresh --from-log logs.txt`, no fixes after. Scoring plan agreed with Idan (2027-01-01):
+metrics from the log (category, urgency, routing, retrieval, citations, seconds), F06's complaint level against its
+confirmed label, and the content of all 15 answers checked by hand against `answer_should` (check done by Claude,
+table approved by Idan). Labels unchanged: if F06 is routed as a clinical question, the category counts as
+acceptable and the routing as wrong.
+
+| Metric | Result |
+|---|---|
+| Answer vs escalate correct | {X} |
+| Cites an expected page | {X} |
+| Urgency exact | {X} |
+| F06 complaint flag as labeled | {X} |
+| Answer content matches the label (Claude's check, approved by Idan) | {X} |
+| Seconds per analysis, median / max (model pacing included, index warm-up excluded) | {X} / {X} |
+
