@@ -208,6 +208,11 @@ class TicketStore:
         self.db = db
         self.storage = "database" if db else "memory"
         self.db_error = ""  # last write error, shown on /health
+        # tickets whose last write failed: written again (their current row) before the next write, and
+        # writes of other tables (feedback, escalation, demo history) kept whole, until the database takes them
+        self._unsaved: set[str] = set()
+        self._redo: list = []
+        self._write_lock = threading.RLock()
 
     # ---------- start ----------
 
@@ -260,7 +265,7 @@ class TicketStore:
                 _apply_seed_people(t, s)
                 changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
     def backfill_status_history(self) -> int:
@@ -279,7 +284,7 @@ class TicketStore:
                     t.resolved_at = t.updated_at
             changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
     def backfill_versions(self) -> int:
@@ -294,7 +299,7 @@ class TicketStore:
                 t.product_version = v
                 changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
     def site_versions(self) -> dict[str, str]:
@@ -318,7 +323,8 @@ class TicketStore:
                                                 [(t.id, t.feedback.helpful, t.resolved_at) for t in tickets
                                                  if t.feedback.helpful is not None],
                                                 [(t.id, t.escalation.tier, t.escalation.reason, t.escalation.note,
-                                                  t.escalation.at) for t in tickets if t.escalation]))
+                                                  t.escalation.at) for t in tickets if t.escalation]),
+                    [t.id for t in tickets], keep=True)
         return len(tickets)
 
     def _max_number(self) -> int:
@@ -401,7 +407,7 @@ class TicketStore:
                 t.resolved_by = t.assigned_to
                 changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
     def fill_demo_reply_outcomes(self, fill) -> int:
@@ -414,7 +420,7 @@ class TicketStore:
                 if t.reply_outcome is not None:
                     changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
     def place_demo_at_risk(self, shifts) -> "list[str]":
@@ -428,7 +434,7 @@ class TicketStore:
             self._tickets[t.id] = moved
             changed.append(moved)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return [t.id for t in changed]
 
     def fill_demo_complaints(self, fill) -> int:
@@ -455,7 +461,7 @@ class TicketStore:
             else:
                 changed.append(t)
         if changed:
-            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]))
+            self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
     def attachment_bytes(self) -> int:
@@ -489,13 +495,13 @@ class TicketStore:
             raise
 
     def save(self, t: Ticket) -> None:
-        self._write(lambda: self.db.upsert_tickets([self._row(t)]))
+        self._write(lambda: self.db.upsert_tickets([self._row(t)]), [t.id])
 
     def add_feedback(self, t: Ticket, helpful: bool, comment: str, event_text: str) -> Ticket:
         t.feedback = Feedback(helpful=helpful, comment=comment)
         t.updated_at = now()
         t.events.append(Event(at=t.updated_at, type="feedback", text=event_text))
-        self._write(lambda: self.db.add_feedback(self._row(t), helpful, comment))
+        self._write(lambda: self.db.add_feedback(self._row(t), helpful, comment), [t.id], keep=True)
         return t
 
     def add_escalation(self, t: Ticket, reason: str, note: str, event_text: str) -> Ticket:
@@ -503,18 +509,56 @@ class TicketStore:
         self.set_status(t, "escalated", t.escalation.at)
         t.updated_at = t.escalation.at
         t.events.append(Event(at=t.updated_at, type="escalated", text=event_text))
-        self._write(lambda: self.db.add_escalation(self._row(t), t.escalation.tier, reason, note, t.escalation.at))
+        esc = t.escalation
+        self._write(lambda: self.db.add_escalation(self._row(t), esc.tier, reason, note, esc.at), [t.id], keep=True)
         return t
 
-    def _write(self, fn) -> None:
+    def _write(self, fn, ids=(), keep: bool = False) -> None:
+        """Run one database write. ids: the tickets it writes. If it fails, the app keeps serving from memory,
+        the ids are remembered and their current rows written again before the next write (keep=True keeps fn
+        itself too, for a write that also adds a row to another table). db_error stays set until every failed
+        write has gone through."""
         if self.db is None:
             return
-        try:
-            fn()
-            self.db_error = ""
-        except Exception as e:  # noqa: BLE001 - keep serving from memory, report on /health
-            self.db_error = f"last write failed: {_short(e)}"
-            log.error("database write failed: %s", _short(e))
+        with self._write_lock:
+            self._retry_failed()
+            try:
+                fn()
+            except Exception as e:  # noqa: BLE001 - keep serving from memory, report on /health
+                self._unsaved.update(ids)
+                if keep:
+                    self._redo.append(fn)
+                self._failed(e)
+                return
+            self._unsaved.difference_update(ids)  # just written with the current row
+            if not self._unsaved and not self._redo:
+                self.db_error = ""
+
+    def _retry_failed(self) -> None:
+        if self._redo:
+            pending, self._redo = self._redo, []
+            for i, fn in enumerate(pending):
+                try:
+                    fn()
+                except Exception as e:  # noqa: BLE001
+                    self._redo = pending[i:]
+                    self._failed(e)
+                    return
+        if self._unsaved:
+            rows = [self._row(self._tickets[i]) for i in sorted(self._unsaved) if i in self._tickets]
+            try:
+                if rows:
+                    self.db.upsert_tickets(rows)
+            except Exception as e:  # noqa: BLE001
+                self._failed(e)
+                return
+            log.info("wrote %d tickets whose earlier write had failed", len(rows))
+            self._unsaved.clear()
+
+    def _failed(self, e: Exception) -> None:
+        self.db_error = f"last write failed: {_short(e)}"
+        log.error("database write failed (%d tickets and %d other writes wait for a retry): %s",
+                  len(self._unsaved), len(self._redo), _short(e))
 
     @staticmethod
     def _row(t: Ticket) -> dict:

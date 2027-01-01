@@ -100,3 +100,52 @@ def test_complaint_flag_from_create_is_written_with_the_model_off(monkeypatch):
     assert t["complaint_ai"]["level"] != "none"
     assert db.rows[t["id"]]["complaint_ai"]["level"] == t["complaint_ai"]["level"]
     assert any(e["type"] == "complaint_flag" for e in db.rows[t["id"]]["events"])
+
+
+# ---------- 26: a failed write is retried, and reported until it goes through ----------
+
+def test_a_failed_ticket_write_is_retried_on_the_next_write(monkeypatch):
+    db = _FakeDB()
+    s = _store_with(db, monkeypatch)
+    db.fail_next = 1
+    lost = s.create("This ticket's first write fails", opened_by="dana", product_version="4.2.3").model_dump()
+    assert lost["id"] not in db.rows and s.db_error
+    assert client.get("/health").json()["storage_error"]
+    client.patch("/tickets/T02", json={"subject": "Any later write 1"})
+    assert db.rows[lost["id"]]["text"] == "This ticket's first write fails"
+    assert db.rows["T02"]["subject"] == "Any later write 1"
+    assert s.db_error == "" and client.get("/health").json()["storage_error"] is None
+
+
+def test_the_error_stays_while_the_retry_keeps_failing(monkeypatch):
+    db = _FakeDB()
+    s = _store_with(db, monkeypatch)
+    db.fail_next = 2  # the ticket's own write, then its retry on the next write
+    lost = s.create("This ticket waits for two writes", opened_by="dana", product_version="4.2.3").model_dump()
+    client.patch("/tickets/T04", json={"subject": "Any later write 2"})  # the retry fails, the patch is written
+    assert db.rows["T04"]["subject"] == "Any later write 2" and lost["id"] not in db.rows
+    assert s.db_error  # still one ticket missing from the database
+    client.patch("/tickets/T04", json={"subject": "Any later write 3"})
+    assert lost["id"] in db.rows and s.db_error == ""
+
+
+def test_a_failed_escalation_write_is_redone_with_its_record(monkeypatch):
+    calls = []
+
+    class DB(_FakeDB):
+        def add_escalation(self, row, tier, reason, note, at):
+            self.writes += 1
+            if self.fail_next:
+                self.fail_next -= 1
+                raise ConnectionError("connection lost")
+            calls.append((row["id"], reason))
+            self.rows[row["id"]] = dict(row)
+
+    db = DB()
+    s = _store_with(db, monkeypatch)
+    tid = _new_ticket()["id"]
+    db.fail_next = 1
+    client.post(f"/tickets/{tid}/escalate", json={"reason": "bug_suspected"})
+    assert calls == [] and s.db_error
+    client.patch(f"/tickets/{tid}", json={"subject": "Any later write"})
+    assert calls == [(tid, "bug_suspected")] and db.rows[tid]["status"] == "escalated" and s.db_error == ""
