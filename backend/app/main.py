@@ -63,6 +63,10 @@ if os.getenv("SEED_DEMO_TICKETS") == "1":  # dev only: the dashboard's demo hist
     if _n := store.add_demo(_demo_tickets(now())):
         log.info("added %d demo tickets", _n)
 if any(t.demo for t in store.list()):  # demo history saved before resolutions existed
+    # the history was generated on the day it was seeded: move it so its newest activity is now, or the default
+    # 30-day dashboard slowly empties (app/tickets.py shift_demo_to)
+    if _d := store.shift_demo_to(now()):
+        log.info("moved the demo history forward by %s", _d)
     from .demo import resolution_for as _demo_resolution
     if _n := store.fill_demo_resolutions(_demo_resolution):
         log.info("documented a resolution on %d resolved demo tickets", _n)

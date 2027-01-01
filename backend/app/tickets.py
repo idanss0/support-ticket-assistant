@@ -423,6 +423,26 @@ class TicketStore:
             self._write(lambda: self.db.upsert_tickets([self._row(t) for t in changed]), [t.id for t in changed])
         return len(changed)
 
+    def shift_demo_to(self, at: datetime) -> timedelta:
+        """Move every time on every demo ticket by the same delta, so the newest demo activity is at `at` (run on
+        each start). The history is generated once, when it is seeded; without this it ages, and the default
+        30-day dashboard empties and its SLA share falls day by day. Gaps between steps stay as they were, so
+        every count and SLA result is the same as on the day it was seeded. Saved like place_demo_at_risk.
+        Returns the delta (zero when the history is already current, within a minute, or there is none)."""
+        with self._lock:
+            demo = [t for t in self._tickets.values() if t.demo]
+            if not demo:
+                return timedelta(0)
+            dumps = [t.model_dump() for t in demo]
+            delta = at - max(_latest(d) for d in dumps)
+            if delta < timedelta(minutes=1):
+                return timedelta(0)
+            moved = [Ticket.model_validate(_shift(d, delta)) for d in dumps]
+            for t in moved:
+                self._tickets[t.id] = t
+        self._write(lambda: self.db.upsert_tickets([self._row(t) for t in moved]), [t.id for t in moved])
+        return delta
+
     def place_demo_at_risk(self, shifts) -> "list[str]":
         """Move every time on a few demo tickets by the same delta (app/team.py demo_at_risk_shifts), so their
         SLA clock sits near its target now. Gaps between steps stay as they were. Demo tickets only."""
@@ -749,8 +769,17 @@ class EscalateIn(BaseModel):
     note: str = Field(default="", max_length=1000)
 
 
+def _latest(value):
+    """The latest datetime inside a ticket dump (shift_demo_to)."""
+    if isinstance(value, datetime):
+        return value
+    items = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    found = [x for x in (_latest(v) for v in items) if x is not None]
+    return max(found, default=None)
+
+
 def _shift(value, delta):
-    """Every datetime inside a ticket dump, moved by delta (place_demo_at_risk)."""
+    """Every datetime inside a ticket dump, moved by delta (shift_demo_to, place_demo_at_risk)."""
     if isinstance(value, datetime):
         return value + delta
     if isinstance(value, dict):

@@ -215,3 +215,65 @@ def test_daily_cap_gives_its_own_message(monkeypatch):
     assert t["analysis_error"] == main.MODEL_CAP_HE and "מחר" in t["analysis_error"]
     monkeypatch.setattr(main, "pipeline", _FakePipeline(ModelError("HTTP 503: overloaded")))
     assert client.post(f"/tickets/{tid}/analyze").json()["analysis_error"] == main.MODEL_BUSY_HE
+
+
+# ---------- 16: the demo history moves with the clock ----------
+
+class _DemoDB:
+    """Keeps ticket rows plus the feedback and escalation rows, and loads them back the way db.py does."""
+
+    def __init__(self):
+        self.rows, self.feedback, self.escalations = {}, {}, {}
+
+    def load_tickets(self):
+        return [r | {"feedback": self.feedback.get(i, {}), "escalation": self.escalations.get(i)}
+                for i, r in self.rows.items()]
+
+    def upsert_tickets(self, rows):
+        for r in rows:
+            self.rows[r["id"]] = dict(r)
+
+    def insert_demo(self, rows, feedback, escalations):
+        self.upsert_tickets(rows)
+        self.feedback.update({i: {"helpful": h, "comment": ""} for i, h, _ in feedback})
+        self.escalations.update({i: {"tier": tier, "reason": r, "note": n, "at": at} for i, tier, r, n, at in escalations})
+
+
+def _start(db, at):
+    """What main.py does with the demo history on a start, with the clock at `at`."""
+    from app.demo import generate
+    from app.team import demo_at_risk_shifts
+    s = TicketStore(db)
+    s.load(SEEDS)
+    s.add_demo(generate(at))
+    s.shift_demo_to(at)
+    s.place_demo_at_risk(demo_at_risk_shifts(s.list(), at))
+    return s
+
+
+def _numbers(s, at):
+    from app import complaints
+    from app.dashboard import Filters, build
+    demo = [t for t in s.list() if t.demo]
+    d = build(demo, Filters(), at, main._agents_out())
+    return d["total"], d["kpis"]["sla_pct"], d["kpis"]["open_now"], sum(1 for t in demo if complaints.flagged(t))
+
+
+def test_demo_history_keeps_the_default_30_days_full_after_a_restart_weeks_later():
+    from datetime import datetime, timedelta, timezone
+    seeded = datetime(2026, 12, 17, 10, 0, tzinfo=timezone.utc)
+    later = seeded + timedelta(days=20)
+    db = _DemoDB()
+    first = _numbers(_start(db, seeded), seeded)
+    assert first[3] > 0 and first[0] > 0  # flagged complaints: the same count after the move (checked below)
+    # without the shift the stored history ages: far fewer tickets in the default 30 days
+    aged = TicketStore(_DemoDB())
+    aged.db.rows, aged.db.feedback, aged.db.escalations = dict(db.rows), db.feedback, db.escalations
+    aged.load(SEEDS)
+    assert _numbers(aged, later)[0] < first[0] * 0.6
+    # a restart 20 days later loads the saved rows and moves them: the same numbers as on the day it was seeded
+    again = _start(db, later)
+    assert _numbers(again, later) == first
+    newest = max(t.updated_at for t in again.list() if t.demo)
+    assert newest <= later and later - newest < timedelta(days=1)
+    assert max(r["updated_at"] for r in db.rows.values() if r["demo"]) == newest  # saved, not only in memory
