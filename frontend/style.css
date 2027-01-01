@@ -388,15 +388,22 @@ svg.spark.rising rect.now { fill: var(--critical); }
 .ai-tile.reply-discarded strong { color: var(--critical); }
 select.reassign { font: inherit; font-size: .85rem; padding: 4px 6px; min-width: 160px; max-width: 220px; }
 .team-more { margin-top: 10px; }
-/* phone: the queues drop the clock-part and hospital columns (both are on the ticket) so time left and the handler fit */
+/* phone: each queue row is a small card (ticket on top, urgency or flag and time under it, the agent picker on its own
+   full-width line), so the picker shows the whole name; the clock-part and hospital columns are dropped (both are on the ticket) */
 @media (max-width: 720px) {
-  .team-table.queue th:nth-child(3), .team-table.queue td:nth-child(3),
-  .team-table.queue th:nth-child(5), .team-table.queue td:nth-child(5) { display: none; }
-  .team-table.queue td { white-space: normal; }
-  .team-table td.wrap { min-width: 96px; }
-  .team-table td, .team-table th { padding-inline: 5px; }
-  /* the picker takes the room left in the row, so its frame stays whole on a phone (long names are cut inside it) */
-  select.reassign { min-width: 0; width: 100%; max-width: 160px; text-overflow: ellipsis; }
+  .team-table.queue thead { display: none; }
+  .team-table.queue, .team-table.queue tbody { display: block; }
+  .team-table.queue tbody tr { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 10px;
+    padding: 10px 10px 12px; border-bottom: 1px solid var(--border); }
+  .team-table.queue td { border: 0; padding: 0; white-space: normal; min-width: 0; }
+  .team-table.queue td:nth-child(3), .team-table.queue td:nth-child(5) { display: none; }
+  .team-table.queue td:nth-child(1), .team-table.queue td:nth-child(6) { grid-column: 1 / -1; }
+  .team-table.queue tr.is-over td:first-child, .team-table.queue tr.is-soon td:first-child { box-shadow: none; }
+  .team-table.queue tr.is-over { box-shadow: inset -3px 0 0 var(--critical); }
+  .team-table.queue tr.is-soon { box-shadow: inset -3px 0 0 var(--medium); }
+  .team-table.queue td:nth-child(6) { display: flex; align-items: center; gap: 8px; }
+  .team-table.queue td:nth-child(6)::before { content: "\5DE\5E9\5D5\5D9\5DB\5EA\20\5DC"; /* "משויכת ל" as CSS escapes, so the label does not depend on the file encoding */ color: var(--muted); font-size: .8rem; flex: none; }
+  .team-table.queue select.reassign { flex: 1; min-width: 0; max-width: none; padding: 6px 8px; }
 }
 .sub-title { font-size: .92rem; margin: 14px 0 6px; }
 
