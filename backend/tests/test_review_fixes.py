@@ -64,3 +64,39 @@ def test_patch_refuses_status_escalated_and_points_to_the_escalate_endpoint():
     assert t["status"] == "new" and t["escalation"] is None
     r = client.post(f"/tickets/{tid}/escalate", json={"reason": "bug_suspected"})
     assert r.json()["status"] == "escalated" and r.json()["escalation"]["tier"] == 2
+
+
+# ---------- 21: the code's complaint flag is saved even with the model off ----------
+
+class _FakeDB:
+    """upsert_tickets keeps the last row per id; fail_next makes the next write raise once."""
+
+    def __init__(self):
+        self.rows, self.writes, self.fail_next = {}, 0, 0
+
+    def upsert_tickets(self, rows):
+        self.writes += 1
+        if self.fail_next:
+            self.fail_next -= 1
+            raise ConnectionError("server closed the connection unexpectedly (host db.example:5432)")
+        for r in rows:
+            self.rows[r["id"]] = dict(r)
+
+
+def _store_with(db, monkeypatch):
+    s = TicketStore(db)
+    for t in main.store.list():
+        s._tickets[t.id] = t
+    s._next = main.store._next
+    monkeypatch.setattr(main, "store", s)
+    return s
+
+
+def test_complaint_flag_from_create_is_written_with_the_model_off(monkeypatch):
+    assert main.pipeline is None  # the tests run with no key
+    db = _FakeDB()
+    _store_with(db, monkeypatch)
+    t = _new_ticket(text="The wrong patient's images were shown and the patient was injured")
+    assert t["complaint_ai"]["level"] != "none"
+    assert db.rows[t["id"]]["complaint_ai"]["level"] == t["complaint_ai"]["level"]
+    assert any(e["type"] == "complaint_flag" for e in db.rows[t["id"]]["events"])

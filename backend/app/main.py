@@ -490,6 +490,7 @@ def create_ticket(body: TicketCreate) -> Ticket:
     # The code's warning-word net runs first, so a ticket that says a patient was hurt is flagged even when the
     # model is off or its call fails. A successful analysis replaces this with the model's facts plus the same net.
     _set_complaint(t, complaints.assess({}, t.text), now())
+    store.save(t)  # analyze_ticket saves only when it runs; with the model off the flag must still reach the database
     return analyze_ticket(t)
 
 
