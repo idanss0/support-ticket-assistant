@@ -47,7 +47,10 @@ const agentName = (id) => (state.agents.find((a) => a.id === id) || {}).name || 
 const agentLabel = (a) => `${a.name} (דרג ${a.tier})${a.active === false ? " · לא פעיל/ה" : ""}`;
 const agentOptions = (keep = "") => Object.fromEntries(state.agents
   .filter((a) => a.active !== false || a.id === keep).map((a) => [a.id, agentLabel(a)]));
-const allAgentOptions = () => Object.fromEntries(state.agents.map((a) => [a.id, agentLabel(a)]));
+// The agent a "who did it" menu (closed by, note written by) starts on: the given one only while active, because the
+// server takes only active agents there. "" leaves the menu on "בחירת נציג/ה".
+const activeAgentOr = (id) => (id && state.agents.some((a) => a.id === id && a.active !== false) ? id : "");
+const allAgentOptions = () =>Object.fromEntries(state.agents.map((a) => [a.id, agentLabel(a)]));
 const VERSION_RE = /^\d{1,3}\.\d{1,3}\.\d{1,3}$/;
 const vkey = (v) => v.split(".").map(Number);
 const vcmp = (a, b) => { const x = vkey(a), y = vkey(b); return x[0] - y[0] || x[1] - y[1] || x[2] - y[2]; };
@@ -355,7 +358,7 @@ function themeSwitch() {
 // ---------- views ----------
 
 async function viewInbox(root) {
-  await metaReady;
+  await ensureMeta();
   const f = state.inboxFilters;
   const statsEl = h("div", { class: "stats" });
   const chipsEl = h("div", { class: "chips filter-chips" });
@@ -740,7 +743,7 @@ function lineChart(series) {
 }
 
 async function viewDashboard(root) {
-  await metaReady;
+  await ensureMeta();
   const f = state.dashFilters;
   const body = h("div", { class: "dash-body" }, loading());
   const rangeNote = h("p", { class: "muted" });
@@ -1083,7 +1086,7 @@ function teamStrip(c, onOpen) {
 }
 
 async function viewTeam(root) {
-  await metaReady;
+  await ensureMeta();
   const body = h("div", { class: "team-body" }, loading());
   mount(root,
     h("header", { class: "page-head" },
@@ -1264,23 +1267,31 @@ function ticketTabs(id, panels, counts = {}) {
 
 // A refresh after a change on the page (a note, a file, a status) keeps the agent where they were
 // on the page, instead of jumping back to the top behind a loading line.
-async function viewTicket(root, id, keepScroll = false) {
+// draft: the answer box's text when it had unsaved edits, so a refresh after another action keeps them.
+async function viewTicket(root, id, keepScroll = false, draft = null) {
   const y = window.scrollY;
+  // The agent may have moved to another page while this one was loading (a slow first load, a cold start, a
+  // synchronous analysis): checked after every await, so a late answer never draws over the page they went to.
+  const stillHere = () => decodeURIComponent(location.hash.replace(/^#\/ticket\//, "").split("?")[0]) === id;
   if (!keepScroll) root.replaceChildren(loading());
   let t;
   try {
-    await metaReady;
+    await ensureMeta();
+    if (!stillHere()) return;
     t = await api(`/tickets/${encodeURIComponent(id)}`);
   } catch (e) {
-    root.replaceChildren(errorBox(e, () => viewTicket(root, id)));
+    if (stillHere()) root.replaceChildren(errorBox(e, () => viewTicket(root, id)));
     return;
   }
-  // The agent may have moved to another page while this one was loading.
-  if (keepScroll && decodeURIComponent(location.hash.replace(/^#\/ticket\//, "").split("?")[0]) !== id) return;
-  const refresh = () => viewTicket(root, id, true);
+  if (!stillHere()) return;
+  // What the agent typed in the answer box and did not save yet (null when the box holds the saved draft).
+  const unsaved = () => (answer.value !== (t.answer || "") ? answer.value : null);
+  const refresh = () => viewTicket(root, id, true, unsaved());
+  // A new analysis writes a new draft, so it is the one refresh that does not keep the old edits.
   const reanalyze = async (e) => {
     if (e && e.target) { e.target.disabled = true; e.target.textContent = "מנתח..."; }
-    try { await api(`/tickets/${id}/analyze`, { method: "POST" }); refresh(); } catch (err) { toast(err.message, "err"); refresh(); }
+    const after = () => viewTicket(root, id, true);
+    try { await api(`/tickets/${id}/analyze`, { method: "POST" }); after(); } catch (err) { toast(err.message, "err"); refresh(); }
   };
   const patch = async (body, msg) => {
     try { await api(`/tickets/${id}`, { method: "PATCH", body }); toast(msg); refresh(); } catch (e) { toast(e.message, "err"); }
@@ -1288,11 +1299,15 @@ async function viewTicket(root, id, keepScroll = false) {
 
   // reply editor
   const answer = h("textarea", { class: "answer", rows: 9, dir: "auto", placeholder: "כאן כותבים את התשובה ללקוח. אפשר להוסיף קטעים מהמאגר בכפתור \"הוספה לתשובה\"." }, );
-  answer.value = t.answer || ""; syncDir(answer);
+  answer.value = t.answer || "";
+  // unsaved edits from before the refresh win over the saved draft (they are still unsaved: "שמירת טיוטה" saves them)
+  const keptDraft = draft !== null && draft !== answer.value;
+  if (keptDraft) answer.value = draft;
+  syncDir(answer);
   const terms = (t.related && t.related.terms) || [];
   const answerBox = h("div", { class: "answer-box" });
   const editBtn = h("button", { class: "btn", type: "button" });
-  let editing = !answer.value.trim();
+  let editing = !answer.value.trim() || keptDraft;
   const showAnswer = () => {
     editBtn.textContent = editing ? "תצוגת קריאה" : "עריכה";
     editBtn.hidden = !answer.value.trim() && editing;
@@ -1357,12 +1372,14 @@ async function viewTicket(root, id, keepScroll = false) {
       !value && h("option", { value: "", selected: true, disabled: true }, "טרם סווג"),
       Object.entries(labels).map(([v, txt]) => h("option", { value: v, selected: v === value }, txt)));
 
-  // Status: closing asks for the resolution, "waiting on customer" for what we wait for, reopening for why.
+  // Status: closing asks for the resolution, "waiting on customer" for what we wait for, reopening for why, and
+  // Tier 2 opens the same escalation dialog as the header button (the escalation record, never a bare status).
   // A cancelled dialog puts the select back on the current status.
   const statusSelect = h("select", { "aria-label": "סטטוס", onchange: (e) => {
     const to = e.target.value;
     const back = () => { e.target.value = t.status; };
-    if (to === "resolved") resolveDialog(t, refresh, back);
+    if (to === "escalated") escalateDialog(t, refresh, back);
+    else if (to === "resolved") resolveDialog(t, refresh, back, unsaved);
     else if (to === "pending") statusNoteDialog(t, to, "על מה מחכים מהלקוח?", "למשל: ביקשנו צילום מסך של הודעת השגיאה", refresh, back);
     else if (t.status === "resolved") statusNoteDialog(t, to, "למה הפנייה נפתחת מחדש?", "למשל: הלקוח דיווח שהתקלה חזרה", refresh, back);
     else patch({ status: to }, "נשמר");
@@ -1503,12 +1520,13 @@ async function viewTicket(root, id, keepScroll = false) {
         // who opened it is in the requester card below; this line keeps only when it came in
         h("p", { class: "muted small", title: fmtTime(t.created_at) }, `התקבלה ${timeAgo(t.created_at)}`)),
       h("div", { class: "head-buttons" },
-        t.status !== "resolved" && h("button", { class: "btn good", onclick: () => resolveDialog(t, refresh) }, "סימון כנפתרה"),
+        t.status !== "resolved" && h("button", { class: "btn good", onclick: () => resolveDialog(t, refresh, null, unsaved) }, "סימון כנפתרה"),
         t.status !== "escalated" && h("button", { class: "btn warn", onclick: () => escalateDialog(t, refresh) }, "העברה לדרג 2"))),
     t.escalation && h("div", { class: "notice warn" },
       h("strong", {}, `הועברה לדרג 2 · ${L.reason[t.escalation.reason]}`),
       t.escalation.note && h("p", { class: "prose", dir: "auto" }, t.escalation.note),
       h("small", { class: "muted" }, fmtTime(t.escalation.at))),
+    metaNotice(),
     complaintBox(t, refresh),
     t.category === "clinical_question" && h("p", { class: "notice warn" }, "שאלה קלינית לא נענית על ידי התמיכה. מעבירים לרופא המטפל."),
     t.status === "resolved" && resolutionNotice(t, refresh),
@@ -1857,14 +1875,17 @@ function activityStream(t) {
 }
 
 function activityCard(t, refresh) {
-  const who = t.assigned_to || t.opened_by;
+  // starts on the handler (else the opener) only while active: the server takes notes only from active agents
+  const who = activeAgentOr(t.assigned_to || t.opened_by);
   const by = h("select", { "aria-label": "נכתבה על ידי" },
-    Object.entries(agentOptions(who)).map(([v, txt]) => h("option", { value: v, selected: v === who }, txt)));
+    h("option", { value: "", disabled: true, selected: !who }, "בחירת נציג/ה"),
+    Object.entries(agentOptions()).map(([v, txt]) => h("option", { value: v, selected: v === who }, txt)));
   const text = h("textarea", { rows: 3, dir: "auto", maxlength: 2000,
     placeholder: "הערה פנימית: מה נבדק, מה נוסה, מה הלקוח אמר. לא נשלחת ללקוח." });
   const btn = h("button", { class: "btn primary" }, "הוספת הערה");
   btn.addEventListener("click", async () => {
     if (!text.value.trim()) { text.focus(); return; }
+    if (!by.value) { toast("מי כותב/ת את ההערה?", "err"); by.focus(); return; }
     btn.disabled = true;
     try {
       await api(`/tickets/${encodeURIComponent(t.id)}/notes`, { method: "POST", body: { by: by.value, text: text.value.trim() } });
@@ -2237,7 +2258,9 @@ function modal(title, body, onClose) {
 }
 
 // Close a ticket (or fix the documented resolution of a closed one): what fixed it, how, and who closed it.
-function resolveDialog(t, done, cancelled) {
+// unsaved (ticket page): the answer box's unsaved text, or null. A close saves it with the same request, so the
+// reply outcome is worked out from the draft as it stands, not from the last saved one.
+function resolveDialog(t, done, cancelled, unsaved = null) {
   const editing = t.status === "resolved";
   if (!editing && complaintFlagged(t) && !lastComplaintDecision(t)) { complaintBlocksClose(t, done, cancelled); return; }
   const text = h("textarea", { rows: 5, dir: "auto", maxlength: 2000,
@@ -2246,8 +2269,12 @@ function resolveDialog(t, done, cancelled) {
   const code = h("select", {}, h("option", { value: "", disabled: true, selected: !t.resolution_code }, "בחירת סוג פתרון"),
     Object.entries(state.resolutionCodes).map(([v, txt]) => h("option", { value: v, selected: v === t.resolution_code }, txt)));
   if (!t.resolution_code && t.category === "clinical_question") code.value = "referred";
-  const who = t.resolved_by || t.assigned_to || t.opened_by;
-  const by = h("select", {}, Object.entries(agentOptions(who)).map(([v, txt]) => h("option", { value: v, selected: v === who }, txt)));
+  // A fix of a documented resolution keeps its recorded closer (sent again only if changed). A close starts on the
+  // handler (else the opener) only while active: the server takes only active agents.
+  const keep = editing ? t.resolved_by : "";
+  const who = keep || activeAgentOr(t.assigned_to || t.opened_by);
+  const by = h("select", {}, h("option", { value: "", disabled: true, selected: !who }, "בחירת נציג/ה"),
+    Object.entries(agentOptions(keep)).map(([v, txt]) => h("option", { value: v, selected: v === who }, txt)));
   const err = h("p", { class: "field-error", role: "alert" });
   const count = h("span", { class: "muted small" });
   const upd = () => { const n = text.value.trim().length; count.textContent = n < MIN_RESOLUTION ? `עוד ${MIN_RESOLUTION - n} תווים לפחות` : ""; };
@@ -2257,11 +2284,16 @@ function resolveDialog(t, done, cancelled) {
   const submit = async () => {
     if (text.value.trim().length < MIN_RESOLUTION) { err.textContent = `צריך לתאר את הפתרון (לפחות ${MIN_RESOLUTION} תווים)`; text.focus(); return; }
     if (!code.value) { err.textContent = "צריך לבחור סוג פתרון"; code.focus(); return; }
+    if (!editing && !by.value) { err.textContent = "צריך לבחור מי סגר/ה את הפנייה"; by.focus(); return; }
     btn.disabled = true;
     try {
       const body = { resolution: text.value.trim(), resolution_code: code.value };
       if (by.value && by.value !== t.resolved_by) body.resolved_by = by.value;
-      if (!editing) body.status = "resolved";
+      if (!editing) {
+        body.status = "resolved";
+        const draft = unsaved ? unsaved() : null;
+        if (draft !== null) body.answer = draft;
+      }
       await api(`/tickets/${encodeURIComponent(t.id)}`, { method: "PATCH", body });
       m.done(); toast(editing ? "הפתרון עודכן" : "הפנייה נסגרה והפתרון נשמר"); done();
     } catch (e) { err.textContent = e.message; btn.disabled = false; }
@@ -2269,6 +2301,7 @@ function resolveDialog(t, done, cancelled) {
   btn.addEventListener("click", submit);
   const m = modal(editing ? `עריכת הפתרון של ${t.id}` : `סגירת ${t.id}`, [
     !editing && h("p", { class: "muted small" }, "הפתרון נשמר בפנייה ומופיע בפניות דומות בעתיד. הוא לא נשלח ללקוח."),
+    !editing && unsaved && unsaved() !== null && h("p", { class: "notice info small" }, "בטיוטת התשובה יש שינויים שלא נשמרו. הם יישמרו יחד עם הסגירה."),
     h("label", {}, "מה היה הפתרון", text, count),
     h("label", {}, "סוג הפתרון", code),
     h("label", {}, "נסגרה על ידי", by),
@@ -2311,9 +2344,10 @@ function resolutionNotice(t, refresh) {
       .filter(Boolean).join(" · ")));
 }
 
-function escalateDialog(t, done) {
+// cancelled: called when the dialog closes without an escalation (the status menu goes back).
+function escalateDialog(t, done, cancelled) {
   const root = document.getElementById("modal-root");
-  const close = () => root.replaceChildren();
+  const close = () => { root.replaceChildren(); if (cancelled) cancelled(); };
   const reasonSel = h("select", {}, Object.entries(L.reason).map(([v, txt]) => h("option", { value: v }, txt)));
   if (t.escalation_suggested) reasonSel.value = t.escalation_suggested;
   else if (t.category === "clinical_question") reasonSel.value = "clinical";
@@ -2322,7 +2356,7 @@ function escalateDialog(t, done) {
   const submit = async () => {
     try {
       await api(`/tickets/${t.id}/escalate`, { method: "POST", body: { reason: reasonSel.value, note: note.value } });
-      close(); toast("הפנייה הועברה לדרג 2"); done();
+      root.replaceChildren(); toast("הפנייה הועברה לדרג 2"); done();
     } catch (e) { toast(e.message, "err"); }
   };
   mount(root, h("div", { class: "overlay", onclick: (e) => { if (e.target === e.currentTarget) close(); } },
@@ -2336,7 +2370,7 @@ function escalateDialog(t, done) {
 }
 
 async function viewNew(root) {
-  await metaReady;
+  await ensureMeta();
   // Subject and description apart, as in any ticketing system. The subject is the ticket's title in the inbox.
   const subject = h("input", { type: "text", dir: "auto", required: true, minlength: 3, maxlength: 150,
     placeholder: "לדוגמה: תמונות מהאנגיו לא מגיעות ל-ArteriQ" });
@@ -2428,6 +2462,7 @@ async function viewNew(root) {
 
   mount(root,
     h("header", { class: "page-head" }, h("div", {}, h("h1", {}, "פנייה חדשה"), h("p", { class: "muted" }, "פרטי הפונה, נושא קצר, תיאור מלא, וקבצים אם יש."))),
+    metaNotice(),
     h("div", { class: "ticket-grid" }, h("div", { class: "col" }, form),
       h("aside", { class: "col side" }, h("section", { class: "card" }, h("h2", {}, "אולי זה כבר במאגר"), suggest))));
   requester.focus();
@@ -2494,7 +2529,7 @@ async function viewKb(root, initialQuery = "") {
     results, docsEl);
 
   if (initialQuery) run(initialQuery);
-  await metaReady;
+  await ensureMeta();
   if (!state.docs.length) {
     try { state.docs = await api("/kb/docs"); } catch (e) { docsEl.replaceChildren(errorBox(e)); return; }
   }
@@ -2838,18 +2873,31 @@ function loadMeta() {
   });
 }
 
-const metaReady = Promise.all([
-  api("/meta").then((m) => {
-    state.agents = m.agents || [];
-    state.sites = m.sites || [];
-    state.versions = m.versions || [];
-    state.siteVersions = m.site_versions || {};
-    state.answerStatuses = m.answer_statuses || {};
-    state.resolutionCodes = m.resolution_codes || {};
-  }).catch(() => {}),
-  api("/health").then((hl) => { state.modelConnected = !!hl.model_connected; }).catch(() => {}),
-  api("/kb/docs").then((d) => { state.docs = d || []; }).catch(() => {}),
-]);
+// Each part is loaded once and kept. A part that failed is asked again by the next view that waits for it, so one
+// bad answer on the first load (a cold start, a dropped connection) does not leave empty menus until a full reload.
+// ensureMeta never rejects: a view still draws, and state.metaFailed says the agents and versions are missing.
+const META_PARTS = {
+  meta: loadMeta,
+  health: () => api("/health").then((hl) => { state.modelConnected = !!hl.model_connected; }),
+  docs: () => api("/kb/docs").then((d) => { state.docs = d || []; }),
+};
+const metaCache = {};
+function ensureMeta() {
+  return Promise.all(Object.entries(META_PARTS).map(([key, load]) => {
+    if (!metaCache[key]) {
+      metaCache[key] = load().then(() => true, () => { delete metaCache[key]; return false; });
+    }
+    return metaCache[key];
+  })).then(([meta]) => { state.metaFailed = !meta; });
+}
+
+// On a form that needs the agents and versions: a short line with a retry, instead of empty menus.
+function metaNotice() {
+  if (!state.metaFailed) return null;
+  return h("div", { class: "notice warn" },
+    h("span", {}, "רשימת הנציגים והגרסאות לא נטענה מהשרת, ולכן חלק מהתפריטים ריקים. "),
+    h("button", { class: "btn small", type: "button", onclick: route }, "נסו שוב"));
+}
 
 state.inboxFilters = { ...INBOX_DEFAULTS };
 const themeSlot = document.getElementById("theme-slot");
