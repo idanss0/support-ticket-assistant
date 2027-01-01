@@ -393,9 +393,10 @@ select.reassign { font: inherit; font-size: .85rem; padding: 4px 6px; min-width:
   .team-table.queue th:nth-child(3), .team-table.queue td:nth-child(3),
   .team-table.queue th:nth-child(5), .team-table.queue td:nth-child(5) { display: none; }
   .team-table.queue td { white-space: normal; }
-  .team-table td.wrap { min-width: 130px; }
+  .team-table td.wrap { min-width: 96px; }
   .team-table td, .team-table th { padding-inline: 5px; }
-  select.reassign { min-width: 120px; }
+  /* the picker takes the room left in the row, so its frame stays whole on a phone (long names are cut inside it) */
+  select.reassign { min-width: 0; width: 100%; max-width: 160px; text-overflow: ellipsis; }
 }
 .sub-title { font-size: .92rem; margin: 14px 0 6px; }
 
