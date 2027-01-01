@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from .admin import registry
 from .attachments import Attachment
 from .db import Database
+from .evaluation import HOLDOUT_IDS
 from .validate import clean_email, clean_phone
 from .versions import guess_version  # noqa: F401 - used by the models below
 
@@ -34,6 +35,8 @@ MAX_NOTES = 200  # per ticket: the app has no sign-in, so a script must not be a
 CATEGORIES = ["dicom_images", "licensing", "installation_update", "performance_crash",
               "access", "analysis_reports", "clinical_question", "other"]
 MAX_TICKETS = 300
+# the highest number among the held-out evaluation ids of the form T<n> (T35): new tickets start above it
+_HOLDOUT_MAX = max((int(m.group(1)) for i in HOLDOUT_IDS if (m := re.fullmatch(r"T(\d+)", i))), default=0)
 HEB = re.compile(r"[֐-׿]")
 
 # The support agents live in app/admin.py (edited in the agents screen, kept in the database).
@@ -190,7 +193,10 @@ class Ticket(BaseModel):
 
 
 def make_subject(text: str, n: int = 70) -> str:
-    first = text.strip().splitlines()[0]
+    lines = text.strip().splitlines()
+    if not lines:
+        return ""
+    first = lines[0]
     return first if len(first) <= n else first[: n - 1].rsplit(" ", 1)[0] + "…"
 
 
@@ -214,7 +220,7 @@ class TicketStore:
                     for r in rows:
                         t = Ticket(**r)
                         self._tickets[t.id] = t
-                    self._next = self._max_number() + 1
+                    self._next = self._first_free()
                     log.info("loaded %d tickets from the database", len(rows))
                     if migrated := self.backfill_status_history():
                         log.info("built a status history for %d older tickets", migrated)
@@ -241,7 +247,7 @@ class TicketStore:
             t = self._new(s["text"], channel=channels[i % 3], created=created, tid=s["id"])
             t.sample = True
             _apply_seed_people(t, s)
-        self._next = max(len(seeds), self._max_number()) + 1
+        self._next = max(len(seeds) + 1, self._first_free())
 
     def backfill_samples(self, path: Path) -> int:
         """Sample tickets saved before the requester and agent fields existed get the fictional values
@@ -318,6 +324,12 @@ class TicketStore:
     def _max_number(self) -> int:
         nums = [int(m.group(1)) for tid in self._tickets if (m := re.fullmatch(r"T(\d+)", tid))]
         return max(nums, default=0)
+
+    def _first_free(self) -> int:
+        """The next ticket number: above every ticket in the store and above the held-out evaluation ids
+        (T21-T35, app/evaluation.py), so a real ticket opened on a database without them never takes one
+        of those ids and is not treated as an evaluation ticket."""
+        return max(self._max_number(), _HOLDOUT_MAX) + 1
 
     def _new(self, text: str, channel: str, created: datetime, tid: Optional[str] = None, subject: str = "",
              **people: str) -> Ticket:
@@ -589,6 +601,14 @@ class TicketCreate(_PeopleChecks):
     opened_by: str = Field(max_length=40)
     assigned_to: str = Field(default="", max_length=40)
 
+    @field_validator("text")
+    @classmethod
+    def _text(cls, v):
+        # spaces and line breaks alone pass min_length but leave no text (and no subject) to work with
+        if not v.strip():
+            raise ValueError("text: empty")
+        return v
+
     @model_validator(mode="after")
     def _opener_and_handler(self):
         if not self.opened_by:
@@ -619,6 +639,14 @@ class TicketUpdate(_PeopleChecks):
     # an optional note that goes with a status change: what the customer was asked for (pending), why the
     # ticket was opened again (from resolved). Saved as a work note.
     status_note: Optional[str] = Field(default=None, max_length=2000)
+
+    @field_validator("status")
+    @classmethod
+    def _not_escalated(cls, v):
+        # an escalation needs its reason and Tier 2 record, which only the escalate endpoint writes
+        if v == "escalated":
+            raise ValueError('status "escalated" is not set here: use POST /tickets/{id}/escalate with a reason')
+        return v
 
     @field_validator("resolved_by")
     @classmethod
