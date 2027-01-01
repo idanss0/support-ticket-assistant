@@ -142,8 +142,10 @@ def test_dashboard_api_and_demo_switch(monkeypatch, demo):
     s.add_demo(demo)
     s.create("A real ticket from today", opened_by="maya")
     monkeypatch.setattr(main, "store", s)
-    full = client.get("/dashboard", params={"from": "2026-07-01", "to": "2026-12-31"}).json()
-    real = client.get("/dashboard", params={"from": "2026-07-01", "to": "2026-12-31", "demo": "0"}).json()
+    # the real ticket is created "today", so the range must end today, not on a fixed date (broke on 2027-01-01)
+    today = il_day(datetime.now(timezone.utc)).isoformat()
+    full = client.get("/dashboard", params={"from": "2026-07-01", "to": today}).json()
+    real = client.get("/dashboard", params={"from": "2026-07-01", "to": today, "demo": "0"}).json()
     assert full["total"] > 300 and real["total"] == 1
     assert {"kpis", "series", "by_urgency", "by_category", "top_sites", "agents", "ai"} <= set(full)
 
