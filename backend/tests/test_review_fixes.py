@@ -110,11 +110,11 @@ def test_a_failed_ticket_write_is_retried_on_the_next_write(monkeypatch):
     db.fail_next = 1
     lost = s.create("This ticket's first write fails", opened_by="dana", product_version="4.2.3").model_dump()
     assert lost["id"] not in db.rows and s.db_error
-    assert client.get("/health").json()["storage_error"]
+    assert client.get("/health").json()["storage_error"] is True
     client.patch("/tickets/T02", json={"subject": "Any later write 1"})
     assert db.rows[lost["id"]]["text"] == "This ticket's first write fails"
     assert db.rows["T02"]["subject"] == "Any later write 1"
-    assert s.db_error == "" and client.get("/health").json()["storage_error"] is None
+    assert s.db_error == "" and client.get("/health").json()["storage_error"] is False
 
 
 def test_the_error_stays_while_the_retry_keeps_failing(monkeypatch):
@@ -149,3 +149,15 @@ def test_a_failed_escalation_write_is_redone_with_its_record(monkeypatch):
     assert calls == [] and s.db_error
     client.patch(f"/tickets/{tid}", json={"subject": "Any later write"})
     assert calls == [(tid, "bug_suspected")] and db.rows[tid]["status"] == "escalated" and s.db_error == ""
+
+
+# ---------- 27: /health says whether storage failed, never the error text ----------
+
+def test_health_hides_the_database_error_text(monkeypatch):
+    db = _FakeDB()
+    s = _store_with(db, monkeypatch)
+    db.fail_next = 1
+    s.create("A ticket whose write fails", opened_by="dana", product_version="4.2.3")
+    assert "db.example" in s.db_error  # the detail is kept for the log
+    h = client.get("/health").json()
+    assert h["storage_error"] is True and "db.example" not in str(h) and "5432" not in str(h)

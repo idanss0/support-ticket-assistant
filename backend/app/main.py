@@ -338,7 +338,9 @@ def health() -> dict:
     return {"status": "ok", "version": app.version, "model_connected": _model_connected(),
             "model": pipeline.provider.name if pipeline else None,
             "index_ready": bool(pipeline and pipeline.index.matrix is not None),
-            "storage": store.storage, "storage_error": store.db_error or registry.db_error or templates.db_error or None,
+            # only whether a database write or load failed: the error text (host, port) stays in the server log,
+            # because this endpoint is public
+            "storage": store.storage, "storage_error": bool(store.db_error or registry.db_error or templates.db_error),
             "admin_key_set": bool(gate.key())}
 
 
