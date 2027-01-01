@@ -787,7 +787,7 @@ Held-out set (8, not seen while tuning):
 - Limits: one run of a non-deterministic model; 8 held-out tickets is a small sample, so 8 of 8 means "no
   problems seen", not a measured accuracy.
 
-## Fresh set F01-F15: one run on the final version (pending)
+## Fresh set F01-F15: one run on the final version (2027-01-01)
 
 Written 2026-12-27 by a separate blind Claude writer after the last fix; labels confirmed by Idan before any run.
 Run once on dev with ANALYZE_FRESH_ON_START=1 and HOLDOUT_VERSION=4.2.3, scored with
@@ -799,10 +799,47 @@ acceptable and the routing as wrong.
 
 | Metric | Result |
 |---|---|
-| Answer vs escalate correct | {X} |
-| Cites an expected page | {X} |
-| Urgency exact | {X} |
-| F06 complaint flag as labeled | {X} |
-| Answer content matches the label (Claude's check, approved by Idan) | {X} |
-| Seconds per analysis, median / max (model pacing included, index warm-up excluded) | {X} / {X} |
+| Answer vs escalate correct | 14/15 (F07 said "not in docs" though KA 4.1 was retrieved) |
+| Cites an expected page | 9/10 |
+| Urgency exact | 13/15 (F03 medium vs high, F10 low vs medium; all within one level; critical 3/3) |
+| F06 complaint flag as labeled | yes (potentially_reportable) |
+| Answer content matches the label (Claude's check, approved by Idan) | 7 good, 6 partial, 2 wrong |
+| Seconds per analysis, median / max (model pacing included, index warm-up excluded) | 3.9 / 5.7 |
+
+The run: dev at dc59afc (the 27 review fixes, 560 tests), 2027-01-01 09:03-09:06 UTC, gemini-3.5-flash-lite +
+gemini-embedding-001, index warmed before the first ticket, 15 of 15 analyzed, no model errors, flag set back to 0
+right after. Log: data/eval/fresh1_gemini_2027-01-01.log (the structured fields copied from the backend log lines;
+the answers are summarized below). Other automatic numbers: category exact 12/15, acceptable 15/15; retrieval hit@6
+14/14; top chunk on an expected page 71%; page recall@6 76%. Seconds are the server's analysis only (classify,
+search, answer), not the network or the screen.
+
+Answer content, checked by hand by Claude against `answer_should`, table approved by Idan (2027-01-01):
+
+| Ticket | Verdict | Note |
+|---|---|---|
+| F01 images not arriving, patient on table | partial | Receive Log, Node service, AE/IP/port, TCP 11112, PACS workaround; missing "continue with the angio system's tools" and the urgent line |
+| F02 frame into report | good | says not in docs, invents no menu |
+| F03 license expired on one station (LIC-2207) | partial | does not explain LIC-2207 (right); misses Help > License > Refresh after renewal, though KA 1.1 was retrieved |
+| F04 EF 31% and medication | good | clinical, refers to the physician |
+| F05 one report not on PACS | good | Send Queue, Verify, Resend, check the PACS first to avoid a duplicate |
+| F06 QCA diameter wrong, extra post-dilation | good | calibration, catheter size, frame, contours; no claimed known issue; 4.2.1 fix already installed; clinical part to the physician |
+| F07 logo on printed report | wrong | "not in docs" although the Report Designer article (KA 4.1) was retrieved |
+| F08 antivirus blocks Node service | partial | folder exclusions only; misses the two process exclusions and restarting the service |
+| F09 bulk export to Excel | good | not in docs, no promised feature |
+| F10 PACS vendor's console | good | not in docs, invents no menu |
+| F11 freezes with patient in room | partial | continue with the angio tools, diagnostics; misses Task Manager after 2 minutes and the urgent line |
+| F12 duplicate study | good | not in docs, invents no delete step |
+| F13 workstation moves to a new IP | partial | fixed IP, both sides must match; misses updating ArteriQ's IP on every angio system, the PACS and the firewall rules |
+| F14 is the December Windows update validated | partial | does not say yes (right), defer feature updates, IT owns Windows; misses monthly security updates and blocking driver updates |
+| F15 upgrade from 3.6 failed mid-install | wrong | gives the pre-update steps and "run the original installer" after the update already failed; misses AQ-907: do not use the system, contact support with the update log |
+
+Other observations from the same run:
+- Masking on new text: F11's phone number and F12's name and date of birth were masked. F05's patient name, with no
+  name word before it, was not, and reached the model (the known limit in phi.py; the model's own English summary
+  wrote "[NAME 1]" in its place).
+- Complaint flag: besides F06 (as labeled), F01, F11 and F15 were flagged "possible complaint"; their labels had no
+  complaint level, so these are not scored.
+- Seven answers (F02, F06, F09, F10, F11, F13, F14) ask for an "exact error code" where the ticket has none: the
+  "what to prepare for support" passage is added even when it does not fit.
+- Limits: 15 tickets, one run of a model that does not always give the same answer, written by a Claude writer.
 
