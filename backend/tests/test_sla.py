@@ -84,3 +84,17 @@ def test_ticket_clock_counts_down_and_pauses():
     assert ticket_clock(None, t0, None, None, hist, t0, "new") is None
     done = ticket_clock("low", t0, t0 + timedelta(hours=1), t0 + timedelta(hours=2), hist, t0 + timedelta(days=9), "resolved")
     assert done["next"] is None and done["left_min"] is None and done["overall"] == "met"
+
+
+def test_time_a_ticket_sat_resolved_before_a_reopen_is_not_counted():
+    # high urgency: worked 2 hours, resolved, reopened 10 days later, closed again 5 minutes after that
+    reopened = h(2) + timedelta(days=10)
+    done = reopened + timedelta(minutes=5)
+    history = hist(("new", h(0)), ("open", h(0.5)), ("resolved", h(2)), ("open", reopened), ("resolved", done))
+    assert active_minutes(history, h(0), done) == 2 * 60 + 5
+    s = ticket_sla("high", h(0), h(0.5), done, history, done + timedelta(days=1))
+    assert (s["response"], s["resolution"], s["overall"]) == ("met", "met", "met")
+    # while it is open again, the clock goes on from the 2 hours it had used
+    s = ticket_sla("high", h(0), h(0.5), None, history[:4], reopened + timedelta(hours=1))
+    assert s["resolution"] == "running"
+    assert active_minutes(history[:4], h(0), reopened + timedelta(hours=1)) == 3 * 60
