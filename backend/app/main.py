@@ -139,12 +139,23 @@ def _analyze_set(filename: str, flag: str) -> None:
     gap = float(os.getenv("SEED_GAP_SECONDS", "8"))
     # HOLDOUT_VERSION: the version to use for test tickets that have none (empty = unknown)
     default_version = os.getenv("HOLDOUT_VERSION", "")
+    failed: list[str] = []
     for h in items:
-        try:
-            version = h.get("version") or default_version
-            t0 = time.perf_counter()
-            a = pipeline.analyze(phi.masked(h["text"], h["language"]), h["language"], version)
-            seconds = round(time.perf_counter() - t0, 1)
+        version = h.get("version") or default_version
+        a, seconds = None, None
+        # one retry after a pause; any error (not only ModelError) is logged per ticket and the run goes on,
+        # so one bad response can't end the whole one-time run
+        for attempt in (1, 2):
+            try:
+                t0 = time.perf_counter()
+                a = pipeline.analyze(phi.masked(h["text"], h["language"]), h["language"], version)
+                seconds = round(time.perf_counter() - t0, 1)
+                break
+            except Exception as e:  # noqa: BLE001
+                log.warning("%s %s failed (attempt %d): %s: %s", flag, h["id"], attempt, type(e).__name__, e)
+                if attempt == 1:
+                    time.sleep(gap * 2)
+        if a is not None:
             rec = {"id": h["id"], flag: True, "language": h["language"], "version": version,
                    "category": a.category,
                    "urgency": a.urgency, "answer_status": a.answer_status, "search_query": a.search_query,
@@ -153,10 +164,11 @@ def _analyze_set(filename: str, flag: str) -> None:
                    "semantic": any(r.get("cosine") for r in a.retrieved), "answer": a.answer, "model": a.model,
                    "triage": a.triage, "reason": a.reason, "seconds": seconds}
             log.info("ANALYSIS_JSON %s", json.dumps(rec, ensure_ascii=False))
-        except ModelError as e:
-            log.warning("%s %s failed: %s", flag, h["id"], e)
+        else:
+            failed.append(h["id"])
         time.sleep(gap)
-    log.info("%s tickets analyzed: %d", flag, len(items))
+    log.info("%s tickets analyzed: %d%s", flag, len(items) - len(failed),
+             f" (failed: {', '.join(failed)})" if failed else "")
 
 
 def _classify_complaint_set() -> None:
@@ -182,6 +194,12 @@ def _classify_complaint_set() -> None:
     log.info("complaint set classified: %d", len(items))
 
 
+def _warm_then_runs() -> None:
+    _warm_index()
+    log.info("index warm-up done, starting the startup runs")
+    _startup_runs()
+
+
 def _startup_runs() -> None:
     seeds = os.getenv("ANALYZE_SEEDS_ON_START", "")
     if seeds in ("1", "force"):
@@ -198,10 +216,13 @@ def _startup_runs() -> None:
 async def lifespan(_app: FastAPI):
     if pipeline is not None:  # embed the manuals in the background, so the first ticket is fast
         log.info("model connected: %s", pipeline.provider.name)
-        threading.Thread(target=_warm_index, daemon=True).start()
         if (os.getenv("ANALYZE_SEEDS_ON_START") in ("1", "force") or os.getenv("ANALYZE_HOLDOUT_ON_START") == "1"
                 or os.getenv("ANALYZE_FRESH_ON_START") == "1" or os.getenv("CLASSIFY_COMPLAINTS_ON_START") == "1"):
-            threading.Thread(target=_startup_runs, daemon=True).start()
+            # warm-up first, then the runs: otherwise the first ticket's "seconds" includes embedding the
+            # manuals (about a minute on a fresh container) and the reported max is the warm-up, not an analysis
+            threading.Thread(target=_warm_then_runs, daemon=True).start()
+        else:
+            threading.Thread(target=_warm_index, daemon=True).start()
     else:
         log.info("no GEMINI_API_KEY: running without a model (keyword search only)")
     yield

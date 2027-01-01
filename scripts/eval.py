@@ -213,18 +213,29 @@ def run_api(tickets, base: str, gap: float):
 
 
 def run_from_log(tickets, path: Path, which: str = "samples"):
-    """Last ANALYSIS_JSON line per ticket id wins (samples: "sample": true; holdout: "holdout": true)."""
+    """Last ANALYSIS_JSON line per ticket id wins (samples: "sample": true; holdout: "holdout": true), except the
+    fresh set, where the FIRST line wins (it runs once; a restart that ran it again does not count). Repeats warn."""
     flag = {"holdout": "holdout", "versions": "holdout", "fresh": "fresh"}.get(which, "sample")
     ids = {t["id"] for t in tickets}
     found = {}
+    dupes: list[str] = []
     for line in path.read_text(encoding="utf-8").splitlines():
         if "ANALYSIS_JSON " in line:
             rec = json.loads(line.split("ANALYSIS_JSON ", 1)[1])
             # held-out tickets can also be real tickets in the inbox ("sample": false) with the same id
             if rec.get(flag) or (which == "holdout" and rec.get("sample") is False and rec["id"] in ids):
+                if rec["id"] in found:
+                    dupes.append(rec["id"])
+                    if which == "fresh":
+                        continue  # the fresh set is meant to run once: a restart that ran it again doesn't count
                 found[rec["id"]] = rec
+    if dupes:
+        kept = "the FIRST run" if which == "fresh" else "the last line"
+        print(f"WARNING: {len(dupes)} ticket(s) appear more than once in the log ({', '.join(sorted(set(dupes)))}); "
+              f"scoring {kept} for each.", file=sys.stderr)
     rows = [score(t, found.get(t["id"], {"error": "not in log"})) for t in tickets]
-    model = next((r.get("model") for r in found.values()), "?")
+    models = sorted({r.get("model") or "?" for r in found.values()})
+    model = " + ".join(models) if models else "?"  # more than one = some tickets went to the fallback model
     return rows, model
 
 
