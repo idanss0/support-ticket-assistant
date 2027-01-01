@@ -719,8 +719,10 @@ class Pipeline:
     def _second_look(self, text: str, refs: dict[str, dict], picked: list[str]) -> dict[str, str]:
         """Ask a separate judging call which of the top passages help. Candidates: the first retrieved
         passages, then passages from sections triage picked, at most SECOND_LOOK_MAX. Returns {id: part}."""
-        wanted = {s.strip() for s in picked}
-        cand = list(refs)[:2] + [r for r, c in refs.items() if c["section"].split(" ")[0] in wanted]
+        # picked keys carry the document prefix ("4.1" = User Guide, "IT 4.1", "KA 4.1", "RN 3"), so compare
+        # with the same key, not the bare section number (that missed IT/KA/RN picks and matched other docs' 4.1)
+        wanted = {s.strip().rstrip(".") for s in picked}
+        cand = list(refs)[:2] + [r for r, c in refs.items() if self._key(c) in wanted]
         cand = list(dict.fromkeys(cand))[:SECOND_LOOK_MAX]
         if not cand:
             return {}

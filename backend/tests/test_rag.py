@@ -529,3 +529,31 @@ def test_v05_stopgap_rule_is_kept():
     # and H45, so they were taken out; the V05 rule from run 17 must stay.
     from app.rag import ANSWER_SYSTEM
     assert "do not add steps meant for a\n     different situation as a stopgap" in ANSWER_SYSTEM
+
+
+def test_second_look_matches_picked_sections_with_their_document_prefix():
+    """Picked keys carry the document ("IT 4.1", "KA 4.1"); a bare "4.1" is the User Guide only. Comparing the bare
+    section number used to miss IT/KA/RN picks and pull in other documents' 4.1 (review, Jan 1 2027)."""
+    prov = RefusesFirst(helps=False)
+    p = Pipeline(prov)
+    sent = []
+    orig = prov.generate_json
+
+    def spy(system, user, schema):
+        if "passages" in schema.get("properties", {}):
+            sent.append(set(re.findall(r"\[(c\d+)\]", user)))
+        return orig(system, user, schema)
+    prov.generate_json = spy
+    by = lambda doc, num: next(c for c in p.kb.chunks if c["doc_id"] == doc and p._key(c) == num)  # noqa: E731
+    fillers = [c for c in p.kb.chunks if c["doc_id"] == "guide" and not c["section"].startswith("4.")][:2]
+    it41 = by("it_guide", "IT 4.1")
+    ug41 = next((c for c in p.kb.chunks if c["doc_id"] == "guide" and p._key(c) == "4.1"), None)
+    refs = {f"c{n + 1}": c for n, c in enumerate(fillers + [it41] + ([ug41] if ug41 else []))}
+    it_ref = next(r for r, c in refs.items() if c is it41)
+    p._second_look("ticket", refs, ["IT 4.1"])
+    assert it_ref in sent[-1]
+    if ug41:
+        ug_ref = next(r for r, c in refs.items() if c is ug41)
+        assert ug_ref not in sent[-1]
+        p._second_look("ticket", refs, ["4.1"])
+        assert ug_ref in sent[-1] and it_ref not in sent[-1]
