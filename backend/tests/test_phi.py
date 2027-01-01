@@ -6,6 +6,7 @@ everything it is sent, and checks that no patient detail from the ticket is in i
 All names, numbers and addresses here are made up.
 """
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -197,3 +198,124 @@ def test_requester_name_is_not_sent_but_lands_in_the_reply(wired):
     r = c.post("/tickets/T01/templates/t01/fill")
     assert r.status_code == 200
     assert not any("רונית" in x for x in rec.sent)
+
+
+# ---------- gaps found in review (Jan 2027): each of these leaked before ----------
+
+def _fully_masked(text, raw_parts):
+    out = phi.masked(text)
+    for raw in raw_parts:
+        assert raw not in out, (text, out)
+    return out
+
+
+@pytest.mark.parametrize("text,raw", [
+    ("Patient name: John Smith", ["John", "Smith"]),
+    ("Patient Name: John Smith", ["John", "Smith"]),
+    ("PATIENT NAME: JOHN SMITH", ["JOHN", "SMITH"]),
+    ("Patient's name: John Smith", ["John", "Smith"]),
+    ("Pt name: John Smith", ["John", "Smith"]),
+    ("Mr. Cohen called about the export", ["Cohen"]),
+    ("MR. COHEN", ["COHEN"]),
+    ("mr. avi cohen said the study is missing", ["avi", "cohen"]),
+    ("Patient name: john Smith", ["john", "Smith"]),
+])
+def test_english_name_cues_in_any_case(text, raw):
+    _fully_masked(text, raw)
+
+
+def test_english_name_cue_keeps_the_words_after_the_name():
+    assert phi.masked("mr. avi cohen said hi", "en") == "mr. [NAME 1] said hi"
+    assert phi.masked("PATIENT NAME: JOHN SMITH DOB 1961", "en") == "PATIENT NAME: [NAME 1] DOB [DOB 1]"
+    assert phi.masked("Patient name: John Smith\nDOB 1961", "en") == "Patient name: [NAME 1]\nDOB [DOB 1]"
+
+
+@pytest.mark.parametrize("text,raw", [
+    ("Patient: John Smith", ["John", "Smith"]),
+    ("patient: Smith, John", ["Smith", "John"]),
+    ("Patient name - John Smith", ["John", "Smith"]),
+    ("Patient name = John Smith", ["John", "Smith"]),
+    ("PATIENT: SMITH, JOHN", ["SMITH", "JOHN"]),
+])
+def test_separators_after_an_english_cue(text, raw):
+    _fully_masked(text, raw)
+
+
+@pytest.mark.parametrize("text,raw", [
+    ("שם המטופל: \u200fאבי כהן", ["אבי", "כהן"]),
+    ("שם המטופל:\u200fאבי כהן", ["אבי", "כהן"]),
+    ("המטופל\u200f דוד כהן, הבדיקה לא נשלחה", ["דוד", "כהן"]),
+    ("המטופל: אבי\u200f כהן, הבדיקה לא נשלחה", ["אבי", "כהן"]),
+    ("Patient name:\u200f John Smith", ["John", "Smith"]),
+    ('ת"ז:\u200f 123456782', ["123456782"]),
+])
+def test_direction_marks_do_not_stop_masking(text, raw):
+    _fully_masked(text, raw)
+
+
+def test_the_same_name_with_and_without_marks_gets_one_tag():
+    assert phi.masked("בשם אבי כהן, ושוב בשם אבי\u200f כהן", "he").count("[שם 1]") == 2
+
+
+def test_niqqud_inside_a_hebrew_name():
+    assert phi.masked("שם המטופל: מִשְׁה כֹּהֵן", "he") == "שם המטופל: [שם 1]"
+    assert phi.masked("מר כֹּהֵן התקשר", "he") == "מר [שם 1] התקשר"
+
+
+@pytest.mark.parametrize("text,digits", [
+    ('ת"ז: 039-337-423', "039337423"),
+    ("ID 123-45-6782", "123456782"),
+    ("מספר זהות 1234 5678 2", "123456782"),
+    ("ת.ז: 12345678-2", "123456782"),
+    ("03933742-3", "039337423"),
+])
+def test_ids_written_with_separators(text, digits):
+    out = phi.masked(text)
+    assert re.search(r"\[(?:ID|ת״ז) 1\]", out) and not re.search(r"\d", re.sub(r"\[[^\]]*\]", "", out)), out
+    assert phi.id_checksum_ok(digits)
+
+
+def test_separated_id_shapes_that_stay():
+    assert phi.find("version 4.2.1 on 12345678-9") == []   # 8 digits and a dash, but the check digit is wrong
+    assert phi.find("Event ID 10016 in the log") == []      # a bare "ID" needs 9 digits
+    assert phi.masked("ID number: 55123 and 12 units", "en") == "ID number: [ID 1] and 12 units"
+    assert phi.masked('ת"ז 123456782 2023', "he") == 'ת"ז [ת״ז 1] 2023'
+
+
+@pytest.mark.parametrize("text,raw", [
+    ("patient name: José García", ["Jos", "Garc"]),
+    ("patient name: McDonald", ["Donald", "Mc"]),
+    ("patient name: DeShawn Jones", ["Shawn", "Jones"]),
+    ("Patient name: Zoë Müller", ["Zo", "ller"]),
+    ("named O'Brien", ["Brien"]),
+    ("Patient name: O'Brien-Smith", ["Brien", "Smith"]),
+])
+def test_accented_and_inner_capital_names(text, raw):
+    out = _fully_masked(text, raw)
+    assert out.endswith("[NAME 1]"), out                    # one whole tag, no letters left after it
+
+
+@pytest.mark.parametrize("text", [
+    "a patient name is written in Hebrew letters",
+    "patient name field shows garbage",
+    "Patient name: unknown",
+    "Patient: Male, 65",
+    "Patient: PACS error",
+    "patient: CT scan",
+    "took 300 ms. Then it froze",
+    "The MS. Word export",
+    "the file was renamed Backup",
+    "script name: Backup",
+    "mr cohen",                                              # lower case with no dot is not a title
+])
+def test_case_insensitive_cues_do_not_mask_ordinary_words(text):
+    assert phi.find(text) == []
+
+
+def test_the_fresh_set_mask_is_unchanged():
+    """An evaluation run on the fresh set is pending; only F11 (a phone) and F12 (a patient) are masked, as before."""
+    data = json.loads((KB / "fresh_tickets.json").read_text(encoding="utf-8"))
+    hits = {t["id"]: phi.masked(t["text"], t["language"]) for t in data if phi.find(t["text"])}
+    assert list(hits) == ["F11", "F12"]
+    assert "תתקשרו [טלפון 1] (רונית)" in hits["F11"]
+    assert "Patient [NAME 1], DOB [DOB 1]." in hits["F12"]

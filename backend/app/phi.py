@@ -11,11 +11,14 @@ Each value gets a numbered tag in the ticket's language ("[ת״ז 1]", "[NAME 1]
 so the model can still tell that two records belong to one patient.
 
 What is masked:
-- Israeli ID numbers: 9 digits with a valid check digit anywhere, and 5-9 digits after an ID word (ת"ז, ID number).
+- Israeli ID numbers: 9 digits with a valid check digit anywhere (also written 12345678-2), and after an ID word
+  (ת"ז, ID number) 5-9 digits, or 9 digits split by spaces or hyphens (039-337-423, "ID 123-45-6782").
 - Record numbers (MRN, accession, patient ID, מספר תיק) after their word, and DICOM's PatientID.
 - Dates of birth only next to a birth word (נולד, ת. לידה, DOB, born) and DICOM's PatientBirthDate.
-- Names only after a name word: "שם המטופל", "בשם", "מר", "גב'", "Patient name", "Mr.", "patient John Smith",
-  "המטופל דוד כהן," and DICOM's DOE^JOHN form and PatientName.
+- Names only after a name word: "שם המטופל", "בשם", "מר", "גב'", "Patient name", "Patient:", "Mr.", "patient John
+  Smith", "המטופל דוד כהן," and DICOM's DOE^JOHN form and PatientName. English name words are matched in any
+  case ("PATIENT NAME: JOHN SMITH", "mr. avi cohen"); names may carry accents or inner capitals (José, McDonald,
+  O'Brien). Direction marks (U+200E/F and the embedding/isolate marks) and Hebrew vowel points never end a match.
 - Phone numbers and email addresses written in the text.
 - DICOM UIDs (study, series, image), except the standard's own UIDs (1.2.840.10008.*), which name a format.
 
@@ -42,22 +45,30 @@ LABELS_HE = {"name": "שם", "id": "תעודת זהות", "mrn": "מספר תי�
              "email": "כתובת מייל", "uid": "מזהה בדיקה (UID)"}
 
 _HEB = re.compile(r"[\u0590-\u05FF]")
-_HW = r"[\u05D0-\u05EA][\u05D0-\u05EA'\"׳״-]*"           # one Hebrew word
-_CW = r"[A-Z][a-z]+(?:[-'][A-Z]?[a-z]+)?"                  # one capitalized English word
+_BIDI = "\u200e\u200f\u202a-\u202e\u2066-\u2069"      # direction marks: invisible, so they never end a match
+_NIQQUD = "\u0591-\u05c7"                                 # Hebrew vowel points and cantillation
+_S = rf"[\s{_BIDI}]"                                       # a space or a direction mark
+_H = rf"[ \t{_BIDI}]"                                      # the same, without a line break
+_HW = rf"[\u05D0-\u05EA][\u05D0-\u05EA{_NIQQUD}{_BIDI}'\"׳״-]*"   # one Hebrew word
+_LAT = "A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F"      # Latin letters, accented ones too
+_EW = rf"[{_LAT}](?:[{_LAT}\u0300-\u036F{_BIDI}]|['’\-](?=[{_LAT}]))*(?![\w'’\-])"   # one English word
+_EN_NAME = rf"{_EW}(?:,?{_H}+{_EW}){{0,2}}"                 # up to 3 words, "Smith, John" too
 _GERESH = "['׳]"
 _QUOTE = "[\"״]"
 
 # -- ID numbers
 _ID_CUE = (rf"(?:ת{_QUOTE}?\.?ז\.?|ת\.ז\.?|תעודת\s+זהות|מספר\s+זהות|מס{_GERESH}?\s*זהות|"
            r"(?:national\s+)?ID\s*(?:number|no\.?|#)|identity\s+(?:number|card)|teudat\s+zehut)")
-_ID_AFTER_CUE = re.compile(rf"{_ID_CUE}\s*[:#.\-]?\s*(\d{{5,9}})(?!\d)", re.I)
-_NINE = re.compile(r"(?<![\w.\-/])(\d{9})(?![\w\-/]|\.\d)")
+# 9 digits split by spaces or hyphens ("039-337-423", "12345678-2") or 5-9 digits in one run
+_ID_AFTER_CUE = re.compile(rf"(?:{_ID_CUE}|\bID\b(?={_S}*[:#]?{_S}*\d(?:[\- ]?\d){{8}}(?!\d))){_S}*[:#.\-]?{_S}*"
+                           r"(\d(?:[\- ]?\d){8}|\d{5,9})(?!\d)", re.I)
+_NINE = re.compile(r"(?<![\w.\-/])(\d{9}|\d{8}-\d)(?![\w\-/]|\.\d)")
 
 # -- record numbers
 _MRN_CUE = (rf"(?:MRN|medical\s+record\s*(?:number|no\.?|#)?|patient\s*(?:id|number|no\.?|#)|accession\s*"
             rf"(?:number|no\.?|#)?|hospital\s+number|\(0010,\s*0020\)\s*(?:PatientID|Patient\s+ID)?|PatientID|"
             rf"מספר\s+(?:תיק|מטופל|רשומה|אקסשן|accession)|מס{_GERESH}?\s*(?:תיק|מטופל|רשומה))")
-_MRN = re.compile(rf"{_MRN_CUE}\s*[:#=]?\s*(?:is\s+|הוא\s+)?([A-Z0-9][A-Z0-9\-/]{{2,24}})(?![\w])", re.I)
+_MRN = re.compile(rf"{_MRN_CUE}{_S}*[:#=]?{_S}*(?:is\s+|הוא\s+)?([A-Z0-9][A-Z0-9\-/]{{2,24}})(?![\w])", re.I)
 
 # -- dates of birth
 _DATE = (r"(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./\-]\d{1,2}[./\-]\d{2,4}|\d{8}|"
@@ -65,7 +76,7 @@ _DATE = (r"(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}[./\-]\d{1,2}[./\-]\d{2,4}|\d{8}|"
          r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?\s+\d{1,2},?\s+\d{4}|(?:19|20)\d{2})")
 _DOB_CUE = (rf"(?:נולד(?:ה)?(?:\s+ב-?)?|ילי(?:ד|דת)|ת{_QUOTE}?\.?\s?לידה|תאריך\s+(?:ה)?לידה|"
             r"DOB|D\.O\.B\.?|date\s+of\s+birth|birth\s*date|born(?:\s+on|\s+in)?|\(0010,\s*0030\)\s*(?:PatientBirthDate|Patient's\s+Birth\s+Date)?|PatientBirthDate)")
-_DOB = re.compile(rf"{_DOB_CUE}\s*[:=]?\s*({_DATE})(?!\d)", re.I)
+_DOB = re.compile(rf"{_DOB_CUE}{_S}*[:=]?{_S}*({_DATE})(?!\d)", re.I)
 
 # -- names
 _STOP_HE = {"על", "של", "עם", "לא", "כבר", "הזה", "הזאת", "זה", "זו", "שלנו", "שלו", "שלה", "היה", "הייתה", "היתה",
@@ -77,20 +88,40 @@ _STOP_HE = {"על", "של", "עם", "לא", "כבר", "הזה", "הזאת", "ז�
             "צריכה", "רוצה", "מבקש", "מבקשת", "טוען", "טוענת", "דיווח", "דיווחה", "נפגע", "נפגעה", "הועבר", "הועברה",
             "או", "האמיתי", "האמיתית", "המלא", "הנכון", "הנכונה", "השגוי", "השגויה", "הקודם", "הקודמת", "בעברית",
             "באנגלית", "מופיע", "מופיעה", "שגוי", "שגויה", "ריק", "ריקה", "חסר", "חסרה", "בדוח", "במערכת", "בארטריק"}
-_STOP_EN = {"Study", "Studies", "Images", "Image", "Worklist", "Record", "Records", "Data", "Report", "Reports", "Is",
-            "Was", "The", "A", "An", "On", "In", "With", "Name", "List", "Id", "ID", "Table", "Has", "Had"}
-_NOT_IN_WORD = r"(?<![\u05D0-\u05EA])"
+_STOP_EN = {w.lower() for w in (
+    "Study", "Studies", "Images", "Image", "Worklist", "Record", "Records", "Data", "Report", "Reports", "Is", "Was",
+    "The", "A", "An", "On", "In", "With", "Name", "List", "Id", "Table", "Has", "Had",
+    # after a case-insensitive cue a name may be lower case or capitals, so ordinary words have to end it
+    "are", "were", "be", "been", "have", "and", "or", "but", "to", "from", "for", "of", "by", "at", "as", "not", "no",
+    "yes", "who", "which", "that", "this", "these", "his", "her", "their", "its", "he", "she", "they", "we", "it",
+    "called", "calls", "said", "says", "came", "arrived", "reported", "reports", "asked", "asks", "wants", "needs",
+    "did", "does", "do", "can", "could", "would", "should", "must", "when", "while", "after", "before", "since",
+    "today", "yesterday", "tomorrow", "again", "also", "still", "now", "then", "there", "here", "field", "shows",
+    "showed", "shown", "appears", "missing", "wrong", "empty", "blank", "changed", "unknown", "none", "anonymous",
+    "test", "demo", "male", "female", "man", "woman", "adult", "child", "infant", "stable", "dob", "mrn", "ok",
+    "error", "arteriq", "pacs", "dicom", "hl7", "ris", "ct", "mri", "cath", "lab", "dr", "mr", "mrs", "ms")}
+_NOT_IN_WORD = rf"(?<![\u05D0-\u05EA{_NIQQUD}])"
 _NAME_FIELD_HE = re.compile(   # "שם המטופל: אבי בן דוד" - a labelled field, up to 3 words
-    rf"{_NOT_IN_WORD}שם\s+(?:ה)?(?:מטופל(?:ת)?|חולה|פציינט(?:ית)?)\s*[:\-]?\s*({_HW}(?:\s+{_HW}){{0,2}})")
+    rf"{_NOT_IN_WORD}שם{_S}+(?:ה)?(?:מטופל(?:ת)?|חולה|פציינט(?:ית)?){_S}*[:\-]?{_S}*({_HW}(?:{_S}+{_HW}){{0,2}})")
 _NAME_STRONG_HE = re.compile(  # "בשם דוד כהן", "גב' לוי", "מר כהן" - up to 2 words
-    rf"{_NOT_IN_WORD}(?:בשם|ה?גב{_GERESH}|גברת|מר)\s*[:\-]?\s+({_HW}(?:\s+{_HW})?)")
+    rf"{_NOT_IN_WORD}(?:בשם|ה?גב{_GERESH}|גברת|מר){_S}*[:\-]?{_S}+({_HW}(?:{_S}+{_HW})?)")
 _NAME_WEAK_HE = re.compile(
-    rf"{_NOT_IN_WORD}[ושלב]?(?:ה?מטופל(?:ת)?|ה?חולה|ה?פציינט(?:ית)?)\s*[:\-]?\s+({_HW}(?:\s+{_HW})?)"
-    rf"(?=\s*(?:,|\(|–|-\s|ת{_QUOTE}|בן\s|בת\s|יליד|נולד|מספר|מס{_GERESH}|$))")
-_NAME_EN = re.compile(
-    rf"(?:patient(?:'s)?\s+name|pt\.?\s+name|name\s+of\s+the\s+patient|\(0010,\s*0010\)\s*(?:PatientName|Patient's\s+Name)?|PatientName|named|"
-    rf"Mr\.?|Mrs\.?|Ms\.?|Miss)\s*[:=]?\s*({_CW}(?:\s+{_CW}){{0,2}}|[A-Z][A-Za-z'\-]*\^[A-Za-z'\-^]+)")
-_NAME_PATIENT_EN = re.compile(rf"\b(?i:patient)\s+({_CW}\s+{_CW}(?:\s+{_CW})?)")
+    rf"{_NOT_IN_WORD}[ושלב]?(?:ה?מטופל(?:ת)?|ה?חולה|ה?פציינט(?:ית)?){_S}*[:\-]?{_S}+({_HW}(?:{_S}+{_HW})?)"
+    rf"(?={_S}*(?:,|\(|–|-\s|ת{_QUOTE}|בן\s|בת\s|יליד|נולד|מספר|מס{_GERESH}|$))")
+# English cues are matched in any case ("PATIENT NAME:", "mr."); the name itself is checked in _trim_en
+_SEP_EN = rf"{_S}*(?P<sep>[:=\-–])?{_S}*"
+_DICOM_NAME = r"[A-Z][A-Za-z'\-]*\^[A-Za-z'\-^]+"
+_NAME_EN_FIELD = re.compile(   # "Patient name: John Smith", "patient's name = ...", "Pt name - ..."
+    rf"(?i:patient(?:['’]s)?\s+name|\bpt\.?\s+name|name\s+of\s+the\s+patient){_SEP_EN}(?P<name>{_EN_NAME}|{_DICOM_NAME})")
+_NAME_EN_TITLE = re.compile(   # "Mr. Cohen", "MR. COHEN", "mr. avi cohen"; without the dot only "Mr Cohen"
+    rf"(?<![\w.])(?<!\d\s)(?:(?P<dot>(?i:mr|mrs)\.|[Mm]s\.)|(?:Mr|Mrs|Ms|Miss)\b){_SEP_EN}(?P<name>{_EN_NAME}|{_DICOM_NAME})")
+_NAME_EN_OTHER = re.compile(   # DICOM's PatientName and "named Smith"
+    rf"(?:(?P<dicom>\(0010,\s*0010\)\s*(?:PatientName|Patient's\s+Name)?|PatientName)|\b(?i:named)){_SEP_EN}"
+    rf"(?P<name>{_EN_NAME}|{_DICOM_NAME})")
+_NAME_EN_LABEL = re.compile(   # "Patient: John Smith", "patient: Smith, John", "Patient - John Smith"
+    rf"\b(?P<cue>(?i:patient)){_H}*(?:[:=]|{_H}[\-–]){_S}*(?P<name>{_EN_NAME})")
+_NAME_PATIENT_EN = re.compile(rf"\b(?i:patient){_S}+(?P<name>{_EN_NAME})")   # "patient John Smith": 2+ words
+_EW_RX = re.compile(_EW)
 _NAME_DICOM = re.compile(r"\b([A-Z][A-Za-z'\-]+\^[A-Z][A-Za-z'\-]+(?:\^[A-Za-z'\-]*)*)")
 
 # -- contact details and UIDs
@@ -123,35 +154,56 @@ def id_checksum_ok(digits: str) -> bool:
     return total % 10 == 0
 
 
+def _plain(word: str) -> str:
+    """A word as the stop lists spell it: no quote marks, vowel points or direction marks."""
+    return re.sub(rf"[{_NIQQUD}{_BIDI}]", "", word).strip("'\"׳״-")
+
+
 def _words_ok_he(words: str) -> bool:
     parts = words.split()
-    return bool(parts) and not any(w.strip("'\"׳״-") in _STOP_HE for w in parts)
+    return bool(parts) and not any(_plain(w) in _STOP_HE for w in parts)
 
 
 def _trim_he(words: str) -> str:
-    """A name after a strong word ends at the first stop word ("בשם דוד כהן הגיע" -> "דוד כהן")."""
-    out = []
-    for w in words.split():
-        if w.strip("'\"׳״-") in _STOP_HE:
+    """A name after a strong word ends at the first stop word ("בשם דוד כהן הגיע" -> "דוד כהן").
+    Returns the start of the original text, so spacing and marks inside the name stay as written."""
+    end = 0
+    for m in re.finditer(r"\S+", words):
+        if _plain(m.group()) in _STOP_HE or not _plain(m.group()):
             break
-        out.append(w)
-    return " ".join(out)
+        end = m.end()
+    return words[:end]
 
 
-def _trim_en(words: str) -> str:
-    out = []
-    for w in words.split():
-        if w in _STOP_EN:
+def _trim_en(words: str, lower_ok: bool = False, caps_ok: bool = False) -> str:
+    """The start of `words` that reads as a name: capitalized words (McDonald, O'Brien, José); all-capital words
+    only when caps_ok; an all-lower-case name ("avi cohen") only when lower_ok. Ends at a stop word."""
+    end, last = 0, None
+    for m in _EW_RX.finditer(words):
+        w = re.sub(rf"[{_BIDI}]", "", m.group())
+        if w.lower() in _STOP_EN:
             break
-        out.append(w)
-    return " ".join(out)
+        if w[0].islower():
+            kind = "lower"
+        elif any(c.islower() for c in w):
+            kind = "cap"
+        else:
+            kind = "caps" if len(w) > 1 else "initial"
+        comma = "," in words[end:m.start()]
+        if kind == "initial" or (kind == "caps" and not caps_ok):
+            break
+        if kind == "lower" and not (lower_ok and last in (None, "lower") and not comma):
+            break                                   # "avi cohen" and "avi Cohen", never "Cohen called"
+        last = kind
+        end = m.end()
+    return words[:end]
 
 
 def find(text: str) -> list[Hit]:
     """Every identifier found, in text order, without overlaps (the earlier and then the longer one wins)."""
     hits: list[Hit] = []
 
-    def add(kind: str, m: re.Match, group: int = 0, value: str | None = None) -> None:
+    def add(kind: str, m: re.Match, group: int | str = 0, value: str | None = None) -> None:
         v = value if value is not None else m.group(group)
         if not v:
             return
@@ -166,7 +218,7 @@ def find(text: str) -> list[Hit]:
     for m in _ID_AFTER_CUE.finditer(text):
         add("id", m, 1)
     for m in _NINE.finditer(text):
-        if id_checksum_ok(m.group(1)):
+        if id_checksum_ok(m.group(1).replace("-", "")):
             add("id", m, 1)
     for m in _MRN.finditer(text):
         if re.search(r"\d", m.group(1)):
@@ -184,14 +236,25 @@ def find(text: str) -> list[Hit]:
     for m in _NAME_WEAK_HE.finditer(text):
         if _words_ok_he(m.group(1)):
             add("name", m, 1)
-    for m in _NAME_EN.finditer(text):
-        name = m.group(1) if "^" in m.group(1) else _trim_en(m.group(1))
-        if name:
-            add("name", m, 1, name)
+    for rx in (_NAME_EN_FIELD, _NAME_EN_TITLE, _NAME_EN_OTHER, _NAME_EN_LABEL):
+        for m in rx.finditer(text):
+            g = m.groupdict()
+            if "^" in g["name"]:
+                name = g["name"]
+            elif rx is _NAME_EN_FIELD:
+                name = _trim_en(g["name"], lower_ok=bool(g["sep"]), caps_ok=True)
+            elif rx is _NAME_EN_TITLE:
+                name = _trim_en(g["name"], lower_ok=bool(g["dot"]), caps_ok=bool(g["dot"]))
+            elif rx is _NAME_EN_OTHER:
+                name = _trim_en(g["name"], caps_ok=bool(g["dicom"]))
+            else:
+                name = _trim_en(g["name"], caps_ok=g["cue"].isupper())
+            if name:
+                add("name", m, "name", name)
     for m in _NAME_PATIENT_EN.finditer(text):
-        name = _trim_en(m.group(1))
-        if len(name.split()) >= 2:
-            add("name", m, 1, name)
+        name = _trim_en(m.group("name"))
+        if len(_EW_RX.findall(name)) >= 2:
+            add("name", m, "name", name)
 
     hits.sort(key=lambda h: (h.start, -(h.end - h.start)))
     out: list[Hit] = []
@@ -209,7 +272,7 @@ def language_of(text: str) -> str:
 
 
 def _key(kind: str, value: str) -> str:
-    v = value.strip().lower()
+    v = re.sub(rf"[{_BIDI}]", "", value).strip().lower()
     if kind in ("id", "phone"):
         v = re.sub(r"\D", "", v).lstrip("0")
     elif kind == "name":
