@@ -97,3 +97,19 @@ def test_from_log_keeps_the_first_fresh_run_and_warns(tmp_path, capsys):
         ev.score = real_score
     assert found["F01"]["category"] == "first" and model == "m1"
     assert "appear more than once" in capsys.readouterr().err
+
+
+def test_f06_complaint_flag_is_scored_from_the_log():
+    """F06's confirmed label says "possibly reportable"; the score reads the level from the logged triage."""
+    import importlib.util
+    import sys
+    spec = importlib.util.spec_from_file_location("eval_script2", DATA.parents[1] / "scripts" / "eval.py")
+    ev = importlib.util.module_from_spec(spec)
+    sys.modules["eval_script2"] = ev
+    spec.loader.exec_module(ev)
+    f06 = next(t for t in json.loads((DATA / "fresh_tickets.json").read_text(encoding="utf-8")) if t["id"] == "F06")
+    assert f06["expected"]["complaint"] == "potentially_reportable"
+    hit = ev.score(f06, {"category": "analysis_reports", "triage": {"complaint": {"level": "potentially_reportable"}}})
+    miss = ev.score(f06, {"category": "analysis_reports", "triage": {"complaint": {"level": "none"}}})
+    assert hit["complaint_ok"] is True and miss["complaint_ok"] is False
+    assert ev.summary([hit, miss])["complaint_ok"] == (0.5, 2)

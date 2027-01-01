@@ -30,7 +30,7 @@ Confirmed by Idan on 2026-12-16.
    Retrieval is hybrid: Gemini embeddings (cosine) + the existing BM25, merged with reciprocal rank fusion.
    Why hybrid: error codes (AQ-203) and screen messages are exact strings, which keywords find best;
    paraphrases ("the software is stuck" vs "freezes") are what embeddings find best.
-   Vector store: a numpy array in memory, not ChromaDB. The corpus is 113 chunks, so exact search takes
+   Vector store: a numpy array in memory, not ChromaDB. The corpus was 113 chunks then (156 English chunks now), so exact search takes
    microseconds and a vector database adds a dependency and nothing else. Swapping in ChromaDB is a small
    change in rag.py (VectorIndex) if the course expects it.
    Models (checked 2026-12-16 on ai.google.dev): generation gemini-3.5-flash-lite (stable), embeddings
@@ -281,3 +281,16 @@ Confirmed by Idan on 2026-12-16.
      resolution, escalations), complaints and the AI section still count them: they came in, and they carry the
      model's real answers, while demo answers are written ahead. Setting the evaluation filter on purpose
      (evaluation=0/1) turns the rule off.
+
+21. Fixes from the Jan 1 review (2027-01-01, Idan chose to fix all 27 non-minor findings). Three of them change
+    behaviour a reader could ask about:
+    - Resolution SLA after a reopen: the time a ticket sat resolved is not counted (it is paused like pending).
+      A ticket worked 2 hours, reopened 10 days later and closed again is "met", not "breached": the customer was
+      not waiting while it was closed. The "paused" badge still shows for pending only.
+    - Demo history: moved forward on every start so its newest activity is today. Generated once at seeding, it
+      used to age: by Jan 10 the default 30-day dashboard would have shown 24 empty days and SLA 41% instead of 80%.
+    - Anonymous use and the model cap: the demo has no sign-in, so per-minute limits keep one visitor from using up
+      the 400-calls-a-day cap (auto KB search falls back to keywords; re-analyze answers 429).
+    Two touch the AI path and went in before the fresh run, with no fresh output seen: the second look now matches
+    picked sections by document key (IT/KA/RN picks were dropped), and masking covers more forms of the same cues.
+    The masked text of the fresh set is unchanged, so its input to the model is the same as before the fix.

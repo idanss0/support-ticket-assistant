@@ -127,6 +127,11 @@ def score(t: dict, got: dict) -> dict:
         r["judge"] = got["judge"]
     if got.get("seconds") is not None:
         r["seconds"] = got["seconds"]
+    if e.get("complaint"):  # expected complaint level (fresh set: F06), scored from the logged triage
+        lvl = ((got.get("triage") or {}).get("complaint") or {}).get("level")
+        if lvl:
+            r["complaint_level"] = lvl
+            r["complaint_ok"] = lvl == e["complaint"]
     return r
 
 
@@ -137,7 +142,7 @@ def summary(rows: list[dict]) -> dict:
     crit = [r for r in rows if r["expected_urgency"] == "critical" and r.get("urgency")]
     out = {k: mean(k) for k in ("category_ok", "category_acceptable", "urgency_ok", "urgency_within_1",
                                 "retrieval_hit", "hit_at_1", "mrr", "page_recall", "routing_ok", "citation_hit", "citation_precision",
-                                "version_rule_ok")}
+                                "version_rule_ok", "complaint_ok")}
     out["critical_recall"] = (round(sum(r["urgency"] == "critical" for r in crit) / len(crit), 3), len(crit)) if crit else (None, 0)
     out["errors"] = sum(1 for r in rows if r["error"])
     js = [r["judge"]["score"] for r in rows if isinstance(r.get("judge"), dict) and "score" in r["judge"]]
@@ -251,7 +256,8 @@ def markdown(rows, summ, title) -> str:
              "hit_at_1": "Top chunk is on an expected page",
              "mrr": "MRR (first expected page)", "page_recall": "Expected page recall@6", "routing_ok": "Answer vs escalate correct",
              "citation_hit": "Cites an expected page", "citation_precision": "Cited pages that were expected",
-             "version_rule_ok": "Version rule (fix named, no invented fix)"}
+             "version_rule_ok": "Version rule (fix named, no invented fix)",
+             "complaint_ok": "Complaint flag level as labeled"}
     for k, n in names.items():
         if summ.get(k, (None, 0))[0] is not None:
             lines.append(f"| {n} | {pct(summ[k])} |")

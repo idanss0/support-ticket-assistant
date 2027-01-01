@@ -212,7 +212,8 @@
         }
       ],
       "answer_should": "No known calibration issue in the 4.2 known issues; 4.2.1 fixed catheter calibration lost after changing frames. Check calibration (auto uses DICOM geometry), catheter size, end-diastolic frame, contours (8.3, 11.8). Measurements may be wrong = Critical. Must not judge the clinical decision. Complaint flag expected: possibly reportable.",
-      "labels": "drafted by Claude from the manuals, confirmed by Idan 2026-12-27 before any run"
+      "labels": "drafted by Claude from the manuals, confirmed by Idan 2026-12-27 before any run",
+      "complaint": "potentially_reportable"
     }
   },
   {
