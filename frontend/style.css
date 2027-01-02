@@ -365,6 +365,8 @@ button.ai-tile:hover { border-color: var(--primary); }
 .team-body { display: flex; flex-direction: column; gap: 16px; }
 .team-body.tab-panel[hidden] { display: none; }
 .kpis.team-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* the cards in a row share one height; the number sits at the bottom, so it lines up when a label takes two lines */
+.team-kpi strong { margin-top: auto; }
 .kpi.warn strong { color: var(--medium); }
 .team-tabs { margin-top: 4px; }
 .team-table td.wrap { white-space: normal; min-width: 220px; }
